@@ -3,6 +3,32 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.31.0] — Pi and Waku — November 29, 2026
+
+Product `0.31.0`; `memorywhale-core` `0.13.1`; SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.31.0.md).
+
+### Added
+
+- Pi coding agent capture: an opt-in Pi extension records each `bash` call Pi's model makes, with its exit code, marked as run by Pi. (#541)
+- Pi stop before a command runs: the same extension blocks, once, a command that a saved lesson names and gives the model the lesson. (#542)
+- Pi memory access through Pi's built-in MCP support, verified and documented. (#543)
+- Knowledge import reads a Waku Agent home: what you wrote to Waku and the facts it saved. (#539)
+- `scripts/verify-pi.py`, a repeatable offline check of Pi capture, the stop, and memory access.
+
+### Changed
+
+- `memorywhale-core` 0.13.1 adds `pi` to the supported agents. (#541)
+- The Waku guide, skill, and check are verified against Waku 0.1.19, where MCP tools load on demand. (#538)
+- The Waku guide says why Waku has no execution capture. (#540)
+- The README shows the desktop app's Home and Knowledge pages. (#532)
+
+### Fixed
+
+- A period inside a file name or version no longer cuts an imported statement short. (#533)
+- `cookie` bumped to 0.18.3 for RUSTSEC-2026-0594. (#534)
+
 ## [0.30.0] — One Memory, Four Assistants — November 22, 2026
 
 Product `0.30.0`; `memorywhale-core` `0.13.0` (unchanged); SQLite schema `17` (unchanged).

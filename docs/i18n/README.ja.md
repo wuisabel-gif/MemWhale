@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 64ea67b5d6184bd0b4a85704f28554a9a45680b98fe99a7b32d16a004c433ab7 -->
+<!-- README-SOURCE-SHA256: 2de47c4882f2c51d07df4fa8745301bd655cf18823134887c91f8430224ca1c2 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -34,9 +34,9 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 > プロジェクト固有のバグを対象にした統制された評価では、エージェントはメモリなしで **25%**、メモリありで **96%** の課題を解決しました。
 > これはメカニズムを示すための合成タスクであり、実環境での調査ではありません。詳しくは[測定方法](../../benchmarks/README.md)をご覧ください。
 
-**MemoryWhale 0.30.0: One Memory, Four Assistants · 2026 年 11 月 22 日**
-CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.30.0 で、再利用可能な Rust コアのバージョンは 0.13.0 です。
-アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.30.0/docs/releases/0.30.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
+**MemoryWhale 0.31.0: Pi and Waku · 2026 年 11 月 29 日**
+CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.31.0 で、再利用可能な Rust コアのバージョンは 0.13.1 です。
+アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
 
 **ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にすでに伝えた内容を取り込み、承認する文を提案します。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
 

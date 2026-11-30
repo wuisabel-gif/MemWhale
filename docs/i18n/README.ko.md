@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 64ea67b5d6184bd0b4a85704f28554a9a45680b98fe99a7b32d16a004c433ab7 -->
+<!-- README-SOURCE-SHA256: 2de47c4882f2c51d07df4fa8745301bd655cf18823134887c91f8430224ca1c2 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 로고" width="160" />
@@ -34,9 +34,9 @@ MCP를 통해 19개 코딩 에이전트와 함께 사용할 수 있으며, 계�
 > 프로젝트 고유 버그를 대상으로 한 통제된 평가에서 에이전트는 메모리 없이는 과제의 **25%**, 메모리가 있을 때는 **96%** 해결했습니다.
 > 이는 동작 원리를 보여 주기 위한 합성 과제이며 현장 연구가 아닙니다. 자세한 내용은 [측정 방법](../../benchmarks/README.md)을 참고하세요.
 
-**MemoryWhale 0.30.0: One Memory, Four Assistants · 2026년 11월 22일**
-CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.30.0을 함께 사용하며, 재사용 가능한 Rust 코어는 0.13.0입니다.
-업그레이드 방법은 [릴리스 노트](https://github.com/wuisabel-gif/MemWhale/blob/v0.30.0/docs/releases/0.30.0.md)를 참고하세요.
+**MemoryWhale 0.31.0: Pi and Waku · 2026년 11월 29일**
+CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.31.0을 함께 사용하며, 재사용 가능한 Rust 코어는 0.13.1입니다.
+업그레이드 방법은 [릴리스 노트](https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md)를 참고하세요.
 스토어를 열면 스키마가 10에서 17로 마이그레이션됩니다.
 
 **지식 메모리(선택 사항).** `mw knowledge import`는 Claude Code, Codex, ChatGPT, Claude에 이미 말한 내용을 가져와 승인할 문장을 제안합니다. [지식 메모리](../../docs/reference/knowledge.md)를 참고하세요.
