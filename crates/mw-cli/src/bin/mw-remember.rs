@@ -33,11 +33,11 @@ fn run() -> Result<(), String> {
             }
             "--from-hook" => {
                 let name = args.next().ok_or_else(|| {
-                    "mw-remember --from-hook requires claude, codex, gemini, rho, cursor, or codewhale"
+                    "mw-remember --from-hook requires claude, codex, gemini, pi, rho, cursor, or codewhale"
                         .to_string()
                 })?;
                 from_hook = Some(Agent::parse(&name).ok_or_else(|| {
-                    format!("unknown hook client {name:?}; use claude, codex, gemini, rho, cursor, or codewhale")
+                    format!("unknown hook client {name:?}; use claude, codex, gemini, pi, rho, cursor, or codewhale")
                 })?);
             }
             "--before-hook" => {

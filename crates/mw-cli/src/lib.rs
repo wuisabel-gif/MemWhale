@@ -1524,6 +1524,7 @@ pub fn ran_by(agent: Option<&str>) -> String {
         Some("codex") => "run by Codex".to_string(),
         Some("cursor") => "run by Cursor".to_string(),
         Some("gemini") => "run by Gemini CLI".to_string(),
+        Some("pi") => "run by Pi".to_string(),
         Some("rho") => "run by Rho".to_string(),
         Some("codewhale") => "run by Codewhale".to_string(),
         _ => "run in a terminal".to_string(),
@@ -3977,7 +3978,7 @@ mod tests {
         assert_eq!(query, "receipt");
         assert_eq!(filters.agents, vec!["codewhale"]);
         let error = parse_search_filters(&["agent:unsupported"]).unwrap_err();
-        assert!(error.contains("claude|rho|cursor|codewhale|codex|gemini|terminal"));
+        assert!(error.contains("claude|rho|cursor|codewhale|codex|gemini|pi|terminal"));
     }
 
     #[test]
