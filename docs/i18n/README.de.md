@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 64ea67b5d6184bd0b4a85704f28554a9a45680b98fe99a7b32d16a004c433ab7 -->
+<!-- README-SOURCE-SHA256: 2de47c4882f2c51d07df4fa8745301bd655cf18823134887c91f8430224ca1c2 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale-Logo" width="160" />
@@ -38,10 +38,10 @@ wenn das Terminal, die SSH-Verbindung oder die Agentensitzung längst weg ist. �
 > synthetische Aufgaben, die den Mechanismus zeigen, nicht um eine Feldstudie; siehe
 > [so wurde gemessen](../../benchmarks/README.md).
 
-**MemoryWhale 0.30.0: One Memory, Four Assistants · 22. November 2026.**
-CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.30.0; der
-wiederverwendbare Rust-Kern hat die Version 0.13.0. Hinweise zum Upgrade findest
-du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.30.0/docs/releases/0.30.0.md).
+**MemoryWhale 0.31.0: Pi and Waku · 29. November 2026.**
+CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.31.0; der
+wiederverwendbare Rust-Kern hat die Version 0.13.1. Hinweise zum Upgrade findest
+du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md).
 Beim Öffnen wird ein Speicher von Schema 10 auf 17 migriert.
 
 **Wissensspeicher, optional.** `mw knowledge import` holt herein, was du Claude Code, Codex, ChatGPT und Claude bereits gesagt hast, und schlägt Aussagen zur Freigabe vor. Siehe [Wissensspeicher](../../docs/reference/knowledge.md).

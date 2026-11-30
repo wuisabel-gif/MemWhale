@@ -36,7 +36,7 @@
         "inLanguage": "en",
         "description": "Persistent local debugging memory for developers and coding agents. Captures terminal evidence into local SQLite and serves it over MCP.",
         "url": "https://wuisabel-gif.github.io/MemWhale/",
-        "softwareVersion": "0.30.0",
+        "softwareVersion": "0.31.0",
         "datePublished": "2026-10-26",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://github.com/wuisabel-gif/MemWhale/blob/main/LICENSE"
@@ -890,7 +890,7 @@
         <section id="overview" class="hero" aria-labelledby="hero-brand">
           <canvas class="ocean-canvas" aria-hidden="true"></canvas>
           <div class="hero-copy">
-            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.30.0/docs/releases/0.30.0.md" data-i18n="hero.releaseBadge">v0.30.0 is here</a>
+            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md" data-i18n="hero.releaseBadge">v0.31.0 is here</a>
             <h1 id="hero-brand">MemoryWhale</h1>
             <p class="hero-headline" data-i18n="hero.title">Make your terminal <span class="hero-accent">remember</span>.</p>
             <p class="lead" data-i18n="hero.lead">
@@ -966,21 +966,21 @@
         </section>
 
         <section id="release" class="section">
-          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.30.0</p>
-          <h2 data-i18n="release.title">One memory, four assistants.</h2>
-          <p class="section-copy" data-i18n="release.copy">Product 0.30.0 spans the CLI, web UI, and desktop app; the Rust core stays at 0.13.0 and stores stay on SQLite schema 17. MemoryWhale can now bring in what you have already told Claude Code, Codex, ChatGPT, and Claude, propose the statements worth keeping, and hand the ones you approve back to any of them. It is opt-in, and nothing is used until you approve it. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.30.0/docs/releases/0.30.0.md">release notes</a>.</p>
+          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.31.0</p>
+          <h2 data-i18n="release.title">Pi and Waku, connected.</h2>
+          <p class="section-copy" data-i18n="release.copy">Product 0.31.0 spans the CLI, web UI, and desktop app; the Rust core moves to 0.13.1 and stores stay on SQLite schema 17. The Pi coding agent now has all three pieces: memory access, command capture, and the stop before a command runs. A Waku Agent home becomes a fifth source for knowledge import, and the Waku setup is verified again on current Waku. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md">release notes</a>.</p>
           <div class="grid">
             <article class="card">
-              <strong data-i18n="release.connectTitle">Import with one action</strong>
-              <p data-i18n="release.connectBody"><code>mw knowledge import</code>, or the Import button in the desktop app, reads your Claude Code and Codex conversations and any ChatGPT or Claude export in Downloads.</p>
+              <strong data-i18n="release.connectTitle">Pi captures and stops</strong>
+              <p data-i18n="release.connectBody">One copied extension records each bash command Pi's model runs, with its exit code, and stops a command that a saved lesson names, once, before it runs.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.provenanceTitle">You review every statement</strong>
-              <p data-i18n="release.provenanceBody">Each proposed statement waits until you approve it, keep it private, or reject it. A rejected statement is never proposed again.</p>
+              <strong data-i18n="release.provenanceTitle">Pi reads your memory</strong>
+              <p data-i18n="release.provenanceBody"><code>pi mcp add memorywhale</code> connects the six memory tools through Pi's built-in MCP support. Verified against Pi 1.7.0.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.interfaceTitle">Hand it to any assistant</strong>
-              <p data-i18n="release.interfaceBody"><code>mw knowledge export</code> prints approved statements as context to paste, and <code>--into</code> writes them into an instruction file, changing only its own block.</p>
+              <strong data-i18n="release.interfaceTitle">Waku as a fifth source</strong>
+              <p data-i18n="release.interfaceBody"><code>mw knowledge import</code> now reads a Waku Agent home: what you wrote to Waku and the facts it saved. Every statement still waits for your approval.</p>
             </article>
           </div>
         </section>
@@ -1224,10 +1224,10 @@
             </p>
             <div class="stat-list">
               <div class="stat"><span data-i18n="run.tryLabel">Try first</span><strong data-i18n="run.tryValue"><code>mw demo</code>: writes sample data to the selected store</strong></div>
-              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.30.0/docs/releases/0.30.0.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
+              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
               <div class="stat">
                 <span data-i18n="run.cargoLabel">Cargo</span>
-                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.30.0 --locked</code></strong>
+                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.31.0 --locked</code></strong>
               </div>
               <div class="stat">
                 <span data-i18n="run.debianLabel">Debian / Jetson</span>
