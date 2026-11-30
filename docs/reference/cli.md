@@ -51,7 +51,7 @@ mw timeline --project demo             # read-only chronological project events
 mw timeline --project demo --after 2026-01-01 --before 2026-02-01 --type command --limit 50
 mw show 1                             # print the full transcript of a session
 mw search "linker error"              # search commands, output, notes, transcripts
-mw search docker after:2026-01-01 tag:infra   # filter results: tag:X, source:command|session|note|document|conversation, agent:claude|rho|cursor|codewhale|codex|gemini|terminal, before:/after:YYYY-MM-DD, limit:N
+mw search docker after:2026-01-01 tag:infra   # filter results: tag:X, source:command|session|note|document|conversation, agent:claude|rho|cursor|codewhale|codex|gemini|pi|terminal, before:/after:YYYY-MM-DD, limit:N
 mw search "build" --mode lessons       # explicit view: evidence, lessons, recipes, or failures
 mw search "flaky test" --use-feedback  # reorder by recorded feedback (opt-in; see below)
                                       # evidence = everything except saved notes; lessons = saved notes (mw remember and mw mark share storage); recipes = notes with a fix: marker
@@ -79,7 +79,7 @@ mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
-mw knowledge import                   # propose statements from your Claude Code, Codex, ChatGPT, and Claude conversations
+mw knowledge import                   # propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations
 mw knowledge pending                  # statements waiting for your review
 mw knowledge approve <id...|all>      # use a statement; keep = use but private; reject = never
 mw knowledge export --client codex    # a context pack of approved statements, to paste

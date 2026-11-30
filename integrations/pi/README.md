@@ -2,26 +2,58 @@
 
 ## Status
 
-CLI/context workflows are documented against the Pi coding agent documentation
-available in August 2026. MemoryWhale does not currently provide a native Pi
-MCP adapter. Pi supports TypeScript extensions, but an official built-in MCP
-configuration was not verified. Treat third-party MCP adapters as separate
-software and review them before installing.
+Command capture verified November 29, 2026 against Pi coding agent **1.7.0**
+(`@earendil-works/pi-coding-agent`) on macOS arm64, with a local mock model:
+unmodified `pi -p` ran a passing and a failing bash command, and MemoryWhale
+recorded both with their exit codes, output, and working folder. A third
+command, named by a saved lesson, was stopped before it ran and the lesson
+reached the model as the reason. A live model and Pi's interactive mode were
+not tested.
 
-- [Pi settings](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/settings.md)
-- [Pi extensions](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/extensions.md)
+Memory access through Pi's built-in MCP support was verified the same way:
+after `pi mcp add`, `pi mcp list` reported `mw-mcp` connected with its six
+tools, and a memory search returned a saved note to the model through both
+Pi's default `codemode` exposure and `direct` exposure.
+
+- [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md)
+- [Pi MCP servers](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md)
 - [MemoryWhale generic MCP contract](../generic-mcp/README.md)
 
 ## Requirements
 
-- MemoryWhale installed and `mw` available on `PATH`.
+- MemoryWhale installed, with `mw` and `mw-remember` available on the `PATH`
+  Pi is started with.
 - Pi coding agent installed separately.
 - A shell environment where Pi and MemoryWhale use the intended
   `MEMORYWHALE_DATA_DIR`, if a non-default store is needed.
 
 ## Setup
 
-MemoryWhale can be used with Pi without a Pi-specific plugin. Capture a command
+### Give Pi access to memory
+
+Add the MemoryWhale MCP server with Pi's own command, then check it:
+
+```bash
+pi mcp add memorywhale --exposure direct -- "$(command -v mw-mcp)"
+```
+
+```bash
+pi mcp list
+```
+
+`pi mcp list` should show `memorywhale` as connected with six tools. Start a
+new Pi session, or run `/reload` in an open one. For a store other than the
+default, add `--env MEMORYWHALE_DATA_DIR=/path/to/store` before the `--`.
+
+`--exposure direct` declares the six tools to the model like built-in tools,
+as `mcp__memorywhale__search_memory` and so on. Without it Pi uses its default
+`codemode` exposure: the tools are not declared, and the model reaches them by
+writing a short script for Pi's `codemode` tool. Both were verified. Six tools
+is a small set, so `direct` is the simpler choice.
+
+### Use the CLI instead
+
+MemoryWhale can also be used with Pi without any Pi setup. Capture a command
 explicitly, then give Pi the retrieved context:
 
 ```bash
@@ -36,6 +68,38 @@ For a different store, set the variable in the same shell environment:
 ```bash
 MEMORYWHALE_DATA_DIR=/path/to/store mw context --last-error
 ```
+
+### Capture Pi's commands
+
+Copy the extension into Pi's global extensions folder:
+
+```bash
+mkdir -p ~/.pi/agent/extensions && cp /path/to/MemWhale/integrations/pi/extension/memorywhale.ts ~/.pi/agent/extensions/
+```
+
+Restart Pi, or run `/reload` in an open session. From then on, each `bash`
+call Pi's model makes is recorded with its command, output, exit code, and
+working folder, marked as run by Pi. Recording does not change what the model
+sees.
+
+The same extension stops a command before it runs when a lesson you saved
+names text in it. Save one with a trigger in backticks:
+
+```bash
+mw remember 'when `git push --force`: main is protected here. Open a pull request.'
+```
+
+The next time Pi's model sends a `bash` call containing that text, the call is
+blocked once and the model is given the lesson as the reason, so it can
+rewrite the command. The same command sent again runs. A stopped call is not
+recorded, because it never ran.
+
+If `mw-remember` is missing, fails, or takes longer than three seconds, the
+extension gives up on that call and Pi carries on: nothing is stopped and
+nothing is recorded.
+
+To capture in one project only, copy it to that project's `.pi/extensions/`
+instead; Pi loads it after you trust the project.
 
 ### Optional Pi guidance
 
@@ -60,29 +124,49 @@ mw doctor
 mw context --last-error
 ```
 
-An empty store may return an empty context. That is expected. If you later add
-an MCP adapter, verify its tool discovery separately and use the canonical
-[MCP reference](../../docs/reference/mcp.md) for the six MemoryWhale tools.
+An empty store may return an empty context. That is expected. `pi mcp list`
+checks the MCP connection; the six tools are described in the canonical
+[MCP reference](../../docs/reference/mcp.md).
 
 ## Available capabilities
 
 | Capability | Available |
 | --- | --- |
-| MCP memory access | Unverified; no native Pi MCP setup is documented here |
-| Automatic execution capture | No |
+| MCP memory access | Yes, through Pi's built-in MCP support (`pi mcp add`) |
+| Automatic execution capture | Yes, opt-in extension; exit codes recorded |
+| Stop before a command runs | Yes, same extension; once per command, from a saved lesson |
 | Memory-use guidance | Yes, through a Pi project instruction or extension |
 
 ### Automatic capture
 
-This integration does not automatically record Pi prompts, responses, or shell
-commands. `mw-run` captures an explicitly wrapped command; normal terminal
-capture and supported hooks remain separate. MCP access, if added through a
-third-party adapter, would provide memory access rather than automatic capture.
+With the extension installed, MemoryWhale records the `bash` calls made by
+Pi's model. It does not record prompts, responses, file reads or edits, or the
+`!` commands you type into Pi yourself. Pi reports one merged output stream,
+so a failed command's output is stored as its error text. A command that times
+out or is aborted is recorded with an unknown exit code. Captured output is
+redacted and truncated like any other MemoryWhale capture.
+
+To check capture, the stop, and memory access together, run the repeatable
+offline verification from the MemoryWhale root. It uses a new scratch folder, a mock model on `127.0.0.1`, and no real
+Pi configuration:
+
+```bash
+python3 scripts/verify-pi.py --pi "$(command -v pi)" --bin-dir /path/to/memorywhale-binaries --scratch "$PWD/.verification-pi/check-1"
+```
 
 ### Limitations
 
-- There is no verified native Pi-to-`mw-mcp` configuration in this repository.
-- The CLI workflow requires copying or piping context into Pi.
+- Everything here was verified with a mock model in print mode on macOS only.
+  Whether a live model chooses to search memory was not tested.
+- Of the six tools, the check called `search_memory`. A note Pi's model saves
+  with `remember` waits for your approval like any agent-written note; that
+  path was not exercised through Pi.
+- An extension that registers `/mcp`, such as `pi-mcp-adapter`, replaces Pi's
+  built-in MCP support, and Pi then does not read `mcp.json`.
+- There is no `mw integrate pi` installer.
+- Pi gets the stop only. The pre-run note about a past failure with a known
+  fix, which Claude Code and Codex receive, is not made for Pi: its extension
+  API can block a call but cannot hand the model a note before it.
 - Pi project extensions execute with broad local permissions; only install
   extensions you trust.
 - MemoryWhale does not silently synchronize the local database.
@@ -97,9 +181,14 @@ third-party adapter, would provide memory access rather than automatic capture.
 - Use the absolute path to `mw` if Pi's environment has a different `PATH`.
 - Set `MEMORYWHALE_DATA_DIR` explicitly when selecting a non-default store.
 - Run `mw doctor` before debugging a missing or empty store.
+- If nothing is captured, check that `mw-remember` is on the `PATH` Pi was
+  started with, and that `/reload` or a restart happened after copying the
+  extension.
 
 ## Uninstall
 
-Remove any Pi-specific instruction or extension you added. This does not delete
+Remove the MCP server with `pi mcp remove memorywhale`. Delete
+`~/.pi/agent/extensions/memorywhale.ts` (or the project copy) and remove any
+Pi-specific instruction you added. This does not delete
 the MemoryWhale database; use the documented `mw rm` or retention commands for
 data lifecycle operations.

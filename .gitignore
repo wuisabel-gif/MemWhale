@@ -18,6 +18,7 @@ __pycache__/
 
 # Isolated Waku verification environment, source checkout, and synthetic stores
 .verification-waku/
+.verification-pi/
 # Isolated third-party source and Kimi verification profiles
 .verification-kimi/
 # Local Codewhale native-capture evidence (scripts/verification/codewhale-capture)

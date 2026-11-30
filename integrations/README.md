@@ -43,7 +43,7 @@ features.
 | Claude (chat) | No | No | No | [Import from a data export](claude-chat/README.md) |
 | Cline | Yes | No | Yes | [Guide](cline/README.md) |
 | Codewhale | Yes | Separate opt-in bundle; Codewhale 0.10.1+ in Full Access mode | Yes, via plugin guidance / roles | [Guide](codewhale/README.md) |
-| Waku Agent | Yes, with verified SDK bootstrap | No | Optional debugging skill | [Guide](waku/README.md) |
+| Waku Agent | Yes, tools load on demand | No | Optional debugging skill | [Guide](waku/README.md) |
 | Codex CLI | Yes | Yes, opt-in hook (`mw integrate codex --capture`); exit codes unknown | Yes | [Guide](codex/README.md) |
 | Continue | Yes | No | Yes | [Guide](continue/README.md) |
 | CrowClaw | Yes | No | Yes | [Guide](crowclaw/README.md) |
@@ -58,7 +58,7 @@ features.
 | OpenHands SDK | Native SDK discovery and dispatch verified offline (scripted model); real-model run and container/remote pending | No | Example prompt | [Guide](openhands/README.md) |
 | OpenCode | Yes | No | Example prompt | [Guide](opencode/README.md) |
 | OpenRouter | No; hosted model gateway | No | No; configure in the agent | [Guide](openrouter/README.md) |
-| Pi coding agent | Unverified | No | No | [Guide](pi/README.md) |
+| Pi coding agent | Yes, built-in MCP (`pi mcp add`) | Yes, opt-in extension, with exit codes | No | [Guide](pi/README.md) |
 | pstack (skill stack) | Through the agent's MCP config; playbook calls checked on a synthetic store | No | Source playbook for `why` and `recall`; loading in pstack pending | [Guide](pstack/README.md) |
 | Pullfrog | No; PR workflow only | No | No | [Guide](pullfrog/README.md) |
 | Qwen Code | Transport/configuration verified; native client call pending | No | Optional `QWEN.md` guidance; native loading pending | [Guide](qwen-code/README.md) |
