@@ -2,7 +2,7 @@
 //!
 //! The installer names the client on the argv (`--from-hook claude` /
 //! `--from-hook rho` / `--from-hook cursor` / `--from-hook codewhale` /
-//! `--from-hook codex` / `--from-hook gemini`).
+//! `--from-hook codex` / `--from-hook gemini` / `--from-hook pi`).
 //! This module does not guess the client from JSON.
 
 use std::sync::OnceLock;
@@ -37,6 +37,7 @@ pub enum Agent {
     Codewhale,
     Codex,
     Gemini,
+    Pi,
 }
 
 impl Agent {
@@ -48,6 +49,7 @@ impl Agent {
             "codewhale" => Some(Self::Codewhale),
             "codex" => Some(Self::Codex),
             "gemini" | "gemini-cli" => Some(Self::Gemini),
+            "pi" => Some(Self::Pi),
             _ => None,
         }
     }
@@ -60,20 +62,25 @@ impl Agent {
             Self::Codewhale => memorywhale_core::provenance::AGENT_CODEWHALE,
             Self::Codex => memorywhale_core::provenance::AGENT_CODEX,
             Self::Gemini => memorywhale_core::provenance::AGENT_GEMINI,
+            Self::Pi => memorywhale_core::provenance::AGENT_PI,
         }
     }
 }
 
 /// The command and working directory from a pre-run hook payload (Claude Code
-/// `PreToolUse`, Codex `PreToolUse`) for the shell tool; `None` for other
-/// tools or an empty command.
+/// `PreToolUse`, Codex `PreToolUse`, or a Pi `tool_call` event with the
+/// session's `cwd` added) for the shell tool; `None` for other tools or an
+/// empty command.
 pub fn before_command(bytes: &[u8]) -> Option<(String, Option<String>)> {
     let payload: Value = serde_json::from_slice(bytes).ok()?;
-    if payload.get("tool_name").and_then(Value::as_str) != Some("Bash") {
+    let input = if payload.get("tool_name").and_then(Value::as_str) == Some("Bash") {
+        payload.get("tool_input")
+    } else if payload.get("toolName").and_then(Value::as_str) == Some("bash") {
+        payload.get("input")
+    } else {
         return None;
-    }
-    let command = payload
-        .get("tool_input")
+    };
+    let command = input
         .and_then(|input| input.get("command"))
         .and_then(Value::as_str)
         .map(str::trim)
@@ -102,6 +109,7 @@ pub fn record_from_value(payload: &Value, agent: Agent) -> Option<CommandRecord>
         Agent::Codewhale => codewhale::record_from_value(payload),
         Agent::Codex => payload.as_object().and_then(codex),
         Agent::Gemini => payload.as_object().and_then(gemini),
+        Agent::Pi => payload.as_object().and_then(pi),
     }
 }
 
@@ -268,6 +276,55 @@ fn gemini(payload: &serde_json::Map<String, Value>) -> Option<CommandRecord> {
         command_parts: vec![command],
         capture_kind: "full".to_string(),
         agent: Some(Agent::Gemini.as_str().to_string()),
+    })
+}
+
+/// A Pi `tool_result` event for its `bash` tool, as the MemoryWhale Pi
+/// extension forwards it, with the session's `cwd` added. Pi puts the exit
+/// code and the full output in `structuredContent`; a command that timed out
+/// or was aborted has neither, so its exit stays unknown and its output is
+/// the text Pi showed the model. Pi merges the two streams, so the output of
+/// a failed command is stored as its error text.
+fn pi(payload: &serde_json::Map<String, Value>) -> Option<CommandRecord> {
+    if payload.get("toolName").and_then(Value::as_str) != Some("bash") {
+        return None;
+    }
+    let command = as_object(payload.get("input"))
+        .and_then(|input| input.get("command"))
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .filter(|command| !command.is_empty())?
+        .to_string();
+    let structured = as_object(payload.get("structuredContent"));
+    let exit_code = structured
+        .and_then(|result| result.get("exit_code"))
+        .and_then(Value::as_i64);
+    let output = match structured.and_then(|result| result.get("output")) {
+        Some(Value::String(output)) => output.clone(),
+        _ => payload
+            .get("content")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|part| part.get("text").and_then(Value::as_str))
+            .collect::<Vec<_>>()
+            .join("\n"),
+    };
+    let failed = exit_code.map_or(boolish(payload.get("isError")), |code| code != 0);
+    let (stdout, stderr) = if failed {
+        (String::new(), truncate(output))
+    } else {
+        (truncate(output), String::new())
+    };
+    Some(CommandRecord {
+        cwd: nonempty_str(payload.get("cwd")).map(str::to_string),
+        exit_code,
+        stdout,
+        stderr,
+        notes: "agent:pi".to_string(),
+        command_parts: vec![command],
+        capture_kind: "full".to_string(),
+        agent: Some(Agent::Pi.as_str().to_string()),
     })
 }
 
@@ -617,6 +674,73 @@ mod tests {
             "tool_input": {"command": command},
             "tool_response": response
         })
+    }
+
+    #[test]
+    fn pi_reads_bash_results_and_ignores_other_tools() {
+        let event = |extra: Value| {
+            let mut event = serde_json::json!({
+                "toolName": "bash", "input": {"command": " cargo test "}, "cwd": "/work/app",
+                "isError": false,
+            });
+            event
+                .as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            event
+        };
+        let passed = record_from_value(
+            &event(serde_json::json!({"structuredContent": {"output": "ok\n", "exit_code": 0}})),
+            Agent::Pi,
+        )
+        .unwrap();
+        assert_eq!(passed.command_parts, ["cargo test"]);
+        assert_eq!(
+            (
+                passed.exit_code,
+                passed.stdout.as_str(),
+                passed.stderr.as_str()
+            ),
+            (Some(0), "ok\n", "")
+        );
+        assert_eq!(
+            (passed.cwd.as_deref(), passed.agent.as_deref()),
+            (Some("/work/app"), Some("pi"))
+        );
+
+        // Pi merges the streams, so a failure's output is kept as its error.
+        let failed = record_from_value(
+            &event(serde_json::json!({"isError": true,
+                "structuredContent": {"output": "error: boom\n", "exit_code": 101}})),
+            Agent::Pi,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                failed.exit_code,
+                failed.stdout.as_str(),
+                failed.stderr.as_str()
+            ),
+            (Some(101), "", "error: boom\n")
+        );
+
+        // A timeout has no structured result: the exit stays unknown.
+        let timed_out = record_from_value(
+            &event(serde_json::json!({"isError": true,
+                "content": [{"type": "text", "text": "Command timed out after 5 seconds"}]})),
+            Agent::Pi,
+        )
+        .unwrap();
+        assert_eq!(timed_out.exit_code, None);
+        assert_eq!(timed_out.stderr, "Command timed out after 5 seconds");
+
+        let read = serde_json::json!({"toolName": "read", "input": {"path": "a.rs"}});
+        assert!(record_from_value(&read, Agent::Pi).is_none());
+        assert!(record_from_value(
+            &event(serde_json::json!({"input": {"command": "  "}})),
+            Agent::Pi
+        )
+        .is_none());
     }
 
     fn gemini_event(command: &str, llm_content: &str) -> Value {
