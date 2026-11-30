@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Real Pi + the MemoryWhale Pi extension, with a local mock model.
+"""Real Pi + the MemoryWhale Pi extension and MCP server, with a local mock model.
 
-Starts an OpenAI-compatible mock server on 127.0.0.1 that tells Pi to run one
-bash command per run, and runs unmodified `pi -p` three times: a passing and a
-failing command, which MemoryWhale must record with their exit codes, and a
-command that a saved lesson names, which must be stopped before it runs, with
-the lesson given to the model as the reason.
+Starts an OpenAI-compatible mock server on 127.0.0.1 that tells Pi which tool
+to call in each run, and runs unmodified `pi -p`:
+
+- a passing and a failing bash command, which MemoryWhale must record with
+  their exit codes;
+- a command that a saved lesson names, which must be stopped before it runs,
+  with the lesson given to the model as the reason;
+- after `pi mcp add memorywhale -- mw-mcp`, a memory search through Pi's
+  default `codemode` exposure and through `direct` exposure, which must return
+  the saved note to the model.
+
 Creates a NEW scratch directory; touches no real Pi config or store.
 """
 import argparse
@@ -20,6 +26,7 @@ import threading
 
 REPO = Path(__file__).resolve().parents[1]
 EXTENSION = REPO / 'integrations/pi/extension/memorywhale.ts'
+TOOLS = {'recent_errors', 'search_memory', 'get_context', 'remember', 'similar_failures', 'stats'}
 LESSON = 'when `git push --force`: PI_MEMORYWHALE_LESSON main is protected here.'
 STOPPED = 'touch pi-stop-marker; echo git push --force'
 COMMANDS = [('echo PI_MEMORYWHALE_OK', 0), ('echo PI_MEMORYWHALE_BOOM >&2; exit 3', 3)]
@@ -40,9 +47,11 @@ def require(condition, message):
 
 
 class Mock(BaseHTTPRequestHandler):
-    command = None  # set per run
+    call = None  # (tool name, arguments) the model asks for in this run
+    declared = []  # tool names Pi declared to the model in this run
     tool_reply = ''  # what Pi sent back as the tool result
     requests = 0
+    dump = None
 
     def log_message(self, *args):
         pass
@@ -51,13 +60,15 @@ class Mock(BaseHTTPRequestHandler):
         body = json.loads(self.rfile.read(int(self.headers.get('content-length', 0))) or b'{}')
         ran = any(m.get('role') == 'tool' for m in body.get('messages', []))
         Mock.requests += 1
+        Mock.declared = [t.get('function', {}).get('name') for t in body.get('tools', [])]
+        (Mock.dump / f'request-{Mock.requests}.json').write_text(json.dumps(body, indent=1))
         if ran:
             Mock.tool_reply = json.dumps([m.get('content') for m in body['messages'] if m.get('role') == 'tool'])
             deltas = [{'role': 'assistant', 'content': 'MOCK_TURN_COMPLETE'}]
             finish = 'stop'
         else:
             deltas = [{'role': 'assistant', 'tool_calls': [{'index': 0, 'id': 'call_mock_1', 'type': 'function',
-                'function': {'name': 'bash', 'arguments': json.dumps({'command': Mock.command})}}]}]
+                'function': {'name': Mock.call[0], 'arguments': json.dumps(Mock.call[1])}}]}]
             finish = 'tool_calls'
         chunk = lambda delta, reason: {'id': 'mock', 'object': 'chat.completion.chunk', 'created': 0,
             'model': 'mock-chat', 'choices': [{'index': 0, 'delta': delta, 'finish_reason': reason}]}
@@ -79,12 +90,15 @@ def main():
     p.add_argument('--timeout', type=int, default=120, help='seconds allowed per pi run')
     a = p.parse_args()
     root = a.scratch.resolve()
-    require((a.bin_dir / 'mw-remember').is_file() and (a.bin_dir / 'mw').is_file(), 'build mw and mw-remember first')
+    require(all((a.bin_dir / name).is_file() for name in ['mw', 'mw-remember', 'mw-mcp']),
+            'build mw, mw-remember, and mw-mcp first')
     node = shutil.which('node')
     require(node, 'node is required to run pi')
     root.mkdir(parents=True, mode=0o700, exist_ok=False)
     for folder in ['home', 'agent', 'store', 'work', 'tmp']:
         (root / folder).mkdir(mode=0o700)
+    (root / 'requests').mkdir()
+    Mock.dump = root / 'requests'
     server = ThreadingHTTPServer(('127.0.0.1', 0), Mock)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     (root / 'provider.js').write_text(PROVIDER % server.server_port)
@@ -93,11 +107,11 @@ def main():
         'PATH': os.pathsep.join([str(a.bin_dir.resolve()), str(Path(node).parent), '/usr/bin', '/bin'])}
     subprocess.run([str((a.bin_dir / 'mw').resolve()), 'remember', LESSON], cwd=root / 'work', env=env,
                    capture_output=True, check=True, timeout=15)
-    for index, command in enumerate([c for c, _ in COMMANDS] + [STOPPED]):
-        Mock.command = command
+    def run_pi(index, call, *flags):
+        Mock.call, Mock.tool_reply, Mock.declared = call, '', []
         argv = [str(a.pi.resolve()), '-p', 'Run the command.', '--provider', 'mock',
-            '--model', 'mock-chat', '--no-session', '--no-extensions', '--no-mcp', '--no-skills',
-            '--no-context-files', '-e', str(root / 'provider.js'), '-e', str(EXTENSION)]
+            '--model', 'mock-chat', '--no-session', '--no-skills',
+            '--no-context-files', '-e', str(root / 'provider.js'), '-e', str(EXTENSION), *flags]
         try:
             # Print mode reads piped stdin as part of the prompt, and waits on an open one.
             result = subprocess.run(argv, cwd=root / 'work', env=env, stdin=subprocess.DEVNULL,
@@ -111,9 +125,43 @@ def main():
         (root / f'run-{index}.stderr').write_text(result.stderr)
         require(result.returncode == 0 and 'MOCK_TURN_COMPLETE' in result.stdout,
                 f'pi run {index} did not complete; inspect run-{index}.stdout/.stderr')
+
+    def pi_mcp(*args):
+        return subprocess.run([str(a.pi.resolve()), 'mcp', *args], cwd=root / 'work', env=env,
+                              stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=a.timeout)
+
+    for index, command in enumerate([c for c, _ in COMMANDS] + [STOPPED]):
+        run_pi(index, ('bash', {'command': command}), '--no-extensions')
+    stop_reply = Mock.tool_reply
+
+    # Memory access: add mw-mcp with Pi's own command, then have the model
+    # reach a MemoryWhale tool both ways Pi offers.
+    query = {'query': 'PI_MEMORYWHALE_LESSON'}
+    script = 'return await tools.mcp__memorywhale__search_memory(' + json.dumps(query) + ');'
+    reached = {}
+    for index, (exposure, call) in enumerate([('codemode', ('codemode', {'code': script})),
+                                              ('direct', ('mcp__memorywhale__search_memory', query))], start=3):
+        added = pi_mcp('add', 'memorywhale', '--exposure', exposure, '--env',
+                       'MEMORYWHALE_DATA_DIR=' + str(root / 'store'), '--', str((a.bin_dir / 'mw-mcp').resolve()))
+        require(added.returncode == 0, 'pi mcp add failed: ' + added.stderr)
+        listed = pi_mcp('list', '--json')
+        require(listed.returncode == 0, 'pi mcp list reports a problem: ' + listed.stdout + listed.stderr)
+        server_entry = json.loads(listed.stdout)['servers'][0]
+        require(server_entry['state'] == 'connected' and server_entry['exposure'] == exposure
+                and set(server_entry['tools']) == TOOLS, 'unexpected pi mcp list entry: ' + listed.stdout)
+        run_pi(index, call)
+        require(call[0] in Mock.declared, f'{call[0]} was not declared to the model: {Mock.declared}')
+        require('PI_MEMORYWHALE_LESSON' in Mock.tool_reply and 'note #1' in Mock.tool_reply,
+                f'the saved note did not reach the model through {exposure}: ' + Mock.tool_reply)
+        reached[exposure] = sorted(name for name in Mock.declared if name.startswith('mcp__'))
+    removed = pi_mcp('remove', 'memorywhale')
+    require(removed.returncode == 0 and json.loads(pi_mcp('list', '--json').stdout)['servers'] == [],
+            'pi mcp remove left the server configured: ' + removed.stdout + removed.stderr)
+    require(reached['codemode'] == [] and reached['direct'] == sorted('mcp__memorywhale__' + t for t in TOOLS),
+            'tools declared to the model do not match the exposure: ' + json.dumps(reached))
     server.shutdown()
     require(not (root / 'work/pi-stop-marker').exists(), 'the command a lesson names ran anyway')
-    require('PI_MEMORYWHALE_LESSON' in Mock.tool_reply, 'the model was not given the lesson: ' + Mock.tool_reply)
+    require('PI_MEMORYWHALE_LESSON' in stop_reply, 'the model was not given the lesson: ' + stop_reply)
     with sqlite3.connect(f'file:{root / "store/memorywhale.sqlite3"}?mode=ro', uri=True) as conn:
         rows = conn.execute("SELECT argv_json, exit_code, stdout, stderr, cwd FROM command_runs "
                             "WHERE agent = 'pi' ORDER BY id").fetchall()
@@ -125,7 +173,8 @@ def main():
     version = subprocess.run([str(a.pi.resolve()), '--version'], env=env, capture_output=True, text=True).stdout.strip()
     report = {'status': 'PASS', 'pi_version': version, 'captured': [
         {'command': json.loads(r[0])[0], 'exit_code': r[1]} for r in rows],
-        'stopped_before_running': STOPPED, 'reason_given_to_model': Mock.tool_reply}
+        'stopped_before_running': STOPPED, 'reason_given_to_model': stop_reply,
+        'mcp_tools_declared_by_exposure': reached}
     (root / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 
