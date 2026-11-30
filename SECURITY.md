@@ -4,8 +4,8 @@
 
 | Version | Supported |
 | --- | --- |
-| 0.31.x | ✅ security fixes |
-| < 0.31.0 | ❌ upgrade — fixes are not backported unless noted in release notes |
+| 0.32.x | ✅ security fixes |
+| < 0.32.0 | ❌ upgrade — fixes are not backported unless noted in release notes |
 
 (This table is updated with each release; older tags stop receiving fixes when a
 new minor ships.)

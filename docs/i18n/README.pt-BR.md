@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 2de47c4882f2c51d07df4fa8745301bd655cf18823134887c91f8430224ca1c2 -->
+<!-- README-SOURCE-SHA256: 6eb4a0e377e32fb112c6366876b1fb27b52bb1a1f05bb8d7620a1c00905ab2a8 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo do MemoryWhale" width="160" />
@@ -39,9 +39,9 @@ Funciona com 19 agentes de programação via MCP, sem conta e sem enviar nada.
 > mecanismo, não um estudo de campo. Veja
 > [como foi medido](../../benchmarks/README.md).
 
-**MemoryWhale 0.31.0: Pi and Waku · 29 de novembro de 2026.**
-A CLI, a interface web e o app desktop compartilham a versão de produto 0.31.0;
-o núcleo Rust reutilizável está na versão 0.13.1. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.31.0/docs/releases/0.31.0.md)
+**MemoryWhale 0.32.0: A Newer SQLite · 30 de novembro de 2026.**
+A CLI, a interface web e o app desktop compartilham a versão de produto 0.32.0;
+o núcleo Rust reutilizável está na versão 0.14.0. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.32.0/docs/releases/0.32.0.md)
 para o guia de atualização. Ao abrir uma base, ela é migrada do schema 10 para o 17.
 
 **Memória de conhecimento, opcional.** `mw knowledge import` traz o que você já disse ao Claude Code, Codex, ChatGPT e Claude, e propõe afirmações para você aprovar. Consulte [memória de conhecimento](../../docs/reference/knowledge.md).

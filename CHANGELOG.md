@@ -3,6 +3,19 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.32.0] — A Newer SQLite — November 30, 2026
+
+Product `0.32.0`; `memorywhale-core` `0.14.0`; SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.32.0.md).
+
+### Changed
+
+- `rusqlite` 0.41 to 0.43, with the SQLite it bundles, in the core crate, the CLI, and the desktop app. (#560)
+- `memorywhale-core` 0.14.0: a breaking version for direct users of the crate, because its API takes a `rusqlite::Connection`. (#560)
+- `lucide-react` 1.76.0 to 1.77.0 in the desktop app. (#536)
+- Test and CI tooling: `jsdom` 29 to 31 and the Pullfrog action. (#535, #537)
+
 ## [0.31.0] — Pi and Waku — November 29, 2026
 
 Product `0.31.0`; `memorywhale-core` `0.13.1`; SQLite schema `17` (unchanged).
