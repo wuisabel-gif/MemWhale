@@ -432,7 +432,7 @@ fn print_help() {
          mw memory stale <id>     retire an outdated lesson without deleting its evidence\n\
          mw memory supersede <old-id> <new-id>  replace an old lesson with a newer one\n\
          mw memory compact [--apply]  preview/apply conservative evidence compaction\n\
-         mw knowledge import [PATH...]  propose statements from your Claude Code, Codex, ChatGPT, and Claude conversations; no PATH finds them all\n\
+         mw knowledge import [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
          mw knowledge pending|approve|keep|reject  review proposed statements (approve: agents may see it; keep: private)\n\
          mw knowledge add|list|search|export|rm|doctor  manage approved statements and write a context pack\n\
          mw rm [session|command] <id>  delete a saved item and its transcript\n\

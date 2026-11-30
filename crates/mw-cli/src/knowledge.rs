@@ -59,7 +59,14 @@ pub fn ensure(conn: &Connection) -> Result<(), String> {
 }
 
 /// The assistants a statement can come from, as stored in `platform`.
-pub const PLATFORMS: [&str; 5] = ["chatgpt", "codex", "claude_chat", "claude_code", "manual"];
+pub const PLATFORMS: [&str; 6] = [
+    "chatgpt",
+    "codex",
+    "claude_chat",
+    "claude_code",
+    "waku",
+    "manual",
+];
 
 /// One statement and where it stands.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
@@ -730,6 +737,59 @@ pub fn chat_export_messages(conversations: &Value) -> Vec<Message> {
     out
 }
 
+/// What a Waku Agent home's `state.db` holds: the person's messages from
+/// `chat_log`, and one candidate per row of `facts`, Waku's own long-term
+/// memory, as `subject: content`. `None` when the file is not a Waku store.
+/// The file is opened read-only and never written.
+///
+/// Checked against a store written by Waku 0.1.19. A `chat_log` row with
+/// role `user` can come from a messaging gateway, so it is whoever wrote to
+/// the agent there, which review has to catch.
+pub fn waku_state(db: &Path) -> Option<(Vec<Message>, Vec<Candidate>)> {
+    let conn = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    // Waku writes UTC as `YYYY-MM-DD HH:MM:SS`.
+    let utc = |at: Option<String>| at.map(|at| at.replacen(' ', "T", 1) + "Z");
+    let messages = conn
+        .prepare(
+            "SELECT content, session_id, created_at FROM chat_log WHERE role = 'user' ORDER BY id",
+        )
+        .ok()?
+        .query_map([], |row| {
+            Ok(Message {
+                platform: "waku",
+                text: row.get(0)?,
+                conversation_ref: row.get(1)?,
+                at: utc(row.get(2)?),
+                project: None,
+            })
+        })
+        .ok()?
+        .filter_map(Result::ok)
+        .filter(|message| typed(&message.text))
+        .collect();
+    // An older store without the table still gives its messages.
+    let facts = conn
+        .prepare("SELECT subject, content, created_at FROM facts ORDER BY id")
+        .and_then(|mut found| {
+            found
+                .query_map([], |row| {
+                    let (subject, content): (String, String) = (row.get(0)?, row.get(1)?);
+                    Ok(Candidate {
+                        text: format!("{}: {}", subject.trim(), content.trim()),
+                        kind: "profile",
+                        platform: "waku",
+                        method: "waku-fact",
+                        captured_at: utc(row.get(2)?),
+                        conversation_ref: None,
+                        project: None,
+                    })
+                })?
+                .collect::<Result<Vec<_>, _>>()
+        })
+        .unwrap_or_default();
+    Some((messages, facts))
+}
+
 /// What an import did.
 #[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct ImportReport {
@@ -851,7 +911,8 @@ fn export_documents(path: &Path) -> Vec<String> {
 }
 
 /// Import one file or folder: a Claude Code or Codex transcript (`.jsonl`),
-/// a Claude Code memory file (`.md`), or a ChatGPT or Claude chat export (`.zip`, its folder, or
+/// a Claude Code memory file (`.md`), a Waku Agent home (the folder, or its
+/// `state.db`), or a ChatGPT or Claude chat export (`.zip`, its folder, or
 /// `conversations.json`). Which one it is comes from what the file holds.
 pub fn import_path(
     conn: &Connection,
@@ -887,6 +948,23 @@ pub fn import_path(
         };
         report.messages += 1;
         return record(conn, &candidate, report);
+    }
+    let state = if path.is_dir() {
+        path.join("state.db")
+    } else {
+        path.to_path_buf()
+    };
+    if state.is_file() && state.file_name().is_some_and(|name| name == "state.db") {
+        let Some((messages, facts)) = waku_state(&state) else {
+            report.unreadable += 1;
+            return Ok(());
+        };
+        import_messages(conn, &messages, "local-store", report)?;
+        for fact in &facts {
+            report.messages += 1;
+            record(conn, fact, report)?;
+        }
+        return Ok(());
     }
     let documents = export_documents(path);
     if documents.is_empty() {
@@ -945,6 +1023,21 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
     }
     jsonl_under(&home.join(".codex/sessions"), 3, &mut found);
     jsonl_under(&home.join(".codex/archived_sessions"), 3, &mut found);
+    // Waku keeps its home in `$WAKU_HOME`, or `.waku` under wherever it was
+    // started; only the first and a start from the home folder can be found.
+    let waku_homes = [
+        std::env::var_os("WAKU_HOME").map(PathBuf::from),
+        Some(home.join(".waku")),
+    ];
+    for state in waku_homes
+        .into_iter()
+        .flatten()
+        .map(|dir| dir.join("state.db"))
+    {
+        if state.is_file() && !found.contains(&state) {
+            found.push(state);
+        }
+    }
     for entry in std::fs::read_dir(home.join("Downloads"))
         .into_iter()
         .flatten()
@@ -994,6 +1087,64 @@ mod tests {
             project: project.map(str::to_string),
             text: text.into(),
         }
+    }
+
+    #[test]
+    fn a_waku_home_gives_typed_messages_and_saved_facts_and_is_not_written() {
+        let dir = std::env::temp_dir().join(format!("mw-waku-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("state.db");
+        let _ = std::fs::remove_file(&db);
+        // The two tables as Waku 0.1.19 creates them.
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE facts (id INTEGER PRIMARY KEY, subject TEXT NOT NULL,
+                     content TEXT NOT NULL, source TEXT DEFAULT 'user',
+                     created_at TEXT DEFAULT (datetime('now')), synced INTEGER DEFAULT 1,
+                     scope TEXT DEFAULT 'global');
+                 CREATE TABLE chat_log (id INTEGER PRIMARY KEY, role TEXT NOT NULL,
+                     content TEXT NOT NULL, consolidated INTEGER DEFAULT 0,
+                     session_id TEXT DEFAULT 'default',
+                     created_at TEXT DEFAULT (datetime('now')), source TEXT DEFAULT 'cli',
+                     meta TEXT);
+                 INSERT INTO chat_log (role, content, created_at) VALUES
+                     ('user', 'I prefer tabs over spaces in Go.', '2026-11-30 04:30:54'),
+                     ('assistant', 'I prefer to answer briefly.', '2026-11-30 04:30:55'),
+                     ('user', 'What time is it?', '2026-11-30 04:30:56');
+                 INSERT INTO facts (subject, content) VALUES ('checkout', 'p99 budget is 250 ms');",
+            )
+            .unwrap();
+        let before = std::fs::read(&db).unwrap();
+
+        let conn = store();
+        let mut report = ImportReport::default();
+        import_path(&conn, &dir, &mut report).unwrap();
+        import_path(&conn, &db, &mut report).unwrap();
+
+        let shown = list(&conn, "proposed", 10).unwrap();
+        let mut texts: Vec<_> = shown.iter().map(|m| m.text.as_str()).collect();
+        texts.sort();
+        assert_eq!(
+            texts,
+            [
+                "I prefer tabs over spaces in Go",
+                "checkout: p99 budget is 250 ms"
+            ]
+        );
+        assert!(shown.iter().all(|m| m.platform == "waku"));
+        assert_eq!(report.proposed, [("waku".to_string(), 2)]);
+        assert_eq!(report.already_known, 2);
+        assert_eq!(std::fs::read(&db).unwrap(), before);
+
+        // Some other SQLite file called state.db is unreadable, not a crash.
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch("DROP TABLE chat_log")
+            .unwrap();
+        import_path(&conn, &db, &mut report).unwrap();
+        assert_eq!(report.unreadable, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

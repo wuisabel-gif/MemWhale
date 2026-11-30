@@ -153,6 +153,7 @@ calendar, Apple automation, experimental delegation, or browser tools.
 | --- | --- |
 | MCP memory access | Yes, verified native application/loop; tools load on demand |
 | Automatic execution capture | No; MCP access does not record Waku's commands |
+| Knowledge import | Yes; `mw knowledge import /path/to/.waku` proposes statements from what you wrote to Waku and from its saved facts, for review. See [knowledge memory](../../docs/reference/knowledge.md) |
 | Memory-use guidance | Optional skill; discovery and bounded trigger cases verified |
 
 After `load_tools`, tools appear as `memorywhale_recent_errors`, `memorywhale_search_memory`,
