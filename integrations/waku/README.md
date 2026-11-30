@@ -169,8 +169,9 @@ Checked in Waku source `9d8a8529` (0.1.19):
   error output to record.
 - The one path that runs commands is the experimental `delegate_task`, off
   unless `WAKU_EXPERIMENTAL=1`, which hands a coding job to the separate
-  [Pi coding agent](../pi/README.md). Those commands are Pi's. MemoryWhale has
-  no capture for Pi yet.
+  [Pi coding agent](../pi/README.md). Those commands are Pi's. To record them,
+  install the [MemoryWhale Pi extension](../pi/README.md#capture-pis-commands)
+  where Pi runs; whether Waku's delegated Pi loads it was not tested.
 - Waku's plugin hooks cannot carry capture. They run before a tool call and
   after the reply, not after a tool call, so no result reaches them, and they
   can only call a tool on the plugin's own MCP server, not run a program.
