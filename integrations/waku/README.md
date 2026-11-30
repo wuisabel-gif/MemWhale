@@ -152,13 +152,31 @@ calendar, Apple automation, experimental delegation, or browser tools.
 | Capability | Available |
 | --- | --- |
 | MCP memory access | Yes, verified native application/loop; tools load on demand |
-| Automatic execution capture | No; MCP access does not record Waku's commands |
+| Automatic execution capture | No; Waku runs no terminal commands of its own. See [Why there is no capture](#why-there-is-no-capture) |
 | Knowledge import | Yes; `mw knowledge import /path/to/.waku` proposes statements from what you wrote to Waku and from its saved facts, for review. See [knowledge memory](../../docs/reference/knowledge.md) |
 | Memory-use guidance | Optional skill; discovery and bounded trigger cases verified |
 
 After `load_tools`, tools appear as `memorywhale_recent_errors`, `memorywhale_search_memory`,
 `memorywhale_get_context`, `memorywhale_remember`,
 `memorywhale_similar_failures`, and `memorywhale_stats`.
+
+### Why there is no capture
+
+Checked in Waku source `9d8a8529` (0.1.19):
+
+- Waku has no shell tool. Its own tools are notes, calendar, search, messages,
+  and the tools of connected MCP servers. There is no command, exit code, or
+  error output to record.
+- The one path that runs commands is the experimental `delegate_task`, off
+  unless `WAKU_EXPERIMENTAL=1`, which hands a coding job to the separate
+  [Pi coding agent](../pi/README.md). Those commands are Pi's. MemoryWhale has
+  no capture for Pi yet.
+- Waku's plugin hooks cannot carry capture. They run before a tool call and
+  after the reply, not after a tool call, so no result reaches them, and they
+  can only call a tool on the plugin's own MCP server, not run a program.
+
+Waku's trace files record each tool call. MemoryWhale does not import them:
+they are calendar, note, and search calls, not debugging evidence.
 
 **Approval and privacy:** by default, agent-written MemoryWhale notes await
 approval in its normal TUI review pane. A save acknowledgement does not mean
