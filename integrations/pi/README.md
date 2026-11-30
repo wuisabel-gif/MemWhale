@@ -5,8 +5,10 @@
 Command capture verified November 29, 2026 against Pi coding agent **1.7.0**
 (`@earendil-works/pi-coding-agent`) on macOS arm64, with a local mock model:
 unmodified `pi -p` ran a passing and a failing bash command, and MemoryWhale
-recorded both with their exit codes, output, and working folder. A live model
-and Pi's interactive mode were not tested.
+recorded both with their exit codes, output, and working folder. A third
+command, named by a saved lesson, was stopped before it ran and the lesson
+reached the model as the reason. A live model and Pi's interactive mode were
+not tested.
 
 Pi 1.7.0 has built-in MCP support (`pi mcp add`). Connecting `mw-mcp` through
 it has not been verified here yet, so memory access below still uses the CLI.
@@ -51,9 +53,24 @@ mkdir -p ~/.pi/agent/extensions && cp /path/to/MemWhale/integrations/pi/extensio
 
 Restart Pi, or run `/reload` in an open session. From then on, each `bash`
 call Pi's model makes is recorded with its command, output, exit code, and
-working folder, marked as run by Pi. The extension only observes: it does not
-change what the model sees, and if `mw-remember` is missing or fails, Pi
-carries on unaffected.
+working folder, marked as run by Pi. Recording does not change what the model
+sees.
+
+The same extension stops a command before it runs when a lesson you saved
+names text in it. Save one with a trigger in backticks:
+
+```bash
+mw remember 'when `git push --force`: main is protected here. Open a pull request.'
+```
+
+The next time Pi's model sends a `bash` call containing that text, the call is
+blocked once and the model is given the lesson as the reason, so it can
+rewrite the command. The same command sent again runs. A stopped call is not
+recorded, because it never ran.
+
+If `mw-remember` is missing, fails, or takes longer than three seconds, the
+extension gives up on that call and Pi carries on: nothing is stopped and
+nothing is recorded.
 
 To capture in one project only, copy it to that project's `.pi/extensions/`
 instead; Pi loads it after you trust the project.
@@ -91,6 +108,7 @@ an MCP adapter, verify its tool discovery separately and use the canonical
 | --- | --- |
 | MCP memory access | Unverified; no native Pi MCP setup is documented here |
 | Automatic execution capture | Yes, opt-in extension; exit codes recorded |
+| Stop before a command runs | Yes, same extension; once per command, from a saved lesson |
 | Memory-use guidance | Yes, through a Pi project instruction or extension |
 
 ### Automatic capture
@@ -115,7 +133,10 @@ python3 scripts/verify-pi-capture.py --pi "$(command -v pi)" --bin-dir /path/to/
 - Connecting `mw-mcp` through Pi's built-in MCP support is not verified here.
 - Until it is, retrieval requires copying or piping context into Pi.
 - Capture was verified with a mock model in print mode on macOS only.
-- There is no `mw integrate pi` installer and no pre-run stop for Pi yet.
+- There is no `mw integrate pi` installer.
+- Pi gets the stop only. The pre-run note about a past failure with a known
+  fix, which Claude Code and Codex receive, is not made for Pi: its extension
+  API can block a call but cannot hand the model a note before it.
 - Pi project extensions execute with broad local permissions; only install
   extensions you trust.
 - MemoryWhale does not silently synchronize the local database.
