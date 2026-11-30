@@ -8,8 +8,11 @@ description: MemoryWhale debugging; compiler failures; terminal diagnostics.
 Use this guidance when the user asks to consult MemoryWhale about a development
 failure. It is guidance, not a permission gate or automatic execution capture.
 
-1. Check that `memorywhale_search_memory` is actually available. If it is absent,
-   explain that the local MCP connection is unavailable; do not invent a search.
+1. Check that `memorywhale_search_memory` is actually available. If it is not
+   listed and `load_tools` is, call `load_tools` with service `memorywhale`
+   first; Waku hides a connected service's tools until they are loaded, in
+   every turn. If the service is not offered there either, explain that the
+   local MCP connection is unavailable; do not invent a search.
 2. Search a specific error or command using `memorywhale_search_memory`. Use
    project/machine filters only when the relevant scope is known. Retrieve the
    minimum useful evidence; do not dump the whole store into context.

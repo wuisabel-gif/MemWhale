@@ -17,7 +17,7 @@ import subprocess
 import sys
 from types import SimpleNamespace as NS
 
-PIN = '4c19b28366df60c4c812e48851d19857cfb27398'
+PIN = '9d8a8529ec07fe72bbb76b4ba0e886d820d9d825'
 MARKER = 'WAKU_MEMORYWHALE_SYNTHETIC_20260916'
 HUMAN_TEXT = MARKER + ': synthetic human-approved fixture.'
 PROPOSED_TEXT = MARKER + '_PROPOSED: synthetic lesson; awaiting normal review.'
@@ -65,17 +65,26 @@ def phase(root, name):
         def __init__(self):
             self.messages = self
             self.calls = 0
+            self.done = False
 
         def create(self, **kwargs):
             if 'tools' not in kwargs:
                 text = '{"retrieve": false, "query": "", "reason": "isolated transport check"}'
                 return NS(content=[NS(type='text', text=text)])
             self.calls += 1
-            require(self.calls <= 2, 'unexpected agent-loop request')
-            if name != 'disabled' and self.calls == 1:
-                tool = 'memorywhale_remember' if name == 'write' else 'memorywhale_search_memory'
-                args = {'text': PROPOSED_TEXT} if name == 'write' else {'query': MARKER}
-                content = [NS(type='tool_use', id='synthetic-call', name=tool, input=args)]
+            require(self.calls <= 3, 'unexpected agent-loop request')
+            tool = 'memorywhale_remember' if name == 'write' else 'memorywhale_search_memory'
+            shown = {t['name'] for t in kwargs['tools']}
+            if name != 'disabled' and not self.done:
+                if tool in shown:
+                    self.done = True
+                    args = {'text': PROPOSED_TEXT} if name == 'write' else {'query': MARKER}
+                else:
+                    # Waku shows another service's tools only after the model
+                    # asks for them, so the scripted model asks first.
+                    require('load_tools' in shown, 'MCP tools are hidden and there is no load_tools')
+                    tool, args = 'load_tools', {'service': 'memorywhale'}
+                content = [NS(type='tool_use', id='synthetic-call-%d' % self.calls, name=tool, input=args)]
                 reason = 'tool_use'
             else:
                 content = [NS(type='text', text='OFFLINE_WAKU_TURN_COMPLETE')]
@@ -88,7 +97,8 @@ def phase(root, name):
         google_calendar=False, gh_tool=False, otel_endpoint='')
     app = Waku(settings=settings, client=ScriptedModel())
     try:
-        names = {tool['name'] for tool in app.tools.schemas()}
+        names = {tool.name for tool in app.tools.all()}
+        on_demand = 'memorywhale' in app.tools.groups()
         expected = {'memorywhale_' + tool for tool in TOOLS}
         if name == 'disabled':
             require(not (names & expected), 'removed MCP tools remain registered')
@@ -104,8 +114,11 @@ def phase(root, name):
         result = app.respond(prompt)
         require(result.reply == 'OFFLINE_WAKU_TURN_COMPLETE', 'native application turn did not complete')
         if name != 'disabled':
-            require(len(result.tool_calls) == 1, 'unexpected tool invocation count')
-            output = result.tool_calls[0]['output']
+            require(len(result.tool_calls) == (2 if on_demand else 1), 'unexpected tool invocation count')
+            if on_demand:
+                require(result.tool_calls[0]['output'].startswith('Loaded 6 memorywhale tools'),
+                        'load_tools did not load the six MemoryWhale tools')
+            output = result.tool_calls[-1]['output']
             require(not output.startswith(('MCP call ', 'MCP server ', 'Error')), 'MCP dispatch failed: ' + output)
             if name == 'read':
                 require(MARKER in output and '#1]' in output, 'fresh Waku process did not retrieve memory #1: ' + output)
@@ -113,7 +126,7 @@ def phase(root, name):
             else:
                 require(output.startswith('Saved as memory #2.'), 'expected pending proposal was not saved')
         print('WAKU_RESULT ' + json.dumps({'phase': name, 'pid': os.getpid(),
-            'tools': sorted(names & expected), 'tool_calls': result.tool_calls,
+            'tools': sorted(names & expected), 'on_demand': on_demand, 'tool_calls': result.tool_calls,
             'skill_loaded': True, 'reply': result.reply}), flush=True)
     finally:
         app.close()

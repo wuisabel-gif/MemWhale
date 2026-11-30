@@ -7,31 +7,42 @@ persona, or procedural memory.
 
 ## Status
 
-Verified September 16, 2026 against Waku source
-[`4c19b283`](https://github.com/ShenSeanChen/waku-agent/tree/4c19b28366df60c4c812e48851d19857cfb27398)
-(declares **0.1.8**), Python 3.12.13, and MCP SDK 2.1.0/2.2.0. See
-[verification evidence and limits](VERIFICATION.md). This identifies the exact
-source tested, not every wheel or later release bearing a similar version.
+Verified November 29, 2026 against Waku source
+[`9d8a8529`](https://github.com/ShenSeanChen/waku-agent/tree/9d8a8529ec07fe72bbb76b4ba0e886d820d9d825)
+(declares **0.1.19**), Python 3.12.13, MCP SDK 2.3.0, and MemoryWhale 0.30.0.
+See [verification evidence and limits](VERIFICATION.md). This identifies the
+exact source tested, not every wheel or later release bearing a similar version.
+The earlier record, for Waku 0.1.8 on September 16, 2026, no longer describes
+current Waku.
 
-The unmodified native Waku application, registry, and loop discovered six
-MemoryWhale tools, saved a pending agent note, retrieved approved evidence in a
-fresh process, and continued working after MCP disconnection. The model was
-scripted through Waku's normal injection seam; live-model judgment and the
-interactive gateways were not tested.
+The unmodified native Waku application, registry, and loop registered six
+MemoryWhale tools, loaded them through Waku's own `load_tools`, saved a pending
+agent note, retrieved approved evidence in a fresh process, and continued
+working after MCP disconnection. The model was scripted through Waku's normal
+injection seam; live-model judgment and the interactive gateways were not
+tested.
 
-A cold SDK import race was reproduced on the pinned bridge. The small
-[`launch.py`](launch.py) preloads the SDK's public entry points before invoking
-unchanged Waku. The verified path uses that bootstrap; do not silently claim
-unassisted cold startup is certified. No Waku source patch is required.
+**Changed since 0.1.8: tools load on demand.** Current Waku registers another
+service's MCP tools but does not show them to the model until the model calls
+`load_tools` with that service's name, and it hides them again when the turn
+ends. The six MemoryWhale tools are therefore absent from a turn until
+`load_tools` is called with `memorywhale`. See
+[On-demand tool loading](#on-demand-tool-loading).
+
+The cold SDK import race reproduced on 0.1.8 did not occur on this source: six
+cold starts without [`launch.py`](launch.py) each registered all six tools. The
+launcher is no longer required on this source and remains harmless. The
+recorded verification still runs through it. No Waku source patch is required.
 
 ## Requirements
 
 - Matching MemoryWhale helpers, with an explicitly selected local store.
-- Python 3.11+ and Waku's optional `mcp` extra in a virtual environment, not a
-  global installation. For the exact tested source, install in that environment:
+- Python 3.11+ and Waku in a virtual environment, not a global installation.
+  The MCP SDK is now one of Waku's default dependencies. For the exact tested
+  source, install in that environment:
 
   ```bash
-  python -m pip install 'waku-agent[mcp] @ git+https://github.com/ShenSeanChen/waku-agent.git@4c19b28366df60c4c812e48851d19857cfb27398' 'mcp==2.2.0'
+  python -m pip install 'waku-agent @ git+https://github.com/ShenSeanChen/waku-agent.git@9d8a8529ec07fe72bbb76b4ba0e886d820d9d825' 'mcp==2.3.0'
   ```
 
 - Your existing Waku model setup for normal conversational use. The isolated
@@ -71,7 +82,9 @@ synthetic store, not normal terminal history. Keep store selection in the server
 `env`, not just in a setup shell. The name must be unique; changing it changes
 the `memorywhale_*` tool prefix used by the guidance.
 
-Launch with the virtual environment's Python, passing ordinary Waku arguments:
+Start Waku the way you normally do. On Waku 0.1.8 a cold start could lose the
+MCP tools to an import race; if you see that, launch through the bootstrap with
+the virtual environment's Python, passing ordinary Waku arguments:
 
 ```bash
 python /path/to/MemWhale/integrations/waku/launch.py
@@ -81,6 +94,19 @@ This launcher does not edit configuration, select a model, start an OAuth flow,
 or replace the bridge. Waku retains its normal `.env` and provider behavior in
 regular use; this is not an isolation wrapper. Restart the process after MCP
 configuration changes rather than assuming a live registry reload.
+
+### On-demand tool loading
+
+Waku shows the model one `load_tools` tool that names each connected service.
+The MemoryWhale tools appear only after the model calls it with service
+`memorywhale`, and only for the rest of that turn. Calling a MemoryWhale tool
+before that returns an error telling the model to load the service first.
+
+Nothing needs configuring for this. Name MemoryWhale in the request so the
+model knows which service to load; the optional skill below tells it to. To
+show every tool on every call instead, as Waku 0.1.8 did, start Waku with
+`WAKU_TOOLS_ON_DEMAND=0`. That setting applies to all connected services and
+makes every request larger.
 
 ### Optional guidance
 
@@ -109,8 +135,9 @@ must not already exist; retain failed attempts rather than overwriting them.
 The helper directory must contain matching `mw` and `mw-mcp` binaries.
 
 Expected evidence:
-- All six prefixed tools are discovered by Waku's actual registry.
-- The native loop calls `memorywhale_remember` on an explicit synthetic request.
+- All six prefixed tools are registered by Waku's actual registry.
+- The native loop calls `load_tools`, then `memorywhale_remember`, on an
+  explicit synthetic request.
 - A fresh process retrieves a CLI-seeded, approved synthetic note.
 - The agent-written proposal persists but remains hidden until normal review.
 - Removing only the test MCP entry leaves Waku working and both stores intact.
@@ -124,11 +151,11 @@ calendar, Apple automation, experimental delegation, or browser tools.
 
 | Capability | Available |
 | --- | --- |
-| MCP memory access | Yes, verified native application/loop with SDK bootstrap |
+| MCP memory access | Yes, verified native application/loop; tools load on demand |
 | Automatic execution capture | No; MCP access does not record Waku's commands |
 | Memory-use guidance | Optional skill; discovery and bounded trigger cases verified |
 
-Tools appear as `memorywhale_recent_errors`, `memorywhale_search_memory`,
+After `load_tools`, tools appear as `memorywhale_recent_errors`, `memorywhale_search_memory`,
 `memorywhale_get_context`, `memorywhale_remember`,
 `memorywhale_similar_failures`, and `memorywhale_stats`.
 
@@ -155,8 +182,12 @@ For a deliberate write, ask to save a specific debugging lesson to
 
 ## Troubleshooting
 
-- A “missing mcp” message can also follow an SDK import failure. Verify the
-  extra is installed in the same interpreter and use `launch.py` for the
+- If the model says it has no MemoryWhale tools, check whether it called
+  `load_tools` with `memorywhale`. The tools are hidden until it does, in every
+  turn. Name MemoryWhale in the request, install the optional skill, or start
+  Waku with `WAKU_TOOLS_ON_DEMAND=0`.
+- A “missing mcp” message can also follow an SDK import failure. Verify the SDK
+  is installed in the same interpreter. On Waku 0.1.8, use `launch.py` for the
   observed cold-import race; do not patch Waku or downgrade below its declared
   SDK requirement to hide the problem.
 - Confirm the actual `WAKU_HOME`, JSON array shape, unique server name, executable
