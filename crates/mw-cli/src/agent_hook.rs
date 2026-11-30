@@ -68,15 +68,19 @@ impl Agent {
 }
 
 /// The command and working directory from a pre-run hook payload (Claude Code
-/// `PreToolUse`, Codex `PreToolUse`) for the shell tool; `None` for other
-/// tools or an empty command.
+/// `PreToolUse`, Codex `PreToolUse`, or a Pi `tool_call` event with the
+/// session's `cwd` added) for the shell tool; `None` for other tools or an
+/// empty command.
 pub fn before_command(bytes: &[u8]) -> Option<(String, Option<String>)> {
     let payload: Value = serde_json::from_slice(bytes).ok()?;
-    if payload.get("tool_name").and_then(Value::as_str) != Some("Bash") {
+    let input = if payload.get("tool_name").and_then(Value::as_str) == Some("Bash") {
+        payload.get("tool_input")
+    } else if payload.get("toolName").and_then(Value::as_str) == Some("bash") {
+        payload.get("input")
+    } else {
         return None;
-    }
-    let command = payload
-        .get("tool_input")
+    };
+    let command = input
         .and_then(|input| input.get("command"))
         .and_then(Value::as_str)
         .map(str::trim)

@@ -253,6 +253,15 @@ fn before(dir: &Path, command: &str) -> String {
 
 /// What `agent`'s pre-run hook prints for `command`.
 fn before_as(agent: &str, dir: &Path, command: &str) -> String {
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/somewhere/else",
+        "tool_input": { "command": command }
+    });
+    before_with(agent, dir, payload)
+}
+
+/// What `agent`'s pre-run hook prints for `payload`.
+fn before_with(agent: &str, dir: &Path, payload: serde_json::Value) -> String {
     let mut child = Command::new(env!("CARGO_BIN_EXE_mw-remember"))
         .env("MEMORYWHALE_DATA_DIR", dir)
         .args(["--before-hook", agent])
@@ -260,10 +269,6 @@ fn before_as(agent: &str, dir: &Path, command: &str) -> String {
         .stdout(Stdio::piped())
         .spawn()
         .expect("spawn mw-remember --before-hook");
-    let payload = serde_json::json!({
-        "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/somewhere/else",
-        "tool_input": { "command": command }
-    });
     child
         .stdin
         .take()
@@ -304,7 +309,16 @@ fn a_lesson_naming_command_text_stops_that_command_once() {
     let codex = before_as("codex", &dir, "echo ====; pwd");
     assert!(codex.contains(r#""permissionDecision":"deny""#), "{codex}");
 
+    // So does Pi, from its own `tool_call` event; another Pi tool is left alone.
+    let pi_event = |tool: &str, command: &str| serde_json::json!({ "toolName": tool, "cwd": "/somewhere/else", "input": { "command": command } });
+    let pi = before_with("pi", &dir, pi_event("bash", "echo ====; date"));
+    assert!(pi.contains(r#""permissionDecision":"deny""#), "{pi}");
+    assert_eq!(
+        before_with("pi", &dir, pi_event("read", "echo ====; id")),
+        ""
+    );
+
     let doctor = run(env!("CARGO_BIN_EXE_mw"), &dir, &["doctor"]);
     let doctor = String::from_utf8_lossy(&doctor.stdout);
-    assert!(doctor.contains("2 stopped before running"), "{doctor}");
+    assert!(doctor.contains("3 stopped before running"), "{doctor}");
 }
