@@ -2,19 +2,23 @@
 
 ## Status
 
-CLI/context workflows are documented against the Pi coding agent documentation
-available in August 2026. MemoryWhale does not currently provide a native Pi
-MCP adapter. Pi supports TypeScript extensions, but an official built-in MCP
-configuration was not verified. Treat third-party MCP adapters as separate
-software and review them before installing.
+Command capture verified November 29, 2026 against Pi coding agent **1.7.0**
+(`@earendil-works/pi-coding-agent`) on macOS arm64, with a local mock model:
+unmodified `pi -p` ran a passing and a failing bash command, and MemoryWhale
+recorded both with their exit codes, output, and working folder. A live model
+and Pi's interactive mode were not tested.
 
-- [Pi settings](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/settings.md)
-- [Pi extensions](https://github.com/badlogic/pi-mono/blob/main/packages/coding-agent/docs/extensions.md)
+Pi 1.7.0 has built-in MCP support (`pi mcp add`). Connecting `mw-mcp` through
+it has not been verified here yet, so memory access below still uses the CLI.
+
+- [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md)
+- [Pi MCP servers](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md)
 - [MemoryWhale generic MCP contract](../generic-mcp/README.md)
 
 ## Requirements
 
-- MemoryWhale installed and `mw` available on `PATH`.
+- MemoryWhale installed, with `mw` and `mw-remember` available on the `PATH`
+  Pi is started with.
 - Pi coding agent installed separately.
 - A shell environment where Pi and MemoryWhale use the intended
   `MEMORYWHALE_DATA_DIR`, if a non-default store is needed.
@@ -36,6 +40,23 @@ For a different store, set the variable in the same shell environment:
 ```bash
 MEMORYWHALE_DATA_DIR=/path/to/store mw context --last-error
 ```
+
+### Capture Pi's commands
+
+Copy the extension into Pi's global extensions folder:
+
+```bash
+mkdir -p ~/.pi/agent/extensions && cp /path/to/MemWhale/integrations/pi/extension/memorywhale.ts ~/.pi/agent/extensions/
+```
+
+Restart Pi, or run `/reload` in an open session. From then on, each `bash`
+call Pi's model makes is recorded with its command, output, exit code, and
+working folder, marked as run by Pi. The extension only observes: it does not
+change what the model sees, and if `mw-remember` is missing or fails, Pi
+carries on unaffected.
+
+To capture in one project only, copy it to that project's `.pi/extensions/`
+instead; Pi loads it after you trust the project.
 
 ### Optional Pi guidance
 
@@ -69,20 +90,32 @@ an MCP adapter, verify its tool discovery separately and use the canonical
 | Capability | Available |
 | --- | --- |
 | MCP memory access | Unverified; no native Pi MCP setup is documented here |
-| Automatic execution capture | No |
+| Automatic execution capture | Yes, opt-in extension; exit codes recorded |
 | Memory-use guidance | Yes, through a Pi project instruction or extension |
 
 ### Automatic capture
 
-This integration does not automatically record Pi prompts, responses, or shell
-commands. `mw-run` captures an explicitly wrapped command; normal terminal
-capture and supported hooks remain separate. MCP access, if added through a
-third-party adapter, would provide memory access rather than automatic capture.
+With the extension installed, MemoryWhale records the `bash` calls made by
+Pi's model. It does not record prompts, responses, file reads or edits, or the
+`!` commands you type into Pi yourself. Pi reports one merged output stream,
+so a failed command's output is stored as its error text. A command that times
+out or is aborted is recorded with an unknown exit code. Captured output is
+redacted and truncated like any other MemoryWhale capture.
+
+To check it, run the repeatable offline verification from the MemoryWhale
+root. It uses a new scratch folder, a mock model on `127.0.0.1`, and no real
+Pi configuration:
+
+```bash
+python3 scripts/verify-pi-capture.py --pi "$(command -v pi)" --bin-dir /path/to/memorywhale-binaries --scratch "$PWD/.verification-pi/check-1"
+```
 
 ### Limitations
 
-- There is no verified native Pi-to-`mw-mcp` configuration in this repository.
-- The CLI workflow requires copying or piping context into Pi.
+- Connecting `mw-mcp` through Pi's built-in MCP support is not verified here.
+- Until it is, retrieval requires copying or piping context into Pi.
+- Capture was verified with a mock model in print mode on macOS only.
+- There is no `mw integrate pi` installer and no pre-run stop for Pi yet.
 - Pi project extensions execute with broad local permissions; only install
   extensions you trust.
 - MemoryWhale does not silently synchronize the local database.
@@ -97,9 +130,13 @@ third-party adapter, would provide memory access rather than automatic capture.
 - Use the absolute path to `mw` if Pi's environment has a different `PATH`.
 - Set `MEMORYWHALE_DATA_DIR` explicitly when selecting a non-default store.
 - Run `mw doctor` before debugging a missing or empty store.
+- If nothing is captured, check that `mw-remember` is on the `PATH` Pi was
+  started with, and that `/reload` or a restart happened after copying the
+  extension.
 
 ## Uninstall
 
-Remove any Pi-specific instruction or extension you added. This does not delete
+Delete `~/.pi/agent/extensions/memorywhale.ts` (or the project copy) and
+remove any Pi-specific instruction you added. This does not delete
 the MemoryWhale database; use the documented `mw rm` or retention commands for
 data lifecycle operations.
