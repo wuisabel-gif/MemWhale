@@ -10,8 +10,10 @@ command, named by a saved lesson, was stopped before it ran and the lesson
 reached the model as the reason. A live model and Pi's interactive mode were
 not tested.
 
-Pi 1.7.0 has built-in MCP support (`pi mcp add`). Connecting `mw-mcp` through
-it has not been verified here yet, so memory access below still uses the CLI.
+Memory access through Pi's built-in MCP support was verified the same way:
+after `pi mcp add`, `pi mcp list` reported `mw-mcp` connected with its six
+tools, and a memory search returned a saved note to the model through both
+Pi's default `codemode` exposure and `direct` exposure.
 
 - [Pi extensions](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/extensions.md)
 - [Pi MCP servers](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md)
@@ -27,7 +29,31 @@ it has not been verified here yet, so memory access below still uses the CLI.
 
 ## Setup
 
-MemoryWhale can be used with Pi without a Pi-specific plugin. Capture a command
+### Give Pi access to memory
+
+Add the MemoryWhale MCP server with Pi's own command, then check it:
+
+```bash
+pi mcp add memorywhale --exposure direct -- "$(command -v mw-mcp)"
+```
+
+```bash
+pi mcp list
+```
+
+`pi mcp list` should show `memorywhale` as connected with six tools. Start a
+new Pi session, or run `/reload` in an open one. For a store other than the
+default, add `--env MEMORYWHALE_DATA_DIR=/path/to/store` before the `--`.
+
+`--exposure direct` declares the six tools to the model like built-in tools,
+as `mcp__memorywhale__search_memory` and so on. Without it Pi uses its default
+`codemode` exposure: the tools are not declared, and the model reaches them by
+writing a short script for Pi's `codemode` tool. Both were verified. Six tools
+is a small set, so `direct` is the simpler choice.
+
+### Use the CLI instead
+
+MemoryWhale can also be used with Pi without any Pi setup. Capture a command
 explicitly, then give Pi the retrieved context:
 
 ```bash
@@ -98,15 +124,15 @@ mw doctor
 mw context --last-error
 ```
 
-An empty store may return an empty context. That is expected. If you later add
-an MCP adapter, verify its tool discovery separately and use the canonical
-[MCP reference](../../docs/reference/mcp.md) for the six MemoryWhale tools.
+An empty store may return an empty context. That is expected. `pi mcp list`
+checks the MCP connection; the six tools are described in the canonical
+[MCP reference](../../docs/reference/mcp.md).
 
 ## Available capabilities
 
 | Capability | Available |
 | --- | --- |
-| MCP memory access | Unverified; no native Pi MCP setup is documented here |
+| MCP memory access | Yes, through Pi's built-in MCP support (`pi mcp add`) |
 | Automatic execution capture | Yes, opt-in extension; exit codes recorded |
 | Stop before a command runs | Yes, same extension; once per command, from a saved lesson |
 | Memory-use guidance | Yes, through a Pi project instruction or extension |
@@ -120,19 +146,23 @@ so a failed command's output is stored as its error text. A command that times
 out or is aborted is recorded with an unknown exit code. Captured output is
 redacted and truncated like any other MemoryWhale capture.
 
-To check it, run the repeatable offline verification from the MemoryWhale
-root. It uses a new scratch folder, a mock model on `127.0.0.1`, and no real
+To check capture, the stop, and memory access together, run the repeatable
+offline verification from the MemoryWhale root. It uses a new scratch folder, a mock model on `127.0.0.1`, and no real
 Pi configuration:
 
 ```bash
-python3 scripts/verify-pi-capture.py --pi "$(command -v pi)" --bin-dir /path/to/memorywhale-binaries --scratch "$PWD/.verification-pi/check-1"
+python3 scripts/verify-pi.py --pi "$(command -v pi)" --bin-dir /path/to/memorywhale-binaries --scratch "$PWD/.verification-pi/check-1"
 ```
 
 ### Limitations
 
-- Connecting `mw-mcp` through Pi's built-in MCP support is not verified here.
-- Until it is, retrieval requires copying or piping context into Pi.
-- Capture was verified with a mock model in print mode on macOS only.
+- Everything here was verified with a mock model in print mode on macOS only.
+  Whether a live model chooses to search memory was not tested.
+- Of the six tools, the check called `search_memory`. A note Pi's model saves
+  with `remember` waits for your approval like any agent-written note; that
+  path was not exercised through Pi.
+- An extension that registers `/mcp`, such as `pi-mcp-adapter`, replaces Pi's
+  built-in MCP support, and Pi then does not read `mcp.json`.
 - There is no `mw integrate pi` installer.
 - Pi gets the stop only. The pre-run note about a past failure with a known
   fix, which Claude Code and Codex receive, is not made for Pi: its extension
@@ -157,7 +187,8 @@ python3 scripts/verify-pi-capture.py --pi "$(command -v pi)" --bin-dir /path/to/
 
 ## Uninstall
 
-Delete `~/.pi/agent/extensions/memorywhale.ts` (or the project copy) and
-remove any Pi-specific instruction you added. This does not delete
+Remove the MCP server with `pi mcp remove memorywhale`. Delete
+`~/.pi/agent/extensions/memorywhale.ts` (or the project copy) and remove any
+Pi-specific instruction you added. This does not delete
 the MemoryWhale database; use the documented `mw rm` or retention commands for
 data lifecycle operations.
