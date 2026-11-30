@@ -15,6 +15,7 @@ const SOURCE: Record<string, string> = {
   codex: "Codex",
   claude_chat: "Claude",
   claude_code: "Claude Code",
+  waku: "Waku",
   manual: "you"
 };
 
@@ -73,7 +74,7 @@ export function Knowledge({ refreshKey }: PageProps) {
       <section className="composer card">
         <div className="composer-foot">
           <span className="muted">
-            Reads your Claude Code and Codex conversations on this machine, and any ChatGPT or Claude export in Downloads.
+            Reads your Claude Code, Codex, and Waku conversations on this machine, and any ChatGPT or Claude export in Downloads.
             Nothing leaves this machine.
           </span>
           <button className="button primary" disabled={busy} onClick={() => void importAll()} type="button">

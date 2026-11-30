@@ -79,7 +79,7 @@ mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
-mw knowledge import                   # propose statements from your Claude Code, Codex, ChatGPT, and Claude conversations
+mw knowledge import                   # propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations
 mw knowledge pending                  # statements waiting for your review
 mw knowledge approve <id...|all>      # use a statement; keep = use but private; reject = never
 mw knowledge export --client codex    # a context pack of approved statements, to paste
