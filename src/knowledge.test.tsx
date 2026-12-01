@@ -60,4 +60,22 @@ describe("Knowledge page", () => {
     await screen.findByText("Approved (2)");
     expect(screen.getByText("Waiting for you (1)")).toBeTruthy();
   });
+
+  // One label per platform in PLATFORMS (crates/mw-cli/src/knowledge.rs). An
+  // unknown platform shows its raw identifier, which is what this guards against.
+  it.each([
+    ["chatgpt", "ChatGPT"],
+    ["codex", "Codex"],
+    ["claude_chat", "Claude"],
+    ["claude_code", "Claude Code"],
+    ["waku", "Waku"],
+    ["manual", "you"],
+    ["some_new_tool", "some_new_tool"]
+  ])("labels a statement from %s as from %s", async (platform, label) => {
+    store = [{ ...statement(10, `A statement from ${platform}`, "proposed"), platform }];
+    render(<App />);
+    goTo("Knowledge");
+    const row = (await screen.findByText(`A statement from ${platform}`)).closest("li")!;
+    expect(row.querySelector(".run-meta")?.textContent).toBe(`preference · from ${label}`);
+  });
 });
