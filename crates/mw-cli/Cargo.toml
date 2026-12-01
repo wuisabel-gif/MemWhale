@@ -32,6 +32,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_yaml = "0.9"
 toml_edit = "0.25"
+zstd = "0.14.5"
 
 # Parent-death detection (prctl on Linux, getppid/pipe-EOF elsewhere).
 [target.'cfg(unix)'.dependencies]
@@ -41,6 +42,9 @@ libc = "0.2"
 [target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"
 rusqlite = { version = "0.43", features = ["bundled", "functions"] }
+
+[dev-dependencies]
+zstd = "0.14.5"
 
 # `cargo install cargo-deb && cargo deb -p mw-cli` builds the Debian/Jetson package.
 # ponytail: asset paths are manifest-relative; verified only in CI (no dpkg locally).

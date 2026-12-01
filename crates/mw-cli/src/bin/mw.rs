@@ -2895,11 +2895,7 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
                 "    {} already known; {} skipped as secret-shaped; {} file(s) unreadable.",
                 report.already_known, report.skipped_secret, report.unreadable
             );
-            if words.is_empty()
-                && !paths
-                    .iter()
-                    .any(|path| path.extension().is_none_or(|ext| ext != "jsonl"))
-            {
+            if words.is_empty() && !paths.iter().any(|path| knowledge::is_chat_export(path)) {
                 println!(
                     "    No ChatGPT or Claude chat export was found in {}.\n    \
                      ChatGPT: Settings, Data controls, Export data. Claude: Settings, Privacy, \
