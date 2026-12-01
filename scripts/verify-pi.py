@@ -13,8 +13,8 @@ to call in each run, and runs unmodified `pi -p`:
   the saved note to the model.
 
 Optional `--stuck-helper` adds one more run: a 60-second stand-in for
-`mw-remember` is placed first on PATH. Pi must finish in a few seconds and
-record nothing.
+`mw-remember` is placed first on PATH. Pi must finish in a few seconds,
+the command must still run, and nothing is recorded.
 
 Creates a NEW scratch directory; touches no real Pi config or store.
 """
@@ -180,6 +180,8 @@ def main():
         stuck_elapsed = time.monotonic() - started
         require(stuck_elapsed < 15,
                 f'stuck-helper run took {stuck_elapsed:.1f}s; expected under 15s')
+        require('PI_MEMORYWHALE_STUCK' in Mock.tool_reply,
+                'stuck-helper blocked the command or dropped its output: ' + Mock.tool_reply)
     server.shutdown()
     require(not (root / 'work/pi-stop-marker').exists(), 'the command a lesson names ran anyway')
     require('PI_MEMORYWHALE_LESSON' in stop_reply, 'the model was not given the lesson: ' + stop_reply)
