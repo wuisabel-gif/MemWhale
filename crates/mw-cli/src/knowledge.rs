@@ -10,7 +10,7 @@ use crate::{sanitize_capture, REDACTED};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 /// Create the knowledge tables if this store has never used the feature.
@@ -966,32 +966,87 @@ fn is_jsonl_transcript(path: &Path) -> bool {
             .is_some_and(|name| name.ends_with(".jsonl.zst"))
 }
 
-/// Upper bound on a decompressed Codex rollout. A crafted `.jsonl.zst` can
-/// expand far past this; over-cap files are counted as unreadable.
-const MAX_COMPRESSED_TRANSCRIPT_BYTES: u64 = 64 * 1024 * 1024;
+/// A line longer than this is skipped, not kept. Long sessions hold rows of
+/// many megabytes (pasted files, injected context, images); a statement
+/// comes from a message of at most 1,500 characters.
+const MAX_TRANSCRIPT_LINE_BYTES: usize = 1024 * 1024;
 
-/// Read a plain `.jsonl` file, or decompress a `.jsonl.zst` Codex rollout
-/// in-process. `None` means the compressed file could not be decompressed
-/// or expanded past [`MAX_COMPRESSED_TRANSCRIPT_BYTES`].
-fn jsonl_transcript_text(path: &Path, bytes: &[u8]) -> Option<String> {
-    if path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.ends_with(".jsonl.zst"))
-    {
-        let decoder = zstd::stream::read::Decoder::new(bytes).ok()?;
-        let mut limited = decoder.take(MAX_COMPRESSED_TRANSCRIPT_BYTES + 1);
-        let mut plain = Vec::new();
-        limited.read_to_end(&mut plain).ok()?;
-        if plain.len() as u64 > MAX_COMPRESSED_TRANSCRIPT_BYTES {
+/// Lines are parsed in batches of about this size, so a session of any
+/// length is never held whole.
+const TRANSCRIPT_BATCH_BYTES: usize = 8 * 1024 * 1024;
+
+/// Upper bound on what one transcript may hold once decompressed. Real
+/// sessions reach hundreds of megabytes; a crafted file can expand without end.
+const MAX_DECOMPRESSED_TRANSCRIPT_BYTES: u64 = 8 * 1024 * 1024 * 1024;
+
+/// What the person wrote in a transcript: a Claude Code or Codex `.jsonl`,
+/// or a Codex rollout compressed as `.jsonl.zst`. The file is read as a
+/// stream. Lines that neither parser looks at are dropped as they pass and
+/// the rest are parsed a batch at a time, so a long session costs time, not
+/// memory. `None` means it could not be read or decompressed, or passed
+/// [`MAX_DECOMPRESSED_TRANSCRIPT_BYTES`].
+fn transcript_messages(path: &Path) -> Option<Vec<Message>> {
+    // What `codex_messages` and `claude_code_messages` look for in a line.
+    const WANTED: [&[u8]; 3] = [b"session_meta", b"\"role\":\"user\"", b"\"type\":\"user\""];
+    let holds = |line: &[u8], needle: &[u8]| line.windows(needle.len()).any(|w| w == needle);
+    let file = std::fs::File::open(path).ok()?;
+    let source: Box<dyn std::io::Read> = if path.extension().is_some_and(|ext| ext == "zst") {
+        Box::new(zstd::stream::read::Decoder::new(file).ok()?)
+    } else {
+        Box::new(file)
+    };
+    let mut reader = BufReader::new(source);
+    let mut messages = Vec::new();
+    // A Codex session describes itself once, on a line every batch needs.
+    let mut meta: Option<Vec<u8>> = None;
+    let mut parse = |batch: &mut Vec<u8>, meta: &Option<Vec<u8>>| {
+        let text = String::from_utf8_lossy(batch);
+        let mut found = claude_code_messages(&text);
+        if found.is_empty() {
+            let described = meta
+                .as_deref()
+                .map(String::from_utf8_lossy)
+                .unwrap_or_default();
+            found = codex_messages(&format!("{described}\n{text}"));
+        }
+        messages.append(&mut found);
+        batch.clear();
+    };
+    let (mut batch, mut line, mut too_long, mut total) = (Vec::new(), Vec::new(), false, 0u64);
+    loop {
+        let buffer = reader.fill_buf().ok()?;
+        let ended = buffer.is_empty();
+        let end = buffer.iter().position(|byte| *byte == b'\n');
+        let chunk = &buffer[..end.unwrap_or(buffer.len())];
+        if line.len() + chunk.len() > MAX_TRANSCRIPT_LINE_BYTES {
+            too_long = true;
+            line.clear();
+        } else if !too_long {
+            line.extend_from_slice(chunk);
+        }
+        let used = chunk.len() + usize::from(end.is_some());
+        reader.consume(used);
+        total += used as u64;
+        if total > MAX_DECOMPRESSED_TRANSCRIPT_BYTES {
             return None;
         }
-        Some(
-            String::from_utf8(plain)
-                .unwrap_or_else(|err| String::from_utf8_lossy(&err.into_bytes()).into_owned()),
-        )
-    } else {
-        Some(String::from_utf8_lossy(bytes).into_owned())
+        if end.is_some() || ended {
+            if !too_long && WANTED.iter().any(|needle| holds(&line, needle)) {
+                if meta.is_none() && holds(&line, WANTED[0]) {
+                    meta = Some(line.clone());
+                }
+                batch.extend_from_slice(&line);
+                batch.push(b'\n');
+            }
+            line.clear();
+            too_long = false;
+            if ended || batch.len() >= TRANSCRIPT_BATCH_BYTES {
+                parse(&mut batch, &meta);
+            }
+        }
+        if ended {
+            return Some(messages);
+        }
     }
 }
 
@@ -1007,18 +1062,10 @@ pub fn import_path(
 ) -> Result<(), String> {
     report.files += 1;
     if is_jsonl_transcript(path) {
-        let Ok(bytes) = std::fs::read(path) else {
+        let Some(messages) = transcript_messages(path) else {
             report.unreadable += 1;
             return Ok(());
         };
-        let Some(text) = jsonl_transcript_text(path, &bytes) else {
-            report.unreadable += 1;
-            return Ok(());
-        };
-        let mut messages = claude_code_messages(&text);
-        if messages.is_empty() {
-            messages = codex_messages(&text);
-        }
         return import_messages(conn, &messages, "local-transcript", report);
     }
     if path.extension().is_some_and(|ext| ext == "md") {
@@ -1562,17 +1609,63 @@ mod tests {
         assert!(broken.proposed.is_empty());
         assert_eq!(broken.already_known, 0);
 
-        let bomb = zstd::encode_all(
-            vec![b'A'; super::MAX_COMPRESSED_TRANSCRIPT_BYTES as usize + 1].as_slice(),
-            3,
-        )
-        .unwrap();
+        // One endless line, as a crafted file would hold, is skipped
+        // without being held in memory; it is not a reason to fail.
+        let endless = vec![b'A'; super::MAX_TRANSCRIPT_LINE_BYTES + 1];
         let bomb_path = archived.join("rollout-bomb.jsonl.zst");
-        std::fs::write(&bomb_path, bomb).unwrap();
+        std::fs::write(&bomb_path, zstd::encode_all(endless.as_slice(), 3).unwrap()).unwrap();
         let mut over = ImportReport::default();
         import_path(&conn, &bomb_path, &mut over).unwrap();
-        assert_eq!(over.unreadable, 1);
+        assert_eq!((over.unreadable, over.messages), (0, 0));
         assert!(over.proposed.is_empty());
+
+        // A long real session is mostly the agent's side. It is read
+        // through, however large, and what the person wrote is kept.
+        let filler = format!(
+            "{{\"type\":\"response_item\",\"payload\":{{\"type\":\"message\",\"role\":\"assistant\",\"pad\":\"{}\"}}}}\n",
+            "x".repeat(1000)
+        );
+        let mut long = filler.repeat(70 * 1024);
+        long.push_str(&jsonl.replace("a compressed archive import", "long sessions to import too"));
+        long.push_str(&filler.repeat(1024));
+        assert!(long.len() > 64 * 1024 * 1024);
+        let long_path = archived.join("rollout-long.jsonl.zst");
+        std::fs::write(&long_path, zstd::encode_all(long.as_bytes(), 3).unwrap()).unwrap();
+        let mut big = ImportReport::default();
+        import_path(&conn, &long_path, &mut big).unwrap();
+        assert_eq!(big.unreadable, 0);
+        assert_eq!(big.proposed, [("codex".to_string(), 1)]);
+
+        // A session with more of the person's own lines than one batch
+        // holds still knows, in a later batch, which folder it ran in.
+        let user_row = |text: &str| {
+            format!(
+                "{{\"type\":\"response_item\",\"payload\":{{\"type\":\"message\",\"role\":\"user\",\"content\":[{{\"type\":\"input_text\",\"text\":\"{text}\"}}]}}}}\n"
+            )
+        };
+        let mut chatty = String::from(
+            "{\"type\":\"session_meta\",\"payload\":{\"id\":\"s-9\",\"cwd\":\"/work/alpha\"}}\n",
+        );
+        chatty.push_str(&user_row(&"y".repeat(2000)).repeat(5 * 1024));
+        chatty.push_str(&user_row(
+            "We decided to keep every reply in snake_case here.",
+        ));
+        assert!(chatty.len() > super::TRANSCRIPT_BATCH_BYTES);
+        let chatty_path = archived.join("rollout-chatty.jsonl.zst");
+        std::fs::write(
+            &chatty_path,
+            zstd::encode_all(chatty.as_bytes(), 3).unwrap(),
+        )
+        .unwrap();
+        let mut late = ImportReport::default();
+        import_path(&conn, &chatty_path, &mut late).unwrap();
+        assert_eq!(late.proposed, [("codex".to_string(), 1)]);
+        let decided = list(&conn, "proposed", 20)
+            .unwrap()
+            .into_iter()
+            .find(|m| m.text.contains("snake_case"))
+            .unwrap();
+        assert_eq!(decided.project.as_deref(), Some("alpha"));
         assert!(!is_chat_export(&path));
         assert!(!is_chat_export(&bomb_path));
         let export_dir = home.join("Downloads/chat-export");
