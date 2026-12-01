@@ -155,6 +155,12 @@ Pi configuration:
 python3 scripts/verify-pi.py --pi "$(command -v pi)" --bin-dir /path/to/memorywhale-binaries --scratch "$PWD/.verification-pi/check-1"
 ```
 
+To also check that a stuck `mw-remember` is given up on (the run finishes in a few seconds and nothing is recorded), add `--stuck-helper`. It needs its own scratch folder:
+
+```bash
+python3 scripts/verify-pi.py --pi "$(command -v pi)" --bin-dir /path/to/memorywhale-binaries --scratch "$PWD/.verification-pi/stuck-1" --stuck-helper
+```
+
 ### Limitations
 
 - Everything here was verified with a mock model in print mode on macOS only.

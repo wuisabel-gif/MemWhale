@@ -12,6 +12,10 @@ to call in each run, and runs unmodified `pi -p`:
   default `codemode` exposure and through `direct` exposure, which must return
   the saved note to the model.
 
+Optional `--stuck-helper` adds one more run: a 60-second stand-in for
+`mw-remember` is placed first on PATH. Pi must finish in a few seconds,
+the command must still run, and nothing is recorded.
+
 Creates a NEW scratch directory; touches no real Pi config or store.
 """
 import argparse
@@ -23,6 +27,7 @@ import shutil
 import sqlite3
 import subprocess
 import threading
+import time
 
 REPO = Path(__file__).resolve().parents[1]
 EXTENSION = REPO / 'integrations/pi/extension/memorywhale.ts'
@@ -88,6 +93,8 @@ def main():
     p.add_argument('--bin-dir', type=Path, required=True, help='folder holding mw-remember')
     p.add_argument('--scratch', type=Path, required=True)
     p.add_argument('--timeout', type=int, default=120, help='seconds allowed per pi run')
+    p.add_argument('--stuck-helper', action='store_true',
+                   help='also check that a stuck mw-remember is given up on')
     a = p.parse_args()
     root = a.scratch.resolve()
     require(all((a.bin_dir / name).is_file() for name in ['mw', 'mw-remember', 'mw-mcp']),
@@ -107,14 +114,14 @@ def main():
         'PATH': os.pathsep.join([str(a.bin_dir.resolve()), str(Path(node).parent), '/usr/bin', '/bin'])}
     subprocess.run([str((a.bin_dir / 'mw').resolve()), 'remember', LESSON], cwd=root / 'work', env=env,
                    capture_output=True, check=True, timeout=15)
-    def run_pi(index, call, *flags):
+    def run_pi(index, call, *flags, run_env=None):
         Mock.call, Mock.tool_reply, Mock.declared = call, '', []
         argv = [str(a.pi.resolve()), '-p', 'Run the command.', '--provider', 'mock',
             '--model', 'mock-chat', '--no-session', '--no-skills',
             '--no-context-files', '-e', str(root / 'provider.js'), '-e', str(EXTENSION), *flags]
         try:
             # Print mode reads piped stdin as part of the prompt, and waits on an open one.
-            result = subprocess.run(argv, cwd=root / 'work', env=env, stdin=subprocess.DEVNULL,
+            result = subprocess.run(argv, cwd=root / 'work', env=run_env or env, stdin=subprocess.DEVNULL,
                                     capture_output=True, text=True, timeout=a.timeout)
         except subprocess.TimeoutExpired as stuck:
             for name, data in [('stdout', stuck.stdout), ('stderr', stuck.stderr)]:
@@ -159,13 +166,31 @@ def main():
             'pi mcp remove left the server configured: ' + removed.stdout + removed.stderr)
     require(reached['codemode'] == [] and reached['direct'] == sorted('mcp__memorywhale__' + t for t in TOOLS),
             'tools declared to the model do not match the exposure: ' + json.dumps(reached))
+    stuck_elapsed = None
+    if a.stuck_helper:
+        helper_dir = root / 'stuck-helper'
+        helper_dir.mkdir(mode=0o700)
+        helper = helper_dir / 'mw-remember'
+        helper.write_text('#!/bin/sh\nsleep 60\n')
+        helper.chmod(0o755)
+        stuck_env = dict(env)
+        stuck_env['PATH'] = os.pathsep.join([str(helper_dir), env['PATH']])
+        started = time.monotonic()
+        run_pi(5, ('bash', {'command': 'echo PI_MEMORYWHALE_STUCK'}), '--no-extensions', run_env=stuck_env)
+        stuck_elapsed = time.monotonic() - started
+        require(stuck_elapsed < 15,
+                f'stuck-helper run took {stuck_elapsed:.1f}s; expected under 15s')
+        require('PI_MEMORYWHALE_STUCK' in Mock.tool_reply,
+                'stuck-helper blocked the command or dropped its output: ' + Mock.tool_reply)
     server.shutdown()
     require(not (root / 'work/pi-stop-marker').exists(), 'the command a lesson names ran anyway')
     require('PI_MEMORYWHALE_LESSON' in stop_reply, 'the model was not given the lesson: ' + stop_reply)
     with sqlite3.connect(f'file:{root / "store/memorywhale.sqlite3"}?mode=ro', uri=True) as conn:
         rows = conn.execute("SELECT argv_json, exit_code, stdout, stderr, cwd FROM command_runs "
                             "WHERE agent = 'pi' ORDER BY id").fetchall()
-    require(len(rows) == len(COMMANDS), f'expected {len(COMMANDS)} captured commands, found {len(rows)}')
+    require(len(rows) == len(COMMANDS),
+            ('stuck-helper recorded a command; ' if a.stuck_helper else '')
+            + f'expected {len(COMMANDS)} captured commands, found {len(rows)}')
     for (argv, code, out, err, cwd), (command, expected) in zip(rows, COMMANDS):
         require(json.loads(argv) == [command] and code == expected, f'wrong command or exit code: {argv} {code}')
         require(Path(cwd).resolve() == (root / 'work').resolve(), 'wrong working directory: ' + str(cwd))
@@ -175,6 +200,8 @@ def main():
         {'command': json.loads(r[0])[0], 'exit_code': r[1]} for r in rows],
         'stopped_before_running': STOPPED, 'reason_given_to_model': stop_reply,
         'mcp_tools_declared_by_exposure': reached}
+    if a.stuck_helper:
+        report['stuck_helper'] = {'elapsed_seconds': round(stuck_elapsed, 3), 'recorded': False}
     (root / 'result.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report, indent=2))
 
