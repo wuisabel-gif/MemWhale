@@ -21,7 +21,7 @@ With no arguments, this reads every source it finds on this machine:
 | --- | --- | --- |
 | Claude Code memory files | `~/.claude/projects/<project>/memory/*.md` | Each file's one-line `description`. |
 | Claude Code transcripts | `~/.claude/projects/<project>/*.jsonl` | Sentences you typed that state a preference, a fact about you, a decision, a project fact, or a standing instruction. |
-| Codex sessions | `~/.codex/sessions/**/rollout-*.jsonl` | The same, from what you typed. |
+| Codex sessions | `~/.codex/sessions/**/rollout-*.jsonl` and `~/.codex/archived_sessions/rollout-*.jsonl`, including `.jsonl.zst` | The same, from what you typed. |
 | Waku Agent home | `$WAKU_HOME/state.db`, or `~/.waku/state.db` | The same, from what you wrote to Waku, plus each fact Waku saved, as `subject: content`. |
 | ChatGPT export | A `.zip` in `~/Downloads` that holds `conversations.json`, or its unpacked folder | The same, from your messages. |
 | Claude chat export | The same, for a Claude export | The same, from your messages. |
@@ -111,7 +111,6 @@ global.
 - The ChatGPT and Claude export parsers follow the publicly described
   structure of `conversations.json`. They have not yet been checked against a
   real export.
-- Archived Codex sessions are compressed and are not read.
 - Waku keeps its home in `.waku` under the folder it was started from unless
   `WAKU_HOME` is set, so a home elsewhere is not found. Pass it:
   `mw knowledge import /path/to/.waku`. The store is opened read-only. Checked

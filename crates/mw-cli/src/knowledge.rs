@@ -956,22 +956,51 @@ fn export_documents(path: &Path) -> Vec<String> {
     std::fs::read_to_string(path).into_iter().collect()
 }
 
-/// Import one file or folder: a Claude Code or Codex transcript (`.jsonl`),
-/// a Claude Code memory file (`.md`), a Waku Agent home (the folder, or its
-/// `state.db`), or a ChatGPT or Claude chat export (`.zip`, its folder, or
-/// `conversations.json`). Which one it is comes from what the file holds.
+/// A Claude Code or Codex transcript: plain `.jsonl`, or a Codex rollout
+/// compressed as `.jsonl.zst`.
+fn is_jsonl_transcript(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "jsonl")
+        || path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| name.ends_with(".jsonl.zst"))
+}
+
+/// Read a plain `.jsonl` file, or decompress a `.jsonl.zst` Codex rollout
+/// in-process. `None` means the compressed file could not be decompressed.
+fn jsonl_transcript_text(path: &Path, bytes: &[u8]) -> Option<String> {
+    if path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .is_some_and(|name| name.ends_with(".jsonl.zst"))
+    {
+        let plain = zstd::decode_all(bytes).ok()?;
+        Some(String::from_utf8_lossy(&plain).into_owned())
+    } else {
+        Some(String::from_utf8_lossy(bytes).into_owned())
+    }
+}
+
+/// Import one file or folder: a Claude Code or Codex transcript (`.jsonl`,
+/// or a compressed Codex rollout as `.jsonl.zst`), a Claude Code memory file
+/// (`.md`), a Waku Agent home (the folder, or its `state.db`), or a ChatGPT
+/// or Claude chat export (`.zip`, its folder, or `conversations.json`).
+/// Which one it is comes from what the file holds.
 pub fn import_path(
     conn: &Connection,
     path: &Path,
     report: &mut ImportReport,
 ) -> Result<(), String> {
     report.files += 1;
-    if path.extension().is_some_and(|ext| ext == "jsonl") {
+    if is_jsonl_transcript(path) {
         let Ok(bytes) = std::fs::read(path) else {
             report.unreadable += 1;
             return Ok(());
         };
-        let text = String::from_utf8_lossy(&bytes);
+        let Some(text) = jsonl_transcript_text(path, &bytes) else {
+            report.unreadable += 1;
+            return Ok(());
+        };
         let mut messages = claude_code_messages(&text);
         if messages.is_empty() {
             messages = codex_messages(&text);
@@ -1040,7 +1069,7 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             if path.is_dir() && depth > 0 {
                 jsonl_under(&path, depth - 1, out);
-            } else if path.extension().is_some_and(|ext| ext == "jsonl") {
+            } else if is_jsonl_transcript(&path) {
                 out.push(path);
             }
         }
@@ -1470,6 +1499,48 @@ mod tests {
             (stack.kind.as_str(), stack.project.as_deref()),
             ("project", Some("alpha"))
         );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_compressed_archived_codex_session_imports_and_reimport_is_a_no_op() {
+        let home =
+            std::env::temp_dir().join(format!("mw-knowledge-archived-zst-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let archived = home.join(".codex/archived_sessions");
+        std::fs::create_dir_all(&archived).unwrap();
+        let jsonl = concat!(
+            r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"From now on prefer a compressed archive import."}]}}"#,
+            "
+",
+        );
+        let path = archived.join("rollout-archived.jsonl.zst");
+        std::fs::write(&path, zstd::encode_all(jsonl.as_bytes(), 3).unwrap()).unwrap();
+
+        let found = discover(&home);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0], path);
+
+        let conn = store();
+        let mut report = ImportReport::default();
+        import_path(&conn, &path, &mut report).unwrap();
+        assert_eq!(report.proposed, [("codex".to_string(), 1)]);
+        assert_eq!(report.unreadable, 0);
+
+        let mut again = ImportReport::default();
+        import_path(&conn, &path, &mut again).unwrap();
+        assert!(again.proposed.is_empty());
+        assert_eq!(again.already_known, 1);
+        assert_eq!(again.unreadable, 0);
+
+        let bad = archived.join("rollout-bad.jsonl.zst");
+        std::fs::write(&bad, b"this is not zstd").unwrap();
+        let mut broken = ImportReport::default();
+        import_path(&conn, &bad, &mut broken).unwrap();
+        assert_eq!(broken.unreadable, 1);
+        assert!(broken.proposed.is_empty());
+        assert_eq!(broken.already_known, 0);
+
         let _ = std::fs::remove_dir_all(&home);
     }
 
