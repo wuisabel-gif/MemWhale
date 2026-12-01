@@ -10,6 +10,7 @@ use crate::{sanitize_capture, REDACTED};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
+use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
 /// Create the knowledge tables if this store has never used the feature.
@@ -629,13 +630,45 @@ pub fn claude_code_messages(jsonl: &str) -> Vec<Message> {
         .collect()
 }
 
+/// The project a Claude Code project folder (`~/.claude/projects/<folder>`)
+/// belongs to: the last path component of the `cwd` its transcripts record,
+/// so `-Users-ada-work-my-app` is `my-app`. The folder name alone cannot say
+/// where a dash was a slash, so it is only the fallback, as the text after
+/// its last dash, for a folder without a transcript that records a `cwd`.
+pub fn claude_project_name(project_dir: &Path) -> String {
+    let mut transcripts: Vec<PathBuf> = std::fs::read_dir(project_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "jsonl"))
+        .collect();
+    transcripts.sort();
+    let from_transcript = transcripts.iter().find_map(|path| {
+        let file = std::fs::File::open(path).ok()?;
+        BufReader::new(file)
+            .lines()
+            .map_while(Result::ok)
+            .filter(|line| line.contains("\"cwd\""))
+            .find_map(|line| {
+                let row: Value = serde_json::from_str(&line).ok()?;
+                folder(row["cwd"].as_str()).filter(|name| !name.is_empty())
+            })
+    });
+    from_transcript.unwrap_or_else(|| {
+        let dir = project_dir
+            .file_name()
+            .map(|name| name.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        dir.rsplit('-').next().unwrap_or(&dir).to_string()
+    })
+}
+
 /// The statement in one Claude Code memory file
 /// (`~/.claude/projects/<project>/memory/<name>.md`): its `description`
-/// line, which is one curated sentence. `project_dir` is the folder under
-/// `projects`, such as `-Users-ada-work-alpha`.
-// ponytail: the project name is the text after the folder's last dash, so
-// `my-app` becomes `app`; read the transcript's cwd if that misfiles things.
-pub fn claude_memory_candidate(markdown: &str, project_dir: &str) -> Option<Candidate> {
+/// line, which is one curated sentence. `project` is the name a project
+/// statement is filed under; see `claude_project_name`.
+pub fn claude_memory_candidate(markdown: &str, project: &str) -> Option<Candidate> {
     let field = |name: &str| {
         markdown
             .lines()
@@ -659,13 +692,7 @@ pub fn claude_memory_candidate(markdown: &str, project_dir: &str) -> Option<Cand
         captured_at: field("modified:"),
         conversation_ref: field("originSessionId:"),
         project: (kind == "project")
-            .then(|| {
-                project_dir
-                    .rsplit('-')
-                    .next()
-                    .unwrap_or(project_dir)
-                    .to_string()
-            })
+            .then(|| project.to_string())
             .filter(|name| !name.is_empty()),
     })
 }
@@ -952,15 +979,14 @@ pub fn import_path(
         return import_messages(conn, &messages, "local-transcript", report);
     }
     if path.extension().is_some_and(|ext| ext == "md") {
-        let project_dir = path
+        let project = path
             .parent()
             .and_then(Path::parent)
-            .and_then(Path::file_name)
-            .map(|name| name.to_string_lossy().into_owned())
+            .map(claude_project_name)
             .unwrap_or_default();
         let candidate = std::fs::read_to_string(path)
             .ok()
-            .and_then(|markdown| claude_memory_candidate(&markdown, &project_dir));
+            .and_then(|markdown| claude_memory_candidate(&markdown, &project));
         let Some(candidate) = candidate else {
             report.unreadable += 1;
             return Ok(());
@@ -1443,6 +1469,54 @@ mod tests {
         assert_eq!(
             (stack.kind.as_str(), stack.project.as_deref()),
             ("project", Some("alpha"))
+        );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_memory_file_is_filed_under_the_project_its_transcript_ran_in() {
+        let home = std::env::temp_dir().join(format!("mw-claude-project-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let projects = home.join(".claude/projects");
+        let memory = "---\nname: stack\ndescription: \"The parser is written in Rust\"\nmetadata:\n  type: project\n---\n";
+        // A transcript records the real working directory, dashes and all.
+        let with_transcript = projects.join("-Users-ada-work-my-app");
+        std::fs::create_dir_all(with_transcript.join("memory")).unwrap();
+        std::fs::write(
+            with_transcript.join("s1.jsonl"),
+            "{\"type\":\"summary\",\"summary\":\"no cwd here\"}\n\
+             {\"type\":\"user\",\"cwd\":\"/Users/ada/work/my-app\",\"message\":{\"content\":\"hi\"}}\n",
+        )
+        .unwrap();
+        std::fs::write(with_transcript.join("memory/stack.md"), memory).unwrap();
+        // Without a transcript the folder name is all there is to go on.
+        let without = projects.join("-Users-ada-work-beta");
+        std::fs::create_dir_all(without.join("memory")).unwrap();
+        std::fs::write(
+            without.join("memory/stack.md"),
+            memory.replace(
+                "The parser is written in Rust",
+                "The site is built with Astro",
+            ),
+        )
+        .unwrap();
+
+        assert_eq!(claude_project_name(&with_transcript), "my-app");
+        assert_eq!(claude_project_name(&without), "beta");
+
+        let conn = store();
+        let mut report = ImportReport::default();
+        import_path(&conn, &with_transcript.join("memory/stack.md"), &mut report).unwrap();
+        import_path(&conn, &without.join("memory/stack.md"), &mut report).unwrap();
+        let mut projects: Vec<Option<String>> = list(&conn, "proposed", 10)
+            .unwrap()
+            .into_iter()
+            .map(|m| m.project)
+            .collect();
+        projects.sort();
+        assert_eq!(
+            projects,
+            [Some("beta".to_string()), Some("my-app".to_string())]
         );
         let _ = std::fs::remove_dir_all(&home);
     }
