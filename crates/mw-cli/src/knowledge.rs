@@ -10,7 +10,7 @@ use crate::{sanitize_capture, REDACTED};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 /// Create the knowledge tables if this store has never used the feature.
@@ -966,15 +966,26 @@ fn is_jsonl_transcript(path: &Path) -> bool {
             .is_some_and(|name| name.ends_with(".jsonl.zst"))
 }
 
+/// Upper bound on a decompressed Codex rollout. A crafted `.jsonl.zst` can
+/// expand far past this; over-cap files are counted as unreadable.
+const MAX_COMPRESSED_TRANSCRIPT_BYTES: u64 = 64 * 1024 * 1024;
+
 /// Read a plain `.jsonl` file, or decompress a `.jsonl.zst` Codex rollout
-/// in-process. `None` means the compressed file could not be decompressed.
+/// in-process. `None` means the compressed file could not be decompressed
+/// or expanded past [`MAX_COMPRESSED_TRANSCRIPT_BYTES`].
 fn jsonl_transcript_text(path: &Path, bytes: &[u8]) -> Option<String> {
     if path
         .file_name()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name.ends_with(".jsonl.zst"))
     {
-        let plain = zstd::decode_all(bytes).ok()?;
+        let decoder = zstd::stream::read::Decoder::new(bytes).ok()?;
+        let mut limited = decoder.take(MAX_COMPRESSED_TRANSCRIPT_BYTES + 1);
+        let mut plain = Vec::new();
+        limited.read_to_end(&mut plain).ok()?;
+        if plain.len() as u64 > MAX_COMPRESSED_TRANSCRIPT_BYTES {
+            return None;
+        }
         Some(String::from_utf8_lossy(&plain).into_owned())
     } else {
         Some(String::from_utf8_lossy(bytes).into_owned())
@@ -1540,6 +1551,18 @@ mod tests {
         assert_eq!(broken.unreadable, 1);
         assert!(broken.proposed.is_empty());
         assert_eq!(broken.already_known, 0);
+
+        let bomb = zstd::encode_all(
+            vec![b'A'; super::MAX_COMPRESSED_TRANSCRIPT_BYTES as usize + 1].as_slice(),
+            3,
+        )
+        .unwrap();
+        let bomb_path = archived.join("rollout-bomb.jsonl.zst");
+        std::fs::write(&bomb_path, bomb).unwrap();
+        let mut over = ImportReport::default();
+        import_path(&conn, &bomb_path, &mut over).unwrap();
+        assert_eq!(over.unreadable, 1);
+        assert!(over.proposed.is_empty());
 
         let _ = std::fs::remove_dir_all(&home);
     }
