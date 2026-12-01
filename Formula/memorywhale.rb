@@ -9,8 +9,8 @@
 class Memorywhale < Formula
   desc "Local-first terminal memory: record commands, sessions, and output into SQLite"
   homepage "https://github.com/wuisabel-gif/MemWhale"
-  url "https://github.com/wuisabel-gif/MemWhale/archive/refs/tags/v0.32.0.tar.gz"
-  sha256 "27d4c1a543194b36a09bb9cc2ca82c6140228d50b73995920ba77d29be29a19c"
+  url "https://github.com/wuisabel-gif/MemWhale/archive/refs/tags/v0.33.0.tar.gz"
+  sha256 "02a4058d5c174c3ea4174b1e1b7b06a35d114d64810958e072c1ab2ec1ecc955"
   license "MIT"
   head "https://github.com/wuisabel-gif/MemWhale.git", branch: "main"
 
