@@ -1,6 +1,6 @@
 # memorywhale-cli
 
-**MemoryWhale 0.32.0: A Newer SQLite · November 30, 2026.**
+**MemoryWhale 0.33.0: Community Contributions · December 1, 2026.**
 
 Local-first terminal memory. Records commands, arguments, output, errors, and
 whole sessions into local SQLite, so what already failed stays searchable —

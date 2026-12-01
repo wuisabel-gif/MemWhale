@@ -36,7 +36,7 @@
         "inLanguage": "en",
         "description": "Persistent local debugging memory for developers and coding agents. Captures terminal evidence into local SQLite and serves it over MCP.",
         "url": "https://wuisabel-gif.github.io/MemWhale/",
-        "softwareVersion": "0.32.0",
+        "softwareVersion": "0.33.0",
         "datePublished": "2026-10-26",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://github.com/wuisabel-gif/MemWhale/blob/main/LICENSE"
@@ -890,7 +890,7 @@
         <section id="overview" class="hero" aria-labelledby="hero-brand">
           <canvas class="ocean-canvas" aria-hidden="true"></canvas>
           <div class="hero-copy">
-            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.32.0/docs/releases/0.32.0.md" data-i18n="hero.releaseBadge">v0.32.0 is here</a>
+            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.33.0/docs/releases/0.33.0.md" data-i18n="hero.releaseBadge">v0.33.0 is here</a>
             <h1 id="hero-brand">MemoryWhale</h1>
             <p class="hero-headline" data-i18n="hero.title">Make your terminal <span class="hero-accent">remember</span>.</p>
             <p class="lead" data-i18n="hero.lead">
@@ -966,21 +966,21 @@
         </section>
 
         <section id="release" class="section">
-          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.32.0</p>
-          <h2 data-i18n="release.title">A newer SQLite underneath.</h2>
-          <p class="section-copy" data-i18n="release.copy">Product 0.32.0 spans the CLI, web UI, and desktop app; the Rust core moves to 0.14.0 and stores stay on SQLite schema 17. This is a maintenance release: the SQLite library MemoryWhale is built on is updated, and nothing about how you use it changes. Existing stores open as they are. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.32.0/docs/releases/0.32.0.md">release notes</a>.</p>
+          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.33.0</p>
+          <h2 data-i18n="release.title">Built by new contributors.</h2>
+          <p class="section-copy" data-i18n="release.copy">Product 0.33.0 spans the CLI, web UI, and desktop app; the Rust core stays at 0.14.0 and stores stay on SQLite schema 17. Almost everything in this release came from three new contributors: compressed Codex sessions are imported, Pi's PowerShell commands are captured, and Claude Code memories are filed under the right project. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.33.0/docs/releases/0.33.0.md">release notes</a>.</p>
           <div class="grid">
             <article class="card">
-              <strong data-i18n="release.connectTitle">Updated storage library</strong>
-              <p data-i18n="release.connectBody"><code>rusqlite</code> moves from 0.41 to 0.43, with the SQLite it bundles. A store written by 0.31 opens and searches unchanged.</p>
+              <strong data-i18n="release.connectTitle">Compressed Codex sessions are read</strong>
+              <p data-i18n="release.connectBody">Codex compresses its session files, and knowledge import used to skip them. It now reads them, however long, without holding a whole session in memory.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.provenanceTitle">Core crate 0.14.0</strong>
-              <p data-i18n="release.provenanceBody">The reusable Rust core takes a new version because its API accepts a rusqlite connection. If you only use the <code>mw</code> commands, nothing changes for you.</p>
+              <strong data-i18n="release.provenanceTitle">Pi's PowerShell is captured</strong>
+              <p data-i18n="release.provenanceBody">The Pi extension now records and can stop commands Pi runs through its <code>powershell</code> tool, as it does for <code>bash</code>.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.interfaceTitle">Smaller updates</strong>
-              <p data-i18n="release.interfaceBody">The desktop app's icon library and the test tooling are updated. No store migration, no new settings.</p>
+              <strong data-i18n="release.interfaceTitle">The right project name</strong>
+              <p data-i18n="release.interfaceBody">A Claude Code memory is now filed under the folder its transcripts ran in, so a project called <code>my-app</code> is no longer shortened to <code>app</code>.</p>
             </article>
           </div>
         </section>
@@ -1224,10 +1224,10 @@
             </p>
             <div class="stat-list">
               <div class="stat"><span data-i18n="run.tryLabel">Try first</span><strong data-i18n="run.tryValue"><code>mw demo</code>: writes sample data to the selected store</strong></div>
-              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.32.0/docs/releases/0.32.0.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
+              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.33.0/docs/releases/0.33.0.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
               <div class="stat">
                 <span data-i18n="run.cargoLabel">Cargo</span>
-                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.32.0 --locked</code></strong>
+                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.33.0 --locked</code></strong>
               </div>
               <div class="stat">
                 <span data-i18n="run.debianLabel">Debian / Jetson</span>

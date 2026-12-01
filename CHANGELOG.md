@@ -3,6 +3,29 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.33.0] — Community Contributions — December 1, 2026
+
+Product `0.33.0`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.33.0.md).
+
+### Added
+
+- Knowledge import reads compressed Codex sessions (`rollout-*.jsonl.zst`) under `~/.codex/sessions` and `~/.codex/archived_sessions`. Thanks @Beehtrix. (#568)
+- The Pi extension captures and can stop Pi's `powershell` tool as well as `bash`. Thanks @jeetsghosh09. (#565)
+- `scripts/verify-pi.py --stuck-helper`. Thanks @Beehtrix. (#567)
+- A test for the Knowledge page's source labels. Thanks @jeetsghosh09. (#566)
+
+### Changed
+
+- Transcripts are read as a stream and parsed in batches, so a session of any length imports without being held in memory. (#569)
+- New dependency: `zstd`, with its bundled library. (#568)
+
+### Fixed
+
+- A Claude Code memory is filed under the folder its transcripts ran in, not a name guessed from the folder under `~/.claude/projects`. Thanks @jeetsghosh09. (#564)
+- The dashboard shows Pi, Codex CLI, and Gemini CLI with both memory access and capture. Thanks @agenticsymphony-tech. (#561)
+
 ## [0.32.0] — A Newer SQLite — November 30, 2026
 
 Product `0.32.0`; `memorywhale-core` `0.14.0`; SQLite schema `17` (unchanged).
