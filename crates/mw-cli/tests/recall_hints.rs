@@ -313,6 +313,12 @@ fn a_lesson_naming_command_text_stops_that_command_once() {
     let pi_event = |tool: &str, command: &str| serde_json::json!({ "toolName": tool, "cwd": "/somewhere/else", "input": { "command": command } });
     let pi = before_with("pi", &dir, pi_event("bash", "echo ====; date"));
     assert!(pi.contains(r#""permissionDecision":"deny""#), "{pi}");
+    // Pi's powershell tool is stopped the same way.
+    let powershell = before_with("pi", &dir, pi_event("powershell", "echo ====; whoami"));
+    assert!(
+        powershell.contains(r#""permissionDecision":"deny""#),
+        "{powershell}"
+    );
     assert_eq!(
         before_with("pi", &dir, pi_event("read", "echo ====; id")),
         ""
@@ -320,5 +326,5 @@ fn a_lesson_naming_command_text_stops_that_command_once() {
 
     let doctor = run(env!("CARGO_BIN_EXE_mw"), &dir, &["doctor"]);
     let doctor = String::from_utf8_lossy(&doctor.stdout);
-    assert!(doctor.contains("3 stopped before running"), "{doctor}");
+    assert!(doctor.contains("4 stopped before running"), "{doctor}");
 }

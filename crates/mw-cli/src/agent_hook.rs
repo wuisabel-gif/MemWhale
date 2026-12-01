@@ -69,13 +69,13 @@ impl Agent {
 
 /// The command and working directory from a pre-run hook payload (Claude Code
 /// `PreToolUse`, Codex `PreToolUse`, or a Pi `tool_call` event with the
-/// session's `cwd` added) for the shell tool; `None` for other tools or an
-/// empty command.
+/// session's `cwd` added) for a shell tool (Pi's `bash` or `powershell`);
+/// `None` for other tools or an empty command.
 pub fn before_command(bytes: &[u8]) -> Option<(String, Option<String>)> {
     let payload: Value = serde_json::from_slice(bytes).ok()?;
     let input = if payload.get("tool_name").and_then(Value::as_str) == Some("Bash") {
         payload.get("tool_input")
-    } else if payload.get("toolName").and_then(Value::as_str) == Some("bash") {
+    } else if is_pi_shell_tool(payload.get("toolName")) {
         payload.get("input")
     } else {
         return None;
@@ -279,14 +279,23 @@ fn gemini(payload: &serde_json::Map<String, Value>) -> Option<CommandRecord> {
     })
 }
 
-/// A Pi `tool_result` event for its `bash` tool, as the MemoryWhale Pi
-/// extension forwards it, with the session's `cwd` added. Pi puts the exit
+/// Pi's shell tools. `powershell` is built from the same shell tool definition
+/// as `bash`, so its input and `structuredContent` have the same fields.
+fn is_pi_shell_tool(tool_name: Option<&Value>) -> bool {
+    matches!(
+        tool_name.and_then(Value::as_str),
+        Some("bash" | "powershell")
+    )
+}
+
+/// A Pi `tool_result` event for its `bash` or `powershell` tool, as the
+/// MemoryWhale Pi extension forwards it, with the session's `cwd` added. Pi puts the exit
 /// code and the full output in `structuredContent`; a command that timed out
 /// or was aborted has neither, so its exit stays unknown and its output is
 /// the text Pi showed the model. Pi merges the two streams, so the output of
 /// a failed command is stored as its error text.
 fn pi(payload: &serde_json::Map<String, Value>) -> Option<CommandRecord> {
-    if payload.get("toolName").and_then(Value::as_str) != Some("bash") {
+    if !is_pi_shell_tool(payload.get("toolName")) {
         return None;
     }
     let command = as_object(payload.get("input"))
@@ -677,7 +686,7 @@ mod tests {
     }
 
     #[test]
-    fn pi_reads_bash_results_and_ignores_other_tools() {
+    fn pi_reads_shell_results_and_ignores_other_tools() {
         let event = |extra: Value| {
             let mut event = serde_json::json!({
                 "toolName": "bash", "input": {"command": " cargo test "}, "cwd": "/work/app",
@@ -733,6 +742,27 @@ mod tests {
         .unwrap();
         assert_eq!(timed_out.exit_code, None);
         assert_eq!(timed_out.stderr, "Command timed out after 5 seconds");
+
+        // Pi's powershell tool carries the same fields as bash.
+        let powershell = record_from_value(
+            &event(serde_json::json!({"toolName": "powershell",
+                "input": {"command": "Get-ChildItem"},
+                "isError": true,
+                "structuredContent": {"output": "access denied\n", "exit_code": 1}})),
+            Agent::Pi,
+        )
+        .unwrap();
+        assert_eq!(powershell.command_parts, ["Get-ChildItem"]);
+        assert_eq!(
+            (powershell.exit_code, powershell.stderr.as_str()),
+            (Some(1), "access denied\n")
+        );
+        assert_eq!(
+            before_command(
+                br#"{"toolName":"powershell","input":{"command":" dir "},"cwd":"C:\\work"}"#
+            ),
+            Some(("dir".to_string(), Some("C:\\work".to_string())))
+        );
 
         let read = serde_json::json!({"toolName": "read", "input": {"path": "a.rs"}});
         assert!(record_from_value(&read, Agent::Pi).is_none());
