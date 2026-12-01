@@ -53,12 +53,16 @@ function remember(args: string[], payload: unknown): Promise<string> {
 	});
 }
 
+// Pi's shell tools. Its powershell tool is built from the same shell tool definition as bash, so
+// both take `input.command` and report `exit_code` and `output` in `structuredContent`.
+const SHELL_TOOLS = new Set(["bash", "powershell"]);
+
 export default function (pi: ExtensionAPI) {
 	// Calls this extension stopped: they never ran, so they are not recorded.
 	const stopped = new Set<string>();
 
 	pi.on("tool_call", async (event, ctx) => {
-		if (event.toolName !== "bash") return;
+		if (!SHELL_TOOLS.has(event.toolName)) return;
 		const answer = await remember(["--before-hook", "pi"], {
 			toolName: event.toolName,
 			input: event.input,
@@ -77,7 +81,7 @@ export default function (pi: ExtensionAPI) {
 
 	// Waits for the write so a one-shot `pi -p` run does not exit first.
 	pi.on("tool_result", async (event, ctx) => {
-		if (event.toolName !== "bash" || stopped.delete(event.toolCallId)) return;
+		if (!SHELL_TOOLS.has(event.toolName) || stopped.delete(event.toolCallId)) return;
 		await remember(["--from-hook", "pi"], {
 			toolName: event.toolName,
 			input: event.input,

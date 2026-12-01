@@ -139,8 +139,9 @@ checks the MCP connection; the six tools are described in the canonical
 
 ### Automatic capture
 
-With the extension installed, MemoryWhale records the `bash` calls made by
-Pi's model. It does not record prompts, responses, file reads or edits, or the
+With the extension installed, MemoryWhale records the `bash` and `powershell`
+calls made by Pi's model (Pi builds both from one shell tool, with the same
+result fields). It does not record prompts, responses, file reads or edits, or the
 `!` commands you type into Pi yourself. Pi reports one merged output stream,
 so a failed command's output is stored as its error text. A command that times
 out or is aborted is recorded with an unknown exit code. Captured output is
