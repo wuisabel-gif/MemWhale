@@ -43,6 +43,9 @@ libc = "0.2"
 libc = "0.2"
 rusqlite = { version = "0.43", features = ["bundled", "functions"] }
 
+[dev-dependencies]
+zstd = "0.14.5"
+
 # `cargo install cargo-deb && cargo deb -p mw-cli` builds the Debian/Jetson package.
 # ponytail: asset paths are manifest-relative; verified only in CI (no dpkg locally).
 [package.metadata.deb]

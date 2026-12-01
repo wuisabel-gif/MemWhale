@@ -986,7 +986,10 @@ fn jsonl_transcript_text(path: &Path, bytes: &[u8]) -> Option<String> {
         if plain.len() as u64 > MAX_COMPRESSED_TRANSCRIPT_BYTES {
             return None;
         }
-        Some(String::from_utf8_lossy(&plain).into_owned())
+        Some(
+            String::from_utf8(plain)
+                .unwrap_or_else(|err| String::from_utf8_lossy(&err.into_bytes()).into_owned()),
+        )
     } else {
         Some(String::from_utf8_lossy(bytes).into_owned())
     }
@@ -1152,6 +1155,13 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
     }
     found.sort();
     found
+}
+
+/// A discovered ChatGPT or Claude chat export: a `.zip`, or a folder that
+/// holds `conversations.json`. Transcripts (plain or `.jsonl.zst`), memory
+/// files, and a Waku home are not exports.
+pub fn is_chat_export(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext == "zip") || path.join("conversations.json").is_file()
 }
 
 #[cfg(test)]
@@ -1563,6 +1573,13 @@ mod tests {
         import_path(&conn, &bomb_path, &mut over).unwrap();
         assert_eq!(over.unreadable, 1);
         assert!(over.proposed.is_empty());
+        assert!(!is_chat_export(&path));
+        assert!(!is_chat_export(&bomb_path));
+        let export_dir = home.join("Downloads/chat-export");
+        std::fs::create_dir_all(&export_dir).unwrap();
+        std::fs::write(export_dir.join("conversations.json"), "[]").unwrap();
+        assert!(is_chat_export(&export_dir));
+        assert!(is_chat_export(&export_dir.join("unused.zip")));
 
         let _ = std::fs::remove_dir_all(&home);
     }

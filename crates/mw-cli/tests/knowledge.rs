@@ -124,3 +124,31 @@ fn one_command_imports_then_review_decides_what_a_client_sees() {
     assert!(out.contains("not a security boundary"), "{out}");
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn a_compressed_codex_session_still_explains_how_to_import_chat_exports() {
+    let home = std::env::temp_dir().join(format!("mw-knowledge-cli-zst-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let archived = home.join(".codex/archived_sessions");
+    std::fs::create_dir_all(&archived).unwrap();
+    let jsonl = concat!(
+        r#"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"From now on prefer a compressed archive import."}]}}"#,
+        "
+",
+    );
+    std::fs::write(
+        archived.join("rollout-archived.jsonl.zst"),
+        zstd::encode_all(jsonl.as_bytes(), 3).unwrap(),
+    )
+    .unwrap();
+
+    let (ok, out) = mw(&home, &["knowledge", "import"]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("1 new statement(s) are waiting for review"),
+        "{out}"
+    );
+    assert!(out.contains("No ChatGPT or Claude chat export"), "{out}");
+
+    let _ = std::fs::remove_dir_all(&home);
+}
