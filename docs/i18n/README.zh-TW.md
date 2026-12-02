@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 451213152a02d005baed16a020cad324c9d95800182f23bcc4f8acdc7981ab0f -->
+<!-- README-SOURCE-SHA256: e23e490b7b58b723a4af0add1e4afec42eff81674e62d35cc49827e8c4664305 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 標誌" width="160" />
@@ -34,9 +34,9 @@ MemoryWhale 會記下你除錯時實際發生的事：執行過的指令、輸�
 > 在一項針對專案特定 bug 的對照評估中，代理在沒有記憶時解決了 **25%** 的問題，有記憶時則解決了 **96%**。
 > 這些是用來展示運作機制的合成任務，並非實地研究；詳見[評測方式](../../benchmarks/README.md)。
 
-**MemoryWhale 0.33.0: Community Contributions · 2026 年 12 月 1 日。**
-CLI、Web 介面與桌面應用程式共用同一個產品版本 0.33.0；可重複使用的 Rust 核心則是 0.14.0。
-升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.33.0/docs/releases/0.33.0.md)。
+**MemoryWhale 0.34.0: Safer Between Machines · 2026 年 12 月 1 日。**
+CLI、Web 介面與桌面應用程式共用同一個產品版本 0.34.0；可重複使用的 Rust 核心則是 0.14.0。
+升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.34.0/docs/releases/0.34.0.md)。
 開啟資料儲存區時，其 schema 會從 10 遷移到 17。
 
 **知識記憶（選用）。** `mw knowledge import` 會帶入你已經告訴過 Claude Code、Codex、ChatGPT 和 Claude 的內容，並提出語句供你核准。詳見[知識記憶](../../docs/reference/knowledge.md)。
