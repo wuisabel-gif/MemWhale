@@ -67,6 +67,7 @@ fn run() -> Result<(), String> {
         Some("import") => return import_memory(&raw_args[1..]),
         Some("push") => return push_memory(&raw_args[1..]),
         Some("pull") => return pull_memory(&raw_args[1..]),
+        Some("snapshot") => return snapshot_cmd(&raw_args[1..]),
         Some("context") => return context_cmd(&raw_args[1..]),
         Some("hint") => return hint_cmd(&raw_args[1..]),
         Some("recall") => return recall_cmd(&raw_args[1..]),
@@ -450,7 +451,8 @@ fn print_help() {
          mw import <bundle|sqlite> merge another machine's exported memory into this one\n\
          mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
          mw push <ssh-host>       send this machine's memory to a teammate (scp + remote mw import)\n\
-         mw pull <ssh-host> [path] copy another machine's memory here and merge it (scp + import)\n\
+         mw pull <ssh-host> [path] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
+         mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
          mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
          mw contradictions <a> <b>  flag two memories that share terms but differ on a negation cue (heuristic; stored as pending)\n\
          mw contradictions list | confirm <flag-id> | reject <flag-id>  review stored contradiction flags (memories are never changed)\n\
@@ -2674,6 +2676,50 @@ fn clean_transcript(input: &str) -> String {
     memorywhale_cli::sanitize_capture(&cleaned)
 }
 
+/// Write a clean, standalone copy of the store to `path` (`VACUUM INTO`, which
+/// folds in the write-ahead log), safe while another process is writing.
+fn snapshot_to(path: &str) -> Result<(), String> {
+    if std::path::Path::new(path).exists() {
+        return Err(format!("{path} already exists; choose a new file"));
+    }
+    let conn = open_session_db()?;
+    conn.execute("VACUUM INTO ?1", params![path])
+        .map_err(|err| format!("failed to snapshot database: {err}"))?;
+    Ok(())
+}
+
+/// `mw snapshot <file>`: what `mw pull` asks the other machine to run, so it
+/// never copies a store file that is being written.
+fn snapshot_cmd(args: &[String]) -> Result<(), String> {
+    let [path] = args else {
+        return Err("usage: mw snapshot <file>".to_string());
+    };
+    snapshot_to(path)?;
+    println!("mw: wrote a snapshot of this store to {path}");
+    Ok(())
+}
+
+/// `(major, minor, patch)` from `mw 0.33.0` or `0.33.0`.
+fn version_triple(text: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = text
+        .trim()
+        .trim_start_matches("mw")
+        .trim()
+        .splitn(3, '.')
+        .map(|part| part.parse::<u64>().ok());
+    Some((parts.next()??, parts.next()??, parts.next()??))
+}
+
+/// Run `command` on `host` in a login shell, so `~/.local/bin` (where the
+/// installer puts `mw`) is on `PATH`. `None` when ssh could not start.
+fn on_host(host: &str, command: &str) -> Option<std::process::Output> {
+    Command::new("ssh")
+        .arg(host)
+        .arg(format!("sh -lc '{command}'"))
+        .output()
+        .ok()
+}
+
 /// Send this machine's memory to a teammate: make a clean DB snapshot, scp it
 /// over, and run `mw import` on the far side. Uses ssh/scp you already have —
 /// no server, nothing uploaded to a third party.
@@ -2682,17 +2728,32 @@ fn push_memory(args: &[String]) -> Result<(), String> {
         .first()
         .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
 
-    // Clean, standalone snapshot (folds in any WAL) via VACUUM INTO.
+    // An older `mw` cannot read a newer store, and would fail halfway with an
+    // error about a column. Ask first.
+    let ours = env!("CARGO_PKG_VERSION");
+    let theirs = on_host(host, "mw --version")
+        .filter(|out| out.status.success())
+        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string());
+    match theirs.as_deref().map(|text| (text, version_triple(text))) {
+        Some((_, Some(theirs))) if Some(theirs) >= version_triple(ours) => {}
+        Some((text, Some(_))) => {
+            return Err(format!(
+                "{host} runs {text} and this machine runs mw {ours}. An older MemoryWhale cannot read a newer store; upgrade {host} first, then push again. Nothing was sent."
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "could not read the MemoryWhale version on {host}: `mw --version` did not answer there. Either `mw` is not on its PATH or it is too old to say. This machine runs mw {ours}; install the same version or newer on {host}. Nothing was sent."
+            ));
+        }
+    }
+
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let snapshot = std::env::temp_dir().join(format!("mw-push-{stamp}.sqlite3"));
     let snapshot_str = snapshot
         .to_str()
         .ok_or_else(|| "temp path is not valid UTF-8".to_string())?;
-    {
-        let conn = open_session_db()?;
-        conn.execute("VACUUM INTO ?1", params![snapshot_str])
-            .map_err(|err| format!("failed to snapshot database: {err}"))?;
-    }
+    snapshot_to(snapshot_str)?;
 
     let remote_path = format!("/tmp/mw-push-{stamp}.sqlite3");
     println!("mw: copying snapshot to {host}:{remote_path} …");
@@ -2711,30 +2772,25 @@ fn push_memory(args: &[String]) -> Result<(), String> {
         .arg(host)
         // Login shell so ~/.local/bin (where the installer puts mw) is on PATH.
         .arg(format!(
-            "sh -lc 'mw import {remote_path}; rm -f {remote_path}'"
+            "sh -lc 'mw import {remote_path}; status=$?; rm -f {remote_path}; exit $status'"
         ))
         .status()
         .map_err(|err| format!("failed to run ssh: {err}"))?;
     if !ssh.success() {
-        return Err(format!(
-            "remote import on {host} failed (is `mw` installed and on PATH there?)"
-        ));
+        return Err(format!("remote import on {host} failed"));
     }
     println!("mw: pushed memory to {host}.");
     Ok(())
 }
 
-/// Pull a teammate's (or your other machine's) memory over SSH and merge it in:
-/// copy their database with scp, then import it locally. The mirror of `mw push`.
+/// Pull a teammate's (or your other machine's) memory over SSH and merge it in.
+/// The other machine writes a clean snapshot of its own store, which is what
+/// gets copied: a store file copied while it is being written can arrive
+/// damaged. With an explicit path, that file is copied as it is.
 fn pull_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
         .ok_or_else(|| "usage: mw pull <ssh-host> [remote-db-path]".to_string())?;
-    // Default to the Linux/Jetson data dir; override with an explicit path arg.
-    let remote = args
-        .get(1)
-        .map(String::as_str)
-        .unwrap_or("~/.local/share/MemoryWhale/memorywhale.sqlite3");
 
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let local = std::env::temp_dir().join(format!("mw-pull-{stamp}.sqlite3"));
@@ -2742,16 +2798,37 @@ fn pull_memory(args: &[String]) -> Result<(), String> {
         .to_str()
         .ok_or_else(|| "temp path is not valid UTF-8".to_string())?;
 
+    let (remote, snapshot) = match args.get(1) {
+        Some(path) => {
+            eprintln!(
+                "mw: copying {host}:{path} as it is. If MemoryWhale is writing to it right now the copy can be damaged; leave the path out to have {host} take a snapshot first."
+            );
+            (path.clone(), false)
+        }
+        None => {
+            let remote = format!("/tmp/mw-pull-{stamp}.sqlite3");
+            println!("mw: asking {host} for a snapshot of its store …");
+            let made = on_host(host, &format!("mw snapshot {remote}"));
+            if !made.is_some_and(|out| out.status.success()) {
+                return Err(format!(
+                    "{host} could not make a snapshot: `mw snapshot` failed or is missing there. Upgrade MemoryWhale on {host}, or name its store file to copy that as it is: mw pull {host} <path-to-its-memorywhale.sqlite3>"
+                ));
+            }
+            (remote, true)
+        }
+    };
+
     println!("mw: copying {host}:{remote} …");
     let scp = Command::new("scp")
         .arg(format!("{host}:{remote}"))
         .arg(local_str)
         .status()
-        .map_err(|err| format!("failed to run scp (is it installed?): {err}"))?;
-    if !scp.success() {
-        return Err(format!(
-            "scp from {host} failed (is MemoryWhale installed there? try `mw pull {host} <path-to-its-memorywhale.sqlite3>`)"
-        ));
+        .map_err(|err| format!("failed to run scp (is it installed?): {err}"));
+    if snapshot {
+        let _ = on_host(host, &format!("rm -f {remote}"));
+    }
+    if !scp?.success() {
+        return Err(format!("scp from {host} failed"));
     }
 
     let result = import_sqlite(&local);
@@ -3066,6 +3143,19 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
     let conn = open_session_db()?;
     conn.execute("ATTACH DATABASE ?1 AS src", params![src_str])
         .map_err(|err| format!("failed to attach {src_str}: {err}"))?;
+
+    // A store from a newer MemoryWhale can hold columns and meanings this
+    // binary does not know. Reading it as if it did would merge it wrongly.
+    let theirs: i64 = conn
+        .query_row("PRAGMA src.user_version", [], |row| row.get(0))
+        .unwrap_or(0);
+    if theirs > memorywhale_cli::LATEST_SCHEMA_VERSION {
+        return Err(format!(
+            "{src_str} was written by a newer MemoryWhale (store format {theirs}; this mw {} reads up to {}). Upgrade this machine first. Nothing was imported.",
+            env!("CARGO_PKG_VERSION"),
+            memorywhale_cli::LATEST_SCHEMA_VERSION
+        ));
+    }
 
     // A DB written by one CLI binary may only have the tables that binary uses.
     let src_has = |table: &str| -> bool {

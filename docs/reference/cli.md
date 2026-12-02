@@ -104,8 +104,18 @@ mw import <bundle|sqlite>             # merge another machine's export
 mw import --shell-history [FILE]      # add your shell history, so a new store has something to search
 mw push <ssh-host>                    # send this machine's memory to another (scp + remote import)
 mw pull <ssh-host> [path]             # the reverse: copy another machine's memory here and merge it
+mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
 mw global on|off|status               # auto-record every new terminal
 ```
+
+`push` first asks the other machine for `mw --version` and refuses, before
+sending anything, when that machine runs an older MemoryWhale than this one:
+an older version cannot read a newer store. `pull` asks the other machine to
+run `mw snapshot` and copies that snapshot, never the store file itself, which
+can be damaged if it is copied while being written. Naming a path
+(`mw pull host <path>`) copies that file as it is, for a machine too old to
+have `mw snapshot`. `import` refuses a store written by a newer MemoryWhale
+than the one doing the import.
 
 `import`, `push`, and `pull` carry retrieval feedback and typed `mw link` edges
 across machines. As they merge the memory tables they build an old-to-new
