@@ -2945,9 +2945,7 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
             let mut report = knowledge::ImportReport::default();
             conn.execute_batch("BEGIN")
                 .map_err(|e| format!("failed to start import: {e}"))?;
-            for path in &paths {
-                knowledge::import_path(&conn, path, &mut report)?;
-            }
+            knowledge::import_paths(&conn, &paths, &mut report)?;
             conn.execute_batch("COMMIT")
                 .map_err(|e| format!("failed to finish import: {e}"))?;
             println!(

@@ -340,9 +340,7 @@ pub fn knowledge_import(state: tauri::State<AppState>) -> Res<KnowledgeImport> {
     let conn = db(&state)?;
     let mut report = knowledge::ImportReport::default();
     conn.execute_batch("BEGIN").map_err(sql_err)?;
-    for path in &paths {
-        knowledge::import_path(&conn, path, &mut report)?;
-    }
+    knowledge::import_paths(&conn, &paths, &mut report)?;
     conn.execute_batch("COMMIT").map_err(sql_err)?;
     Ok(KnowledgeImport {
         files: report.files,
