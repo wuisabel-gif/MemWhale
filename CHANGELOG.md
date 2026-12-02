@@ -3,6 +3,21 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.34.1] — Knowledge Completions — December 2, 2026
+
+Product `0.34.1`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.34.1.md).
+
+### Added
+
+- Bash and zsh completion for `mw knowledge`, its subcommands, and their flags. Thanks @sugarzzzcccsss. (#591)
+- Tests for the desktop app's Lessons page. Thanks @sugarzzzcccsss. (#593)
+
+### Changed
+
+- A Claude Code project's name is looked up once per import, not once per memory file. Thanks @sugarzzzcccsss. (#592)
+
 ## [0.34.0] — Safer Between Machines — December 1, 2026
 
 Product `0.34.0`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
