@@ -295,6 +295,46 @@ Retire an outdated lesson while preserving its row.
 .BI "mw memory supersede " "old-id new-id"
 Replace a lesson with a newer memory without deleting the original evidence.
 .TP
+.B mw knowledge ...
+Opt-in, reviewed personal knowledge store, separate from debugging memory.
+Nothing imported is used until it is approved.
+.RS
+.TP
+.B import [PATH...]
+Propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports.
+.TP
+.B pending
+List statements waiting for review.
+.TP
+.B approve <id...|all>
+Approve statements for use by agents and context packs.
+.TP
+.B keep <id...|all>
+Approve statements as private (shown only with
+.BR --private ).
+.TP
+.B reject <id...|all>
+Reject statements so they are not used or proposed again.
+.TP
+.B add <text> [--kind K] [--project P] [--private]
+Add a knowledge statement directly.
+.TP
+.B list
+List stored knowledge statements.
+.TP
+.B search <words> [--project P] [--private]
+Search approved knowledge statements.
+.TP
+.B export [--project P] [--client NAME] [--into FILE] [--private]
+Print or update a bounded Markdown context pack.
+.TP
+.B rm <id>
+Delete a knowledge statement while keeping a deletion record.
+.TP
+.B doctor
+Inspect knowledge import sources, store state, and pending queue.
+.RE
+.TP
 .B mw memory compact [--apply]
 Preview conservative evidence compaction; only
 .B --apply
