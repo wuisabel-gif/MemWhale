@@ -3,6 +3,28 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.34.0] — Safer Between Machines — December 1, 2026
+
+Product `0.34.0`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.34.0.md).
+
+### Added
+
+- `mw snapshot <file>` writes a clean copy of the store, safe to take while it is in use. (#585)
+- Every `mw knowledge` subcommand and flag in the CLI reference and the `mw` man page. Thanks @md1qamar. (#586, #587, #588)
+
+### Changed
+
+- `mw pull <host>` copies a snapshot the other machine makes, not its live store file. (#585)
+- `mw push <host>` checks the other machine's version first and refuses, before sending anything, when it is older. (#585)
+- `mw import` refuses a store written by a newer MemoryWhale. (#585)
+
+### Fixed
+
+- Running the test suite no longer opens the store in the default location; CI fails if a test writes under the home folder. (#584)
+- A failed remote import during `mw push` is reported as failed. (#585)
+
 ## [0.33.0] — Community Contributions — December 1, 2026
 
 Product `0.33.0`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
