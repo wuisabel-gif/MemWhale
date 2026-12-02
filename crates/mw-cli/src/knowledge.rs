@@ -10,6 +10,7 @@ use crate::{sanitize_capture, REDACTED};
 use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 
@@ -1050,6 +1051,37 @@ fn transcript_messages(path: &Path) -> Option<Vec<Message>> {
     }
 }
 
+/// Import a batch of files or folders, caching Claude Code project-name
+/// lookups per project folder so each project's transcripts are scanned at
+/// most once during an import.
+pub fn import_paths<P: AsRef<Path>>(
+    conn: &Connection,
+    paths: &[P],
+    report: &mut ImportReport,
+) -> Result<(), String> {
+    import_paths_with(conn, paths, report, claude_project_name)
+}
+
+fn import_paths_with<P: AsRef<Path>, F: FnMut(&Path) -> String>(
+    conn: &Connection,
+    paths: &[P],
+    report: &mut ImportReport,
+    mut resolve_project: F,
+) -> Result<(), String> {
+    let mut project_names: HashMap<PathBuf, String> = HashMap::new();
+    for path in paths {
+        import_path_with(conn, path.as_ref(), report, &mut |project_dir| {
+            if let Some(name) = project_names.get(project_dir) {
+                return name.clone();
+            }
+            let name = resolve_project(project_dir);
+            project_names.insert(project_dir.to_path_buf(), name.clone());
+            name
+        })?;
+    }
+    Ok(())
+}
+
 /// Import one file or folder: a Claude Code or Codex transcript (`.jsonl`,
 /// or a compressed Codex rollout as `.jsonl.zst`), a Claude Code memory file
 /// (`.md`), a Waku Agent home (the folder, or its `state.db`), or a ChatGPT
@@ -1059,6 +1091,15 @@ pub fn import_path(
     conn: &Connection,
     path: &Path,
     report: &mut ImportReport,
+) -> Result<(), String> {
+    import_path_with(conn, path, report, &mut claude_project_name)
+}
+
+fn import_path_with<F: FnMut(&Path) -> String>(
+    conn: &Connection,
+    path: &Path,
+    report: &mut ImportReport,
+    resolve_project: &mut F,
 ) -> Result<(), String> {
     report.files += 1;
     if is_jsonl_transcript(path) {
@@ -1072,7 +1113,7 @@ pub fn import_path(
         let project = path
             .parent()
             .and_then(Path::parent)
-            .map(claude_project_name)
+            .map(resolve_project)
             .unwrap_or_default();
         let candidate = std::fs::read_to_string(path)
             .ok()
@@ -1721,6 +1762,78 @@ mod tests {
         assert_eq!(
             projects,
             [Some("beta".to_string()), Some("my-app".to_string())]
+        );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_batch_import_looks_up_each_claude_project_name_once() {
+        let home = std::env::temp_dir().join(format!(
+            "mw-claude-project-cache-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&home);
+        let projects = home.join(".claude/projects");
+        let with_transcript = projects.join("-Users-ada-work-my-app");
+        let without_cwd = projects.join("-Users-ada-work-no-cwd");
+        std::fs::create_dir_all(with_transcript.join("memory")).unwrap();
+        std::fs::create_dir_all(without_cwd.join("memory")).unwrap();
+        std::fs::write(
+            with_transcript.join("s1.jsonl"),
+            "{\"type\":\"user\",\"cwd\":\"/Users/ada/work/my-app\",\"message\":{\"content\":\"hi\"}}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            without_cwd.join("s1.jsonl"),
+            "{\"type\":\"summary\",\"summary\":\"no cwd here\"}\n",
+        )
+        .unwrap();
+
+        let mut paths = Vec::new();
+        for i in 0..5 {
+            let p1 = with_transcript.join(format!("memory/note-{i}.md"));
+            std::fs::write(
+                &p1,
+                format!("---\nname: note-{i}\ndescription: \"The parser in module {i} is written in Rust\"\nmetadata:\n  type: project\n---\n"),
+            )
+            .unwrap();
+            paths.push(p1);
+
+            let p2 = without_cwd.join(format!("memory/note-{i}.md"));
+            std::fs::write(
+                &p2,
+                format!("---\nname: other-{i}\ndescription: \"The site in module {i} is built with Astro\"\nmetadata:\n  type: project\n---\n"),
+            )
+            .unwrap();
+            paths.push(p2);
+        }
+
+        let conn = store();
+        let mut report = ImportReport::default();
+        let mut lookups = 0usize;
+        import_paths_with(&conn, &paths, &mut report, |dir| {
+            lookups += 1;
+            claude_project_name(dir)
+        })
+        .unwrap();
+
+        assert_eq!(lookups, 2, "expected one lookup per project folder");
+        assert_eq!(report.files, 10);
+        let stored = list(&conn, "proposed", 20).unwrap();
+        assert_eq!(stored.len(), 10);
+        assert_eq!(
+            stored
+                .iter()
+                .filter(|m| m.project.as_deref() == Some("my-app"))
+                .count(),
+            5
+        );
+        assert_eq!(
+            stored
+                .iter()
+                .filter(|m| m.project.as_deref() == Some("cwd"))
+                .count(),
+            5
         );
         let _ = std::fs::remove_dir_all(&home);
     }
