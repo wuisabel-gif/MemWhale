@@ -10,7 +10,7 @@ _mw_complete() {
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
-list show mark remember memory rm prune audit share handoff discard replay demo \
+list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
 export import push pull context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate \
 --live --autosave --notes --version --help" -- "$cur") )
@@ -18,6 +18,39 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
   fi
 
   case "${COMP_WORDS[1]}" in
+    knowledge)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "import pending approve keep reject add list search export rm doctor" -- "$cur") )
+      else
+        case "${COMP_WORDS[2]}" in
+          import)
+            COMPREPLY=( $(compgen -f -- "$cur") )
+            ;;
+          approve|keep|reject)
+            [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "all" -- "$cur") )
+            ;;
+          add)
+            case "$prev" in
+              --kind|--project) return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--kind --project --private" -- "$cur") )
+            ;;
+          search)
+            case "$prev" in
+              --project) return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--project --private" -- "$cur") )
+            ;;
+          export)
+            case "$prev" in
+              --project|--client) return ;;
+              --into) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--project --client --into --private" -- "$cur") )
+            ;;
+        esac
+      fi
+      ;;
     global)
       [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "on off status" -- "$cur") )
       ;;
