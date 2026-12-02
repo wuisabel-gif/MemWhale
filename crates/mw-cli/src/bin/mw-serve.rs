@@ -3449,6 +3449,11 @@ mod tests {
 
     #[test]
     fn response_framing_matches_body_and_has_no_injection() {
+        // `GET /` opens the store, so point it at a throwaway directory
+        // instead of the user's default data directory. No other test in this
+        // binary reads or writes the variable, so it is never restored.
+        let dir = std::env::temp_dir().join(format!("mw-serve-test-{}", std::process::id()));
+        std::env::set_var("MEMORYWHALE_DATA_DIR", &dir);
         let response = raw_response(b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
         let header_end = response.find("\r\n\r\n").unwrap();
         let (headers, payload) = response.split_at(header_end + 4);
@@ -3456,6 +3461,7 @@ mod tests {
         assert!(!payload.is_empty());
         assert!(headers.ends_with("\r\n\r\n"));
         assert!(!response.contains("\r\nX-Injected:"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
