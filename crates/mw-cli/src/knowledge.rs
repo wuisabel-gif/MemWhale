@@ -1768,10 +1768,8 @@ mod tests {
 
     #[test]
     fn a_batch_import_looks_up_each_claude_project_name_once() {
-        let home = std::env::temp_dir().join(format!(
-            "mw-claude-project-cache-{}",
-            std::process::id()
-        ));
+        let home =
+            std::env::temp_dir().join(format!("mw-claude-project-cache-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&home);
         let projects = home.join(".claude/projects");
         let with_transcript = projects.join("-Users-ada-work-my-app");
