@@ -79,10 +79,17 @@ mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
-mw knowledge import                   # propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations
-mw knowledge pending                  # statements waiting for your review
-mw knowledge approve <id...|all>      # use a statement; keep = use but private; reject = never
-mw knowledge export --client codex    # a context pack of approved statements, to paste
+mw knowledge import [PATH...]         # propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports (see knowledge.md)
+mw knowledge pending                  # list statements waiting for your review
+mw knowledge approve <id...|all>      # approve statements so agents and context packs may use them
+mw knowledge keep <id...|all>         # approve as private (shown only when --private is passed)
+mw knowledge reject <id...|all>       # reject statements and avoid re-proposing them
+mw knowledge add <text> [--kind K] [--project P] [--private]  # add a knowledge statement directly
+mw knowledge list                     # list stored knowledge statements
+mw knowledge search <words> [--project P] [--private]         # search approved knowledge statements
+mw knowledge export [--project P] [--client NAME] [--into FILE] [--private]  # output or update bounded Markdown context pack
+mw knowledge rm <id>                  # delete a knowledge statement (retains deletion marker)
+mw knowledge doctor                   # check knowledge sources, store state, and review queue
 mw memory supersede <old> <new>       # replace an old lesson with a newer one
 mw memory compact [--apply]           # preview/apply conservative evidence compaction
 mw audit                              # inspect capture policy and retained volume
@@ -107,6 +114,8 @@ mw pull <ssh-host> [path]             # the reverse: copy another machine's memo
 mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
 mw global on|off|status               # auto-record every new terminal
 ```
+
+See [the knowledge guide](knowledge.md) for how `mw knowledge` import, review, and export work.
 
 `push` first asks the other machine for `mw --version` and refuses, before
 sending anything, when that machine runs an older MemoryWhale than this one:
