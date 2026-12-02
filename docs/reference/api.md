@@ -57,7 +57,7 @@ Returns server version, status, and the number of loaded memories:
   "api_version": "v1",
   "data": {
     "status": "ok",
-    "version": "0.34.0",
+    "version": "0.34.1",
     "memory_count": 42
   }
 }

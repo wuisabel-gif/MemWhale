@@ -37,9 +37,9 @@ account and nothing uploaded.
 > demonstrate the mechanism, not a field study; see
 > [how it was measured](benchmarks/README.md).
 
-**MemoryWhale 0.34.0: Safer Between Machines · December 1, 2026.**
-The CLI, web UI, and desktop app share product version 0.34.0; the reusable
-Rust core is version 0.14.0. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.34.0/docs/releases/0.34.0.md)
+**MemoryWhale 0.34.1: Knowledge Completions · December 2, 2026.**
+The CLI, web UI, and desktop app share product version 0.34.1; the reusable
+Rust core is version 0.14.0. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.34.1/docs/releases/0.34.1.md)
 for the upgrade guide. Opening a store migrates it from schema 10 to 17.
 
 **Knowledge memory, opt-in.** `mw knowledge import` brings in what you have already told Claude Code, Codex, ChatGPT, and Claude, and proposes statements for you to approve. See [knowledge memory](docs/reference/knowledge.md).
