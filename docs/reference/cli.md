@@ -89,7 +89,7 @@ mw knowledge list                     # list stored knowledge statements
 mw knowledge search <words> [--project P] [--private]         # search approved knowledge statements
 mw knowledge export [--project P] [--client NAME] [--into FILE] [--private]  # output or update bounded Markdown context pack
 mw knowledge rm <id>                  # delete a knowledge statement (retains deletion marker)
-mw knowledge doctor                   # check knowledge sources, store state, and review queue
+mw knowledge doctor                   # count statements by state and say what the limits do and do not protect
 mw memory supersede <old> <new>       # replace an old lesson with a newer one
 mw memory compact [--apply]           # preview/apply conservative evidence compaction
 mw audit                              # inspect capture policy and retained volume
