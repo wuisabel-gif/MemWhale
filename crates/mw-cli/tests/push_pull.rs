@@ -17,7 +17,7 @@ impl Machines {
     fn new(name: &str, remote_version: Option<&str>) -> Self {
         let root = std::env::temp_dir().join(format!("mw-push-pull-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
-        for dir in ["here", "there", "bin", "home"] {
+        for dir in ["here", "there", "bin", "home", "tmp"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
         let bin_dir = Path::new(env!("CARGO_BIN_EXE_mw")).parent().unwrap();
@@ -50,6 +50,9 @@ impl Machines {
         let out = Command::new(exe)
             .env("HOME", self.root.join("home"))
             .env("MEMORYWHALE_DATA_DIR", self.root.join(machine))
+            // This machine's temporary files go somewhere other than the
+            // `/tmp` the other machine uses, as they would on two computers.
+            .env("TMPDIR", self.root.join("tmp"))
             .env("PATH", path)
             .args(args)
             .output()
