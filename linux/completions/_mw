@@ -63,17 +63,17 @@ _mw() {
       if (( CURRENT == 3 )); then
         local -a knowledge_subcmds
         knowledge_subcmds=(
-          'import:import knowledge from memory files'
-          'pending:list pending knowledge items'
-          'approve:approve pending knowledge items'
-          'keep:keep knowledge items'
-          'reject:reject pending knowledge items'
-          'add:add a knowledge item'
-          'list:list approved knowledge items'
-          'search:search knowledge items'
-          'export:export knowledge items'
-          'rm:remove a knowledge item'
-          'doctor:check knowledge store health'
+          'import:propose statements from your past conversations'
+          'pending:list statements waiting for review'
+          'approve:approve statements for use'
+          'keep:approve statements but keep them private'
+          'reject:reject statements so they are not proposed again'
+          'add:add a statement yourself'
+          'list:list stored statements'
+          'search:search approved statements'
+          'export:print or write approved statements as context'
+          'rm:delete a statement'
+          'doctor:count statements by state'
         )
         _describe -t commands 'knowledge subcommand' knowledge_subcmds
       else
