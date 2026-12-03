@@ -1,5 +1,5 @@
 /** Agent labels from `memorywhale_core::provenance::label`; `terminal` is a person at a prompt. */
-export type Agent = "claude" | "rho" | "cursor" | "codewhale" | "codex" | "gemini" | "pi" | "terminal" | "unknown";
+export type Agent = "claude" | "rho" | "cursor" | "codewhale" | "codex" | "gemini" | "pi" | "kiro" | "terminal" | "unknown";
 
 export type RecallStats = {
   shown: number;

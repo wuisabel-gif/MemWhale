@@ -52,6 +52,7 @@ features.
 | Goose | Yes | No | Yes | [Guide](goose/README.md) |
 | Hermes Agent | Yes | No | Example prompt | [Guide](hermes/README.md) |
 | Jan Desktop | Yes | No | No | [Guide](jan/README.md) |
+| Kiro | Configuration from Kiro's docs; not yet run in Kiro | Opt-in hook; unverified, exit codes unknown | No | [Guide](kiro/README.md) |
 | Kimi Code CLI | Transport/configuration verified; native client call pending | No | Optional skill asset-checked; native loading pending | [Guide](kimi-code/README.md) |
 | Mistral Vibe | Transport/configuration verified; native client call pending | No | Optional skill asset-checked; native loading pending | [Guide](vibe/README.md) |
 | OpenClaw | Yes | No | Yes | [Guide](openclaw/README.md) |

@@ -1456,6 +1456,7 @@ const INTEGRATIONS: &[(&str, &str, &str)] = &[
     ("Goose", "goose", "MCP"),
     ("Hermes Agent", "hermes", "MCP"),
     ("Jan Desktop", "jan", "MCP"),
+    ("Kiro", "kiro", "MCP · hooks unverified"),
     ("OpenClaw", "openclaw", "MCP"),
     ("OpenCode", "opencode", "MCP"),
     ("Pi coding agent", "pi", "MCP · capture"),
@@ -3680,7 +3681,7 @@ mod tests {
             api_agent_filters("/api/v1/search?q=receipt&agent=unsupported").unwrap_err();
         assert_eq!(status, "400 Bad Request");
         assert!(body.contains("invalid_agent"));
-        assert!(body.contains("claude|rho|cursor|codewhale|codex|gemini|pi|terminal"));
+        assert!(body.contains("claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal"));
     }
 
     #[test]
@@ -3703,7 +3704,7 @@ mod tests {
     #[test]
     fn integrations_section_has_a_guide_link_for_every_client() {
         let html = integrations_section();
-        assert_eq!(INTEGRATIONS.len(), 24);
+        assert_eq!(INTEGRATIONS.len(), 25);
         for (name, slug, badge) in INTEGRATIONS {
             assert!(html.contains(&format!(
                 "href=\"https://github.com/wuisabel-gif/MemWhale/tree/main/integrations/{slug}\""
