@@ -114,6 +114,10 @@ fn run() -> Result<(), String> {
 
     let db = database_path()?;
 
+    // Create the store, or bring an older one to the current format, here and
+    // only here: starting the server is a deliberate act, a page view is not.
+    drop(open_db()?);
+
     // Self-heal: import any session transcripts whose recording was interrupted
     // before it could write its database row.
     match recover_orphans() {
@@ -1232,7 +1236,7 @@ fn route(raw_path: &str) -> (&'static str, String) {
 fn dashboard(raw_path: &str) -> String {
     let query = query_param(raw_path, "q").unwrap_or_default();
     let distinguish_worktrees = query_param(raw_path, "worktrees").as_deref() == Some("1");
-    let conn = match open_db() {
+    let conn = match open_view() {
         Ok(c) => c,
         Err(e) => {
             return page(
@@ -2035,7 +2039,7 @@ fn human_age(seconds: i64) -> String {
 /// given project — even if they were recorded in different terminals.
 fn project_page(raw_name: &str) -> String {
     let name = raw_name.trim_end_matches('/').to_string();
-    let conn = match open_db() {
+    let conn = match open_view() {
         Ok(c) => c,
         Err(e) => return page("Project", &format!("<p>{}</p>", esc(&e))),
     };
@@ -2131,7 +2135,7 @@ fn project_page(raw_name: &str) -> String {
 /// one worktree, newest first.
 fn repo_page(raw_id: &str, worktree: Option<String>, query: &str) -> String {
     let repository_id = percent_decode(raw_id.trim_end_matches('/'));
-    let conn = match open_db() {
+    let conn = match open_view() {
         Ok(c) => c,
         Err(e) => return page("Repo", &format!("<p>{}</p>", esc(&e))),
     };
@@ -2309,7 +2313,7 @@ fn matches_repo_query(query: &str, values: &[&str]) -> bool {
 }
 
 fn command_page(id: i64) -> Result<String, String> {
-    let conn = open_db()?;
+    let conn = open_view()?;
     let row = conn
         .query_row(
             "SELECT command, argv_json, cwd, exit_code, stdout, stderr, notes, created_at, agent
@@ -2398,7 +2402,7 @@ fn command_page(id: i64) -> Result<String, String> {
 }
 
 fn session_page(id: i64) -> Result<String, String> {
-    let conn = open_db()?;
+    let conn = open_view()?;
     let row = conn
         .query_row(
             "SELECT shell, cwd, notes, started_at, ended_at, byte_count, transcript, status FROM sessions WHERE id = ?1",
@@ -2565,7 +2569,7 @@ struct Graph {
 /// weight (how often they appear); arguments used by two or more distinct
 /// commands are marked as bridges. One node per command (not per run).
 fn graph_json() -> Result<String, String> {
-    let conn = open_db()?;
+    let conn = open_view()?;
 
     let mut run_cmd: HashMap<i64, String> = HashMap::new();
     let mut cmd_count: HashMap<String, i64> = HashMap::new();
@@ -2697,7 +2701,7 @@ fn query_param(raw_path: &str, key: &str) -> Option<String> {
 /// List all command runs for one command name (where a graph command node links).
 fn runs_page(raw: &str) -> String {
     let name = percent_decode(raw.trim_end_matches('/'));
-    let conn = match open_db() {
+    let conn = match open_view() {
         Ok(c) => c,
         Err(e) => return page("Runs", &format!("<p>{}</p>", esc(&e))),
     };
@@ -2748,7 +2752,7 @@ fn runs_page(raw: &str) -> String {
 
 /// `/recall`: every note and warning an agent was shown, newest first.
 fn recall_page() -> String {
-    let conn = match open_db() {
+    let conn = match open_view() {
         Ok(c) => c,
         Err(e) => return page("Recall", &format!("<p>{}</p>", esc(&e))),
     };
@@ -3060,6 +3064,34 @@ fn clean_transcript(input: &str) -> String {
     let s = csi.replace_all(&s, "");
     let s = s.replace('\r', "");
     ctrl.replace_all(&s, "").into_owned()
+}
+
+/// Open the store for a page that only displays it. The connection is
+/// read-only, so viewing a page can never create a store, bring an older one
+/// to the current format, or change it in any other way. Starting the server
+/// is what does that, once, in `main`.
+fn open_view() -> Result<Connection, String> {
+    open_view_at(&database_path()?)
+}
+
+fn open_view_at(path: &Path) -> Result<Connection, String> {
+    if !path.is_file() {
+        return Err(
+            "there is no MemoryWhale store here yet. Record something with `mw`, or restart mw-serve, to create one."
+                .to_string(),
+        );
+    }
+    let conn = memorywhale_cli::storage::open_read_only(path)?;
+    let found: i64 = conn
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(|e| format!("failed to read the store's format: {e}"))?;
+    let reads = memorywhale_cli::LATEST_SCHEMA_VERSION;
+    if found != reads {
+        return Err(format!(
+            "this store is in format {found} and this mw-serve reads format {reads}. A page view does not change a store. Restart mw-serve with the matching MemoryWhale version to continue."
+        ));
+    }
+    Ok(conn)
 }
 
 fn open_db() -> Result<Connection, String> {
@@ -3524,6 +3556,44 @@ mod tests {
         // Set-Cookie extras are still appended for normal routes.
         let r2 = response("200 OK", "x", "Set-Cookie: mw_tz=utc\r\n");
         assert!(r2.contains("Set-Cookie: mw_tz=utc"));
+    }
+
+    #[test]
+    fn a_page_view_never_creates_upgrades_or_writes_a_store() {
+        let dir = std::env::temp_dir().join(format!("mw-serve-view-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("memorywhale.sqlite3");
+
+        // No store: the view says so and leaves the folder empty.
+        let missing = open_view_at(&path).unwrap_err();
+        assert!(
+            missing.contains("no MemoryWhale store here yet"),
+            "{missing}"
+        );
+        assert!(!path.exists());
+
+        // A store in the current format opens, and cannot be written through.
+        drop(memorywhale_cli::storage::open_path(&path).unwrap());
+        let view = open_view_at(&path).unwrap();
+        assert!(view
+            .execute("INSERT INTO command_runs (command) VALUES ('x')", [])
+            .is_err());
+        drop(view);
+
+        // A store in another format is left exactly as it was.
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch("PRAGMA user_version = 16; PRAGMA wal_checkpoint(TRUNCATE);")
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        let older = open_view_at(&path).unwrap_err();
+        assert!(
+            older.contains("format 16") && older.contains("does not change a store"),
+            "{older}"
+        );
+        assert_eq!(fs::read(&path).unwrap(), before);
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
