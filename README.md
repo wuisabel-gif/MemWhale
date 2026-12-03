@@ -61,6 +61,10 @@ Many tasks need no Rust, including translation reviews and documentation fixes.
   output, failure, and lesson—not only a shell-history line.
 - **Use one memory across coding agents.** Any compatible stdio MCP client can
   read and write the same local memory through `mw-mcp`.
+- **Works with any model.** MemoryWhale stores and searches on your machine
+  without calling any model, so it works the same whether your coding agent runs
+  Claude, GPT, Gemini, or an open-weight model such as Amazon Ergo—what matters
+  is the [agent integration](integrations/README.md), not the model.
 - **Keep development history local.** MemoryWhale works without an account,
   hosted service, or per-token memory bill.
 
