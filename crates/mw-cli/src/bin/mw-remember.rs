@@ -33,23 +33,23 @@ fn run() -> Result<(), String> {
             }
             "--from-hook" => {
                 let name = args.next().ok_or_else(|| {
-                    "mw-remember --from-hook requires claude, codex, gemini, pi, rho, cursor, or codewhale"
+                    "mw-remember --from-hook requires claude, codex, gemini, kiro, pi, rho, cursor, or codewhale"
                         .to_string()
                 })?;
                 from_hook = Some(Agent::parse(&name).ok_or_else(|| {
-                    format!("unknown hook client {name:?}; use claude, codex, gemini, pi, rho, cursor, or codewhale")
+                    format!("unknown hook client {name:?}; use claude, codex, gemini, kiro, pi, rho, cursor, or codewhale")
                 })?);
             }
             "--before-hook" => {
                 let name = args.next().ok_or_else(|| {
-                    "mw-remember --before-hook requires claude, codex, or pi".to_string()
+                    "mw-remember --before-hook requires claude, codex, kiro, or pi".to_string()
                 })?;
                 before_hook = Some(
                     Agent::parse(&name)
-                        .filter(|agent| matches!(agent, Agent::Claude | Agent::Codex | Agent::Pi))
+                        .filter(|agent| matches!(agent, Agent::Claude | Agent::Codex | Agent::Kiro | Agent::Pi))
                         .ok_or_else(|| {
                             format!(
-                                "unknown pre-run hook client {name:?}; use claude, codex, or pi"
+                                "unknown pre-run hook client {name:?}; use claude, codex, kiro, or pi"
                             )
                         })?,
                 );
@@ -320,6 +320,6 @@ fn print_help() {
     println!(
         "mw-remember --cwd <path> --exit-code <code> --stdout <text> --stderr <text> --notes <text> --capture-kind <full|hook> -- <command> [args...]\n\
          mw-remember --from-hook claude|codex|gemini|rho|cursor|codewhale   read that client's hook JSON from stdin\n\
-         mw-remember --before-hook claude|codex|pi   warn before a command that failed here and has a known fix (pi: stop only)"
+         mw-remember --before-hook claude|codex|kiro|pi   warn before a command that failed here and has a known fix (pi: stop only)"
     );
 }

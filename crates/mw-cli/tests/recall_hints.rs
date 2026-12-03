@@ -324,7 +324,18 @@ fn a_lesson_naming_command_text_stops_that_command_once() {
         ""
     );
 
+    // Kiro sends the same event shape as Claude Code, under its own tool name.
+    let kiro = before_with(
+        "kiro",
+        &dir,
+        serde_json::json!({
+            "hook_event_name": "PreToolUse", "cwd": "/somewhere/else", "session_id": "s1",
+            "tool_name": "execute_bash", "tool_input": { "command": "echo ====; uname" }
+        }),
+    );
+    assert!(kiro.contains(r#""permissionDecision":"deny""#), "{kiro}");
+
     let doctor = run(env!("CARGO_BIN_EXE_mw"), &dir, &["doctor"]);
     let doctor = String::from_utf8_lossy(&doctor.stdout);
-    assert!(doctor.contains("4 stopped before running"), "{doctor}");
+    assert!(doctor.contains("5 stopped before running"), "{doctor}");
 }

@@ -203,7 +203,7 @@ fn from_hook_requires_a_named_client() {
     assert!(!output.status.success(), "{output:?}");
     assert!(
         String::from_utf8_lossy(&output.stderr)
-            .contains("requires claude, codex, gemini, pi, rho, cursor, or codewhale"),
+            .contains("requires claude, codex, gemini, kiro, pi, rho, cursor, or codewhale"),
         "{output:?}"
     );
 }

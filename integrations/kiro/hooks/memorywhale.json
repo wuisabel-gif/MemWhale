@@ -1,0 +1,21 @@
+{
+  "version": "v1",
+  "hooks": [
+    {
+      "name": "MemoryWhale: stop a command a saved lesson names",
+      "description": "Before a shell command runs, asks MemoryWhale whether a lesson you saved names text in it. Needs Kiro CLI 3.4.0 or later, or Kiro IDE 1.4.236 or later, for the structured decision.",
+      "trigger": "PreToolUse",
+      "matcher": "shell",
+      "action": { "type": "command", "command": "mw-remember --before-hook kiro" },
+      "timeout": 5
+    },
+    {
+      "name": "MemoryWhale: record the command",
+      "description": "After a shell command runs, hands the command and its result to the local MemoryWhale store.",
+      "trigger": "PostToolUse",
+      "matcher": "shell",
+      "action": { "type": "command", "command": "mw-remember --from-hook kiro" },
+      "timeout": 5
+    }
+  ]
+}

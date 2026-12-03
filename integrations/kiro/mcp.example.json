@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "memorywhale": {
+      "command": "/absolute/path/to/mw-mcp",
+      "args": [],
+      "disabled": false
+    }
+  }
+}
