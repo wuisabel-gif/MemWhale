@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: bf303f0d0b294d5f1b266c9f7dfe5eb321111b4ca0156e29281d818a0f7a9921 -->
+<!-- README-SOURCE-SHA256: f44dbc161c28e4c3e7d57082ad1328749763631addfdaa40f978f6d1b528e6ba -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo MemoryWhale" width="160" />
@@ -64,6 +64,7 @@ des traductions ou la correction de la documentation.
   ligne dans l’historique du shell.
 - **Une seule mémoire pour tous vos agents de code.** Tout client MCP stdio
   compatible peut lire et écrire dans la même mémoire locale via `mw-mcp`.
+- **Fonctionne avec n'importe quel modèle.** MemoryWhale stocke et recherche sur votre machine sans appeler de modèle : il fonctionne donc de la même façon, que votre agent de code utilise Claude, GPT, Gemini ou un modèle à poids ouverts comme Amazon Ergo. Ce qui compte, c'est l'[intégration de l'agent](../../integrations/README.md), pas le modèle.
 - **Gardez votre historique de développement en local.** MemoryWhale fonctionne
   sans compte, sans service hébergé et sans mémoire facturée au token.
 

@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: bf303f0d0b294d5f1b266c9f7dfe5eb321111b4ca0156e29281d818a0f7a9921 -->
+<!-- README-SOURCE-SHA256: f44dbc161c28e4c3e7d57082ad1328749763631addfdaa40f978f6d1b528e6ba -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logotipo de MemoryWhale" width="160" />
@@ -63,6 +63,7 @@ Muchas tareas no requieren Rust, como revisar traducciones o corregir la documen
   salida, el fallo y la lección, no solo una línea del historial del shell.
 - **Usa una sola memoria con todos tus agentes de código.** Cualquier cliente
   MCP stdio compatible puede leer y escribir en la misma memoria local a través de `mw-mcp`.
+- **Funciona con cualquier modelo.** MemoryWhale almacena y busca en tu máquina sin llamar a ningún modelo, así que funciona igual tanto si tu agente de programación usa Claude, GPT, Gemini o un modelo de pesos abiertos como Amazon Ergo. Lo que importa es la [integración con el agente](../../integrations/README.md), no el modelo.
 - **Mantén local tu historial de desarrollo.** MemoryWhale funciona sin cuenta,
   sin servicio alojado y sin pagar la memoria por token.
 
