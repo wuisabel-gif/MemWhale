@@ -412,7 +412,12 @@ fn api_route(raw_path: &str) -> (&'static str, String) {
 }
 
 fn api_open() -> Result<Connection, (&'static str, String)> {
-    open_db().map_err(|error| api_error("500 Internal Server Error", "database", &error))
+    open_view().map_err(|error| api_error("500 Internal Server Error", "database", &error))
+}
+
+#[cfg(test)]
+fn api_open_at(path: &Path) -> Result<Connection, (&'static str, String)> {
+    open_view_at(path).map_err(|error| api_error("500 Internal Server Error", "database", &error))
 }
 
 fn api_health() -> (&'static str, String) {
@@ -3692,6 +3697,44 @@ mod tests {
         assert!(response.contains("Content-Type: application/json; charset=utf-8"));
         assert!(response.contains("\"api_version\":\"v1\""));
         assert!(response.contains("\"code\":\"missing_query\""));
+    }
+
+    #[test]
+    fn api_read_never_creates_upgrades_or_writes_a_store() {
+        let dir = std::env::temp_dir().join(format!("mw-serve-api-view-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("memorywhale.sqlite3");
+
+        // Missing store returns the API JSON error envelope and does not create the file.
+        let (status, body) = api_open_at(&path).unwrap_err();
+        assert_eq!(status, "500 Internal Server Error");
+        assert!(body.contains("\"api_version\":\"v1\""), "{body}");
+        assert!(body.contains("\"code\":\"database\""), "{body}");
+        assert!(!path.exists());
+
+        // Current-format store opens read-only.
+        drop(memorywhale_cli::storage::open_path(&path).unwrap());
+        let conn = api_open_at(&path).unwrap();
+        assert!(conn
+            .execute("INSERT INTO command_runs (command) VALUES ('x')", [])
+            .is_err());
+        drop(conn);
+
+        // Store in another format returns the API JSON error envelope and stays byte-identical.
+        Connection::open(&path)
+            .unwrap()
+            .execute_batch("PRAGMA user_version = 16; PRAGMA wal_checkpoint(TRUNCATE);")
+            .unwrap();
+        let before = fs::read(&path).unwrap();
+        let (status, body) = api_open_at(&path).unwrap_err();
+        assert_eq!(status, "500 Internal Server Error");
+        assert!(body.contains("\"api_version\":\"v1\""), "{body}");
+        assert!(body.contains("\"code\":\"database\""), "{body}");
+        assert!(body.contains("format 16"), "{body}");
+        assert_eq!(fs::read(&path).unwrap(), before);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 
     #[test]
