@@ -32,7 +32,7 @@ Treat capture as unverified until someone runs it in a Kiro session; the
 
 ## Requirements
 
-- MemoryWhale 0.34.2 or newer, with `mw`, `mw-mcp`, and `mw-remember` on the
+- MemoryWhale 0.35.0 or newer, with `mw`, `mw-mcp`, and `mw-remember` on the
   `PATH` Kiro is started with.
 - Kiro CLI 3.x or Kiro IDE 1.x. The stop needs Kiro CLI 3.4.0 or later, or
   Kiro IDE 1.4.236 or later, which is when a hook's printed decision began to
