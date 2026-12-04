@@ -1854,15 +1854,19 @@ fn remember_cmd(args: &[String]) -> Result<(), String> {
     }
 
     let id = memorywhale_cli::remember(&text, cwd.as_deref())?;
-    // Claude Code sets CLAUDECODE in the shells it runs. Say who wrote the
-    // lesson; it stays in use, as before, because a shell command is what the
-    // skill tells the agent to run.
-    // ponytail: one agent marker; add others when their variable is verified.
-    if env::var_os("CLAUDECODE").is_some() {
+    // Shell-invoked lessons stay available immediately, including agent lessons.
+    let agent = if env::var_os("CLAUDECODE").is_some() {
+        Some("claude-code")
+    } else if env::var_os("CODEX_THREAD_ID").is_some() {
+        Some("codex")
+    } else {
+        None
+    };
+    if let Some(agent) = agent {
         if let Ok(conn) = open_session_db() {
             let _ = conn.execute(
-                "UPDATE bookmarks SET author_kind = 'agent', author_name = 'claude-code' WHERE id = ?1",
-                [id],
+                "UPDATE bookmarks SET author_kind = 'agent', author_name = ?2 WHERE id = ?1",
+                params![id, agent],
             );
         }
     }
