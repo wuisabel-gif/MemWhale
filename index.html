@@ -36,7 +36,7 @@
         "inLanguage": "en",
         "description": "Persistent local debugging memory for developers and coding agents. Captures terminal evidence into local SQLite and serves it over MCP.",
         "url": "https://wuisabel-gif.github.io/MemWhale/",
-        "softwareVersion": "0.34.1",
+        "softwareVersion": "0.35.0",
         "datePublished": "2026-10-26",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://github.com/wuisabel-gif/MemWhale/blob/main/LICENSE"
@@ -890,7 +890,7 @@
         <section id="overview" class="hero" aria-labelledby="hero-brand">
           <canvas class="ocean-canvas" aria-hidden="true"></canvas>
           <div class="hero-copy">
-            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.34.1/docs/releases/0.34.1.md" data-i18n="hero.releaseBadge">v0.34.1 is here</a>
+            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.35.0/docs/releases/0.35.0.md" data-i18n="hero.releaseBadge">v0.35.0 is here</a>
             <h1 id="hero-brand">MemoryWhale</h1>
             <p class="hero-headline" data-i18n="hero.title">Make your terminal <span class="hero-accent">remember</span>.</p>
             <p class="lead" data-i18n="hero.lead">
@@ -966,21 +966,21 @@
         </section>
 
         <section id="release" class="section">
-          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.34.1</p>
-          <h2 data-i18n="release.title">Tab completion for knowledge.</h2>
-          <p class="section-copy" data-i18n="release.copy">Product 0.34.1 spans the CLI, web UI, and desktop app; the Rust core stays at 0.14.0 and stores stay on SQLite schema 17. A small release from a new contributor: the shell now completes the knowledge commands, importing many Claude Code memory files is quicker, and the Lessons page has tests. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.34.1/docs/releases/0.34.1.md">release notes</a>.</p>
+          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.35.0</p>
+          <h2 data-i18n="release.title">Looking never changes anything.</h2>
+          <p class="section-copy" data-i18n="release.copy">Product 0.35.0 spans the CLI, web UI, and desktop app; the Rust core moves to 0.14.1 and stores stay on SQLite schema 17. The dashboard and the JSON API now open your store read-only, so viewing it can never create, upgrade, or change it. Kiro joins the supported agents, written from its documentation and not yet run in Kiro. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.35.0/docs/releases/0.35.0.md">release notes</a>.</p>
           <div class="grid">
             <article class="card">
-              <strong data-i18n="release.connectTitle">Tab completion for mw knowledge</strong>
-              <p data-i18n="release.connectBody">Bash and zsh now complete <code>mw knowledge</code>, its eleven subcommands, and the flags of <code>export</code>, <code>add</code>, and <code>search</code>.</p>
+              <strong data-i18n="release.connectTitle">Read-only dashboard and API</strong>
+              <p data-i18n="release.connectBody">Dashboard pages and the JSON API's endpoints open the store through a read-only connection. Creating or upgrading a store happens once, when <code>mw-serve</code> starts.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.provenanceTitle">Quicker memory-file import</strong>
-              <p data-i18n="release.provenanceBody">A Claude Code project's name is now looked up once per import instead of once per memory file.</p>
+              <strong data-i18n="release.provenanceTitle">Kiro, from its docs</strong>
+              <p data-i18n="release.provenanceBody">A guide, MCP setup, and hooks for Amazon's Kiro: memory access, command capture, and the stop before a command runs. It has not been run in Kiro yet, and the guide says so.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.interfaceTitle">The Lessons page is tested</strong>
-              <p data-i18n="release.interfaceBody">The desktop app's Lessons page now has tests for its loading, empty, list, and error states.</p>
+              <strong data-i18n="release.interfaceTitle">Works with any model</strong>
+              <p data-i18n="release.interfaceBody">MemoryWhale never calls a model, so it works the same whether your agent runs Claude, GPT, Gemini, or an open-weight model such as Amazon Ergo.</p>
             </article>
           </div>
         </section>
@@ -1224,10 +1224,10 @@
             </p>
             <div class="stat-list">
               <div class="stat"><span data-i18n="run.tryLabel">Try first</span><strong data-i18n="run.tryValue"><code>mw demo</code>: writes sample data to the selected store</strong></div>
-              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.34.1/docs/releases/0.34.1.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
+              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.35.0/docs/releases/0.35.0.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
               <div class="stat">
                 <span data-i18n="run.cargoLabel">Cargo</span>
-                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.34.1 --locked</code></strong>
+                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.35.0 --locked</code></strong>
               </div>
               <div class="stat">
                 <span data-i18n="run.debianLabel">Debian / Jetson</span>

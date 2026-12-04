@@ -3,6 +3,24 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.35.0] — Read-Only Views — December 3, 2026
+
+Product `0.35.0`; `memorywhale-core` `0.14.1`; SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.35.0.md).
+
+### Added
+
+- Kiro integration: a guide, MCP setup, and hooks for the stop before a command runs and for command capture. Written from Kiro's documentation and not yet run in Kiro. (#601)
+- `mw snapshot` in the `mw` man page and in the bash and zsh completions. Thanks @hyinorbit-code. (#614)
+- The README says MemoryWhale works with any model. Thanks @Mazen-alshryfy. (#613)
+
+### Changed
+
+- Dashboard pages open the store read-only; creating or upgrading a store happens once, when `mw-serve` starts. (#599)
+- The JSON API's endpoints open the store read-only. Thanks @Mazen-alshryfy. (#612)
+- `memorywhale-core` 0.14.1 adds `kiro` to the supported agents. (#601)
+
 ## [0.34.1] — Knowledge Completions — December 2, 2026
 
 Product `0.34.1`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
