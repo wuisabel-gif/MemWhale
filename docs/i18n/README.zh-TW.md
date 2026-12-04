@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: bf303f0d0b294d5f1b266c9f7dfe5eb321111b4ca0156e29281d818a0f7a9921 -->
+<!-- README-SOURCE-SHA256: f44dbc161c28e4c3e7d57082ad1328749763631addfdaa40f978f6d1b528e6ba -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 標誌" width="160" />
@@ -56,6 +56,7 @@ CLI、Web 介面與桌面應用程式共用同一個產品版本 0.34.1；可重
 
 - **記住實際發生過的事。** 保留指令、環境、輸出、失敗與學到的經驗，而不只是 Shell 歷史裡的一行指令。
 - **多個程式開發代理共用同一份記憶。** 任何相容的 stdio MCP 用戶端，都能透過 `mw-mcp` 讀寫同一份本機記憶。
+- **適用於任何模型。** MemoryWhale 在你的機器上儲存與搜尋，不呼叫任何模型，所以無論你的程式開發代理執行的是 Claude、GPT、Gemini，還是 Amazon Ergo 這類開放權重模型，用法都一樣。關鍵在於[代理整合](../../integrations/README.md)，而不是模型。
 - **開發歷史留在本機。** 使用 MemoryWhale 不需要帳號、不需要託管服務，也不會有按 token 計費的記憶費用。
 
 MemoryWhale 記錄的是開發經驗，而不是所有東西。它是一層除錯記憶，不是自主運作的程式開發代理、

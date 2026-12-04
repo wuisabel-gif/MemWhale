@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: bf303f0d0b294d5f1b266c9f7dfe5eb321111b4ca0156e29281d818a0f7a9921 -->
+<!-- README-SOURCE-SHA256: f44dbc161c28e4c3e7d57082ad1328749763631addfdaa40f978f6d1b528e6ba -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 标志" width="160" />
@@ -55,6 +55,7 @@ CLI、Web 界面和桌面应用共用产品版本号 0.34.1；可复用的 Rust 
 
 - **记住真正发生过的事情。** 把命令、环境、输出、失败和经验完整保存下来，而不只是 Shell 历史里的一行记录。
 - **多个编程智能体共用一份记忆。** 任何兼容 stdio MCP 的客户端都能通过 `mw-mcp` 读写同一份本地记忆。
+- **适用于任何模型。** MemoryWhale 在你的机器上存储和搜索，不调用任何模型，所以无论你的编程智能体运行的是 Claude、GPT、Gemini，还是 Amazon Ergo 这样的开放权重模型，用法都一样。关键在于[智能体集成](../../integrations/README.md)，而不是模型。
 - **开发历史留在本地。** MemoryWhale 不需要账号，不依赖托管服务，也没有按 Token 计费的记忆费用。
 
 MemoryWhale 只记录开发经验，而不是事无巨细什么都记。它是一层调试记忆，不是自主编程智能体，

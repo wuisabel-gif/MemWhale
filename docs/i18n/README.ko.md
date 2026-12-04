@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: bf303f0d0b294d5f1b266c9f7dfe5eb321111b4ca0156e29281d818a0f7a9921 -->
+<!-- README-SOURCE-SHA256: f44dbc161c28e4c3e7d57082ad1328749763631addfdaa40f978f6d1b528e6ba -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 로고" width="160" />
@@ -56,6 +56,7 @@ CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.34.1을 함께 사용하며, �
 
 - **실제로 일어난 일을 기억합니다.** 셸 히스토리 한 줄이 아니라 명령, 환경, 출력, 실패, 그리고 거기서 얻은 교훈까지 남깁니다.
 - **여러 코딩 에이전트가 하나의 메모리를 씁니다.** 호환되는 stdio MCP 클라이언트라면 어느 것이든 `mw-mcp`를 통해 같은 로컬 메모리를 읽고 쓸 수 있습니다.
+- **어떤 모델과도 작동합니다.** MemoryWhale은 어떤 모델도 호출하지 않고 사용자의 컴퓨터에서 저장하고 검색합니다. 그래서 코딩 에이전트가 Claude, GPT, Gemini를 쓰든 Amazon Ergo 같은 오픈 웨이트 모델을 쓰든 똑같이 작동합니다. 중요한 것은 모델이 아니라 [에이전트 통합](../../integrations/README.md)입니다.
 - **개발 이력은 로컬에 남습니다.** 계정도, 호스팅 서비스도, 토큰당 메모리 요금도 필요 없습니다.
 
 MemoryWhale은 모든 것을 기록하지 않고 개발 경험만 기록합니다. 디버깅용 메모리 계층일 뿐,

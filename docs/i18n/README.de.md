@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: bf303f0d0b294d5f1b266c9f7dfe5eb321111b4ca0156e29281d818a0f7a9921 -->
+<!-- README-SOURCE-SHA256: f44dbc161c28e4c3e7d57082ad1328749763631addfdaa40f978f6d1b528e6ba -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale-Logo" width="160" />
@@ -64,6 +64,7 @@ oder Korrekturen an der Dokumentation.
   Fehlschlag und Erkenntnis auf – nicht nur eine Zeile in der Shell-History.
 - **Ein Gedächtnis für alle Coding-Agenten.** Jeder kompatible stdio-MCP-Client
   kann über `mw-mcp` denselben lokalen Speicher lesen und beschreiben.
+- **Funktioniert mit jedem Modell.** MemoryWhale speichert und sucht auf deinem Rechner, ohne ein Modell aufzurufen. Es arbeitet deshalb gleich, ob dein Coding-Agent Claude, GPT, Gemini oder ein Open-Weight-Modell wie Amazon Ergo nutzt. Entscheidend ist die [Agent-Integration](../../integrations/README.md), nicht das Modell.
 - **Die Entwicklungshistorie bleibt lokal.** MemoryWhale funktioniert ohne
   Konto, ohne gehosteten Dienst und ohne tokenbasierte Abrechnung für das
   Gedächtnis.
