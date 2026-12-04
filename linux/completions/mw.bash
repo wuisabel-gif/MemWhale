@@ -11,7 +11,7 @@ _mw_complete() {
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
-export import push pull context agent ask search explain link unlink links \
+export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate \
 --live --autosave --notes --version --help" -- "$cur") )
     return
@@ -156,6 +156,20 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
       local hosts
       hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]')"
       COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+      ;;
+    snapshot)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        local path native_filenames=0
+        if compopt -o filenames 2>/dev/null; then
+          native_filenames=1
+        fi
+        while IFS= read -r path; do
+          if [ "$native_filenames" -eq 0 ]; then
+            printf -v path '%q' "$path"
+          fi
+          COMPREPLY+=("$path")
+        done < <(compgen -f -- "$cur")
+      fi
       ;;
     context)
       COMPREPLY=( $(compgen -W "--last-error --limit project:" -- "$cur") )

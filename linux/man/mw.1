@@ -101,6 +101,9 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .I ssh-host
 .RI [ path ]
 .br
+.B mw snapshot
+.I file
+.br
 .B mw context
 .RI [ project:name ]
 .RB [ --last-error ]
@@ -412,6 +415,11 @@ and merge it in. The mirror of
 Defaults to the remote's Linux data directory; pass
 .I path
 to point at a different location.
+.TP
+.BI "mw snapshot " file
+Write a standalone SQLite copy of the local store to
+.IR file ,
+even while the store is in use. Refuses to overwrite an existing file.
 .TP
 .BI "mw context " [project:name] " [--last-error] [--limit " n ]
 Print a compact, token-budgeted digest of recent failed commands and sessions,
