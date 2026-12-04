@@ -222,28 +222,47 @@ fn a_pending_lesson_is_reviewed_from_the_terminal() {
 }
 
 #[test]
-fn a_lesson_saved_from_claude_codes_shell_names_the_agent_and_stays_live() {
-    let dir = store("author");
-    fail(&dir);
-    let out = Command::new(env!("CARGO_BIN_EXE_mw"))
-        .env("MEMORYWHALE_DATA_DIR", &dir)
-        .env("CLAUDECODE", "1")
-        .args([
-            "remember",
-            "linker cc not found -> run: xcode-select --install",
-        ])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let db = rusqlite::Connection::open(dir.join("memorywhale.sqlite3")).unwrap();
-    let row: (String, Option<String>, i64) = db
-        .query_row(
-            "SELECT author_kind, author_name, approved FROM bookmarks",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .unwrap();
-    assert_eq!(row, ("agent".into(), Some("claude-code".into()), 1));
+fn shell_lessons_record_the_author_and_stay_live() {
+    let claude = [("CLAUDECODE", "1")];
+    let codex = [("CODEX_THREAD_ID", "test-thread")];
+    let both = [claude[0], codex[0]];
+    let cases = [
+        ("author-codex", codex.as_slice(), "agent", Some("codex")),
+        (
+            "author-claude",
+            claude.as_slice(),
+            "agent",
+            Some("claude-code"),
+        ),
+        ("author-both", both.as_slice(), "agent", Some("claude-code")),
+        ("author-human", [].as_slice(), "human", None),
+    ];
+
+    for (case, markers, kind, name) in cases {
+        let dir = store(case);
+        fail(&dir);
+        let out = Command::new(env!("CARGO_BIN_EXE_mw"))
+            .env("MEMORYWHALE_DATA_DIR", &dir)
+            .env_remove("CLAUDECODE")
+            .env_remove("CODEX_THREAD_ID")
+            .envs(markers.iter().copied())
+            .args([
+                "remember",
+                "linker cc not found -> run: xcode-select --install",
+            ])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{case}: {out:?}");
+        let db = rusqlite::Connection::open(dir.join("memorywhale.sqlite3")).unwrap();
+        let row: (String, Option<String>, i64) = db
+            .query_row(
+                "SELECT author_kind, author_name, approved FROM bookmarks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (kind.into(), name.map(str::to_owned), 1), "{case}");
+    }
 }
 
 /// What the Claude Code pre-run hook prints for `command`.

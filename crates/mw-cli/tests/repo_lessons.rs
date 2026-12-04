@@ -16,6 +16,7 @@ fn mw(store: &Path, cwd: &Path, args: &[&str]) -> String {
     let out = Command::new(env!("CARGO_BIN_EXE_mw"))
         .env("MEMORYWHALE_DATA_DIR", store)
         .env_remove("CLAUDECODE")
+        .env_remove("CODEX_THREAD_ID")
         .current_dir(cwd)
         .args(args)
         .output()

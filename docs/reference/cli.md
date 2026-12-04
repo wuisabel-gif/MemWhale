@@ -186,8 +186,8 @@ until approved in the TUI review pane. To opt into automatic approval, set
 A lesson an agent saves through the MCP `remember` tool waits for review:
 `mw memory pending` lists the queue, `mw doctor` says when it is not empty, and
 `mw memory approve <id>` or `mw memory reject <id>` settles each one. A lesson
-an agent saves by running `mw remember` in Claude Code's shell is used right
-away and is labeled as written by `claude-code`.
+saved by running `mw remember` in a Claude Code or Codex shell is available
+immediately and is attributed to `claude-code` or `codex`, respectively.
 
 MemoryWhale drafts a lesson itself when the same error has failed on three or
 more days and no lesson covers it. The draft goes to the same review queue,
