@@ -3,6 +3,20 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.35.1] — Who Said What — December 4, 2026
+
+Product `0.35.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.35.1.md).
+
+### Changed
+
+- A lesson saved by running `mw remember` in a Codex shell is credited to `codex`. Thanks @stan270. (#617)
+
+### Fixed
+
+- Knowledge import from Waku reads only locally typed messages, so a message someone else sent the agent through a gateway is not proposed. Thanks @stan270. (#618)
+
 ## [0.35.0] — Read-Only Views — December 3, 2026
 
 Product `0.35.0`; `memorywhale-core` `0.14.1`; SQLite schema `17` (unchanged).
