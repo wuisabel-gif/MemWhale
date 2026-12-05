@@ -454,6 +454,7 @@ fn print_help() {
          mw pull <ssh-host> [path] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
          mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
          mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
+         mw search --on <ssh-host> <text>  run the search on another machine over SSH and show its results; nothing is copied\n\
          mw contradictions <a> <b>  flag two memories that share terms but differ on a negation cue (heuristic; stored as pending)\n\
          mw contradictions list | confirm <flag-id> | reject <flag-id>  review stored contradiction flags (memories are never changed)\n\
          mw explain <id> [query]  show the per-signal score breakdown for one memory (ids come from `mw search`)\n\
@@ -2724,6 +2725,71 @@ fn on_host(host: &str, command: &str) -> Option<std::process::Output> {
         .ok()
 }
 
+/// `text` as one word of a POSIX shell command: wrapped in single quotes, with
+/// each single quote inside it closed, escaped, and reopened. Nothing in the
+/// result is expanded or run by the shell that reads it.
+fn sh_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// `mw search --on <host> ...`: run the search on another machine over SSH and
+/// print what it found. Nothing is copied either way and this machine's store
+/// is not opened.
+fn search_on_host(host: &str, args: &[String]) -> Result<(), String> {
+    if host.is_empty() || host.starts_with('-') {
+        return Err(format!(
+            "--on needs an SSH host, not {host:?}: mw search --on <ssh-host> <text>"
+        ));
+    }
+    if args.is_empty() {
+        return Err("usage: mw search --on <ssh-host> <text> [the usual search options]".into());
+    }
+    // Every word is quoted for the other machine's shell, and the whole command
+    // once more for the login shell that runs it, so no part of a query can run
+    // as a command there.
+    let words: Vec<String> = args.iter().map(|arg| sh_quote(arg)).collect();
+    // A login shell may print a banner first; the marker says where ours starts.
+    const MARKER: &str = "__memorywhale_search_on__";
+    let remote = format!(
+        "echo {MARKER}; mw --version && mw search {}",
+        words.join(" ")
+    );
+    let out = Command::new("ssh")
+        .arg(host)
+        .arg(format!("sh -lc {}", sh_quote(&remote)))
+        .output()
+        .map_err(|err| format!("failed to run ssh (is it installed?): {err}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let Some((_, answer)) = stdout.split_once(&format!("{MARKER}\n")) else {
+        eprint!("{stderr}");
+        return Err(format!(
+            "could not search on {host}: ssh did not reach it or could not run a command there. Nothing was copied."
+        ));
+    };
+    let (first, results) = answer.split_once('\n').unwrap_or((answer, ""));
+    let ours = env!("CARGO_PKG_VERSION");
+    let Some(theirs) = version_triple(first) else {
+        eprint!("{stderr}");
+        return Err(format!(
+            "could not search on {host}: `mw --version` did not answer there. Either `mw` is not on its PATH or it is too old to say. Nothing was copied."
+        ));
+    };
+    if Some(theirs) < version_triple(ours) {
+        eprintln!(
+            "mw: {host} runs {} and this machine runs mw {ours}; an older MemoryWhale may not know every search option.",
+            first.trim()
+        );
+    }
+    println!("mw: results from {host} ({}):", first.trim());
+    print!("{results}");
+    eprint!("{stderr}");
+    if !out.status.success() {
+        return Err(format!("the search on {host} failed"));
+    }
+    Ok(())
+}
+
 /// Send this machine's memory to a teammate: make a clean DB snapshot, scp it
 /// over, and run `mw import` on the far side. Uses ssh/scp you already have —
 /// no server, nothing uploaded to a third party.
@@ -2737,7 +2803,11 @@ fn push_memory(args: &[String]) -> Result<(), String> {
     let ours = env!("CARGO_PKG_VERSION");
     let theirs = on_host(host, "mw --version")
         .filter(|out| out.status.success())
-        .map(|out| String::from_utf8_lossy(&out.stdout).trim().to_string());
+        // A login shell may print a banner first; the version is the last line.
+        .map(|out| {
+            let text = String::from_utf8_lossy(&out.stdout);
+            text.lines().last().unwrap_or("").trim().to_string()
+        });
     match theirs.as_deref().map(|text| (text, version_triple(text))) {
         Some((_, Some(theirs))) if Some(theirs) >= version_triple(ours) => {}
         Some((text, Some(_))) => {
@@ -4135,6 +4205,11 @@ fn review_contradiction_flag(action: &str, id: &str) -> Result<(), String> {
 }
 
 fn search_memory(args: &[String]) -> Result<(), String> {
+    if let Some(at) = args.iter().position(|a| a == "--on") {
+        let host = args.get(at + 1).ok_or("--on needs an SSH host")?;
+        let rest: Vec<String> = [&args[..at], &args[at + 2..]].concat();
+        return search_on_host(host, &rest);
+    }
     let (scope, args) = Scope::take(args)?;
     let (ranking, args) = take_ranking(&args)?;
     let explain = args.iter().any(|a| a == "--explain");
@@ -4177,7 +4252,7 @@ fn search_memory(args: &[String]) -> Result<(), String> {
         || filters.after.is_some();
     if query.is_empty() && !has_filter {
         return Err(
-            "usage: mw search <text> [--mode evidence|lessons|recipes|failures] [--ranking default|bayesian] [--use-feedback] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]"
+            "usage: mw search <text> [--mode evidence|lessons|recipes|failures] [--ranking default|bayesian] [--use-feedback] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d] [--on SSH-HOST]"
                 .to_string(),
         );
     }

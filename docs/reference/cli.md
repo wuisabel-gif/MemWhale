@@ -54,6 +54,7 @@ mw search "linker error"              # search commands, output, notes, transcri
 mw search docker after:2026-01-01 tag:infra   # filter results: tag:X, source:command|session|note|document|conversation, agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal, before:/after:YYYY-MM-DD, limit:N
 mw search "build" --mode lessons       # explicit view: evidence, lessons, recipes, or failures
 mw search "flaky test" --use-feedback  # reorder by recorded feedback (opt-in; see below)
+mw search --on jetson "linker error"   # run the search on another machine over SSH; nothing is copied
                                       # evidence = everything except saved notes; lessons = saved notes (mw remember and mw mark share storage); recipes = notes with a fix: marker
 mw explain 1000000001                 # why this memory ranks: per-signal breakdown (ids come from `mw search`)
 mw link 1000000001 3000000001 rel:fixed-by   # link two memories (typed edge; ids from `mw search`)
