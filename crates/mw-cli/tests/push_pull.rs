@@ -21,15 +21,33 @@ impl Machines {
             std::fs::create_dir_all(root.join(dir)).unwrap();
         }
         let bin_dir = Path::new(env!("CARGO_BIN_EXE_mw")).parent().unwrap();
-        let version = match remote_version {
-            Some(text) => format!("case \"$2\" in *--version*) echo '{text}'; exit 0;; esac\n"),
-            None => String::new(),
-        };
-        // ssh <host> <command>: run it here, as the other machine.
+        // With a pretend version, the other machine's `mw` is a stand-in that
+        // answers `--version` and hands everything else to the real one. An
+        // answer that is not a version means `mw` is not installed there.
+        let mut remote_path = bin_dir.display().to_string();
+        if let Some(text) = remote_version {
+            let fake = root.join("there-bin");
+            std::fs::create_dir_all(&fake).unwrap();
+            let answer = if text.starts_with("mw ") {
+                format!("echo '{text}'; exit 0")
+            } else {
+                format!("echo '{text}' >&2; exit 127")
+            };
+            let body = format!(
+                "#!/bin/sh\ncase \"$1\" in --version) {answer};; esac\nexec '{}' \"$@\"\n",
+                env!("CARGO_BIN_EXE_mw")
+            );
+            std::fs::write(fake.join("mw"), body).unwrap();
+            std::fs::set_permissions(fake.join("mw"), std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+            remote_path = format!("{}:{remote_path}", fake.display());
+        }
+        // ssh <host> <command>: run it here, as the other machine. Like a real
+        // login shell on some machines, it prints a banner first.
         let ssh = format!(
-            "#!/bin/sh\n{version}MEMORYWHALE_DATA_DIR='{there}' PATH='{bin}':\"$PATH\" exec sh -c \"$2\"\n",
+            "#!/bin/sh\necho 'login banner: 3 HOUR TIME WARNING'\nMEMORYWHALE_DATA_DIR='{there}' PATH='{bin}':\"$PATH\" exec sh -c \"$2\"\n",
             there = root.join("there").display(),
-            bin = bin_dir.display(),
+            bin = remote_path,
         );
         // scp <from> <to>: either side may carry a `host:` prefix.
         let scp = "#!/bin/sh\nexec cp \"${1#*:}\" \"${2#*:}\"\n";
@@ -198,4 +216,63 @@ fn import_refuses_a_store_from_a_newer_memorywhale() {
         "{out}"
     );
     assert!(!m.finds("here", "FROM_THE_FUTURE"));
+}
+
+#[test]
+fn search_on_another_machine_shows_its_results_and_copies_nothing() {
+    let m = Machines::new("search-on", None);
+    m.record("there", "REMOTE_ONLY_MARKER");
+    let store = m.root.join("there/memorywhale.sqlite3");
+    let before = std::fs::read(&store).unwrap();
+
+    let (ok, out) = m.mw("here", &["search", "--on", "other", "REMOTE_ONLY_MARKER"]);
+    assert!(ok, "{out}");
+    assert!(out.contains("results from other (mw "), "{out}");
+    assert!(out.contains("make"), "{out}");
+
+    // Nothing was merged here: this machine's store was never even created.
+    assert!(!m.root.join("here/memorywhale.sqlite3").exists());
+    assert_eq!(
+        before,
+        std::fs::read(&store).unwrap(),
+        "remote store changed"
+    );
+}
+
+#[test]
+fn search_on_another_machine_cannot_run_part_of_the_query() {
+    let m = Machines::new("search-hostile", None);
+    m.record("there", "HOSTILE_MARKER");
+    let dir = m.root.display().to_string();
+    for query in [
+        format!("x'; touch {dir}/RAN; echo '"),
+        format!("x\"; touch {dir}/RAN; echo \""),
+        format!("$(touch {dir}/RAN)"),
+        format!("`touch {dir}/RAN`"),
+        format!("x; touch {dir}/RAN"),
+        format!("x\ntouch {dir}/RAN"),
+        format!("x | touch {dir}/RAN && touch {dir}/RAN"),
+    ] {
+        let (_, out) = m.mw("here", &["search", "--on", "other", &query]);
+        assert!(
+            !m.root.join("RAN").exists(),
+            "{query:?} ran a command: {out}"
+        );
+        assert!(out.contains("results from other"), "{query:?}: {out}");
+    }
+    // A host that looks like an option is refused before ssh starts.
+    let (ok, out) = m.mw("here", &["search", "--on", "-oProxyCommand=x", "y"]);
+    assert!(!ok && out.contains("needs an SSH host"), "{out}");
+}
+
+#[test]
+fn search_on_a_machine_without_memorywhale_says_so() {
+    let m = Machines::new("search-none", Some("sh: mw: command not found"));
+    let (ok, out) = m.mw("here", &["search", "--on", "other", "anything"]);
+    assert!(!ok && out.contains("did not answer there"), "{out}");
+    assert!(!m.root.join("here/memorywhale.sqlite3").exists());
+
+    let m = Machines::new("search-old", Some("mw 0.1.0"));
+    let (ok, out) = m.mw("here", &["search", "--on", "other", "anything"]);
+    assert!(ok && out.contains("older MemoryWhale"), "{out}");
 }

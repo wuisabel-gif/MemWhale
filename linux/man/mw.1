@@ -153,6 +153,10 @@ List recorded sessions (id, start time, size, note).
 Print the full faithful transcript of session
 .IR id .
 .TP
+.BI "mw search \-\-on " "ssh-host text"
+Run the search on another machine over SSH and print its results here. Nothing
+is copied either way and the local store is not opened.
+.TP
 .BI "mw search " text
 Rank command runs, session transcripts, and notes by relevance. Results include
 namespaced memory IDs, source types, and producing-agent labels.
