@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: f5e89074b57401e40bac0dc69484cadb63037ab321034649db2dc900004f5875 -->
+<!-- README-SOURCE-SHA256: 239ce5251f2577365b8f02c76360b3c0c36a047a81ea45988c360e8eb8682ad5 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo MemoryWhale" width="160" />
@@ -38,9 +38,9 @@ ou la session de l’agent terminée. Il fonctionne avec 19 agents de code via M
 > **25%** sans mémoire et **96%** avec. Il s’agit de tâches synthétiques qui démontrent le
 > mécanisme, pas d’une étude de terrain ; voir [la méthode de mesure](../../benchmarks/README.md).
 
-**MemoryWhale 0.35.0: Read-Only Views · 3 décembre 2026.**
+**MemoryWhale 0.35.1: Who Said What · 4 décembre 2026.**
 Le CLI, l’interface web et l’application de bureau partagent la version produit
-0.35.0 ; le cœur Rust réutilisable est en version 0.14.1. Consultez les [notes de version](https://github.com/wuisabel-gif/MemWhale/blob/v0.35.0/docs/releases/0.35.0.md)
+0.35.1 ; le cœur Rust réutilisable est en version 0.14.1. Consultez les [notes de version](https://github.com/wuisabel-gif/MemWhale/blob/v0.35.1/docs/releases/0.35.1.md)
 pour le guide de mise à niveau. À l’ouverture, une base est migrée du schéma 10 au schéma 17.
 
 **Mémoire de connaissances, facultative.** `mw knowledge import` récupère ce que vous avez déjà dit à Claude Code, Codex, ChatGPT et Claude, et propose des énoncés à approuver. Voir [la mémoire de connaissances](../../docs/reference/knowledge.md).
