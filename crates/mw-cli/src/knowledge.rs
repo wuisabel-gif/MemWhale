@@ -784,22 +784,30 @@ pub fn chat_export_messages(conversations: &Value) -> Vec<Message> {
     out
 }
 
-/// What a Waku Agent home's `state.db` holds: the person's messages from
+/// What a Waku Agent home's `state.db` holds: typed user messages from
 /// `chat_log`, and one candidate per row of `facts`, Waku's own long-term
 /// memory, as `subject: content`. `None` when the file is not a Waku store.
 /// The file is opened read-only and never written.
 ///
-/// Checked against a store written by Waku 0.1.19. A `chat_log` row with
-/// role `user` can come from a messaging gateway, so it is whoever wrote to
-/// the agent there, which review has to catch.
+/// Only rows marked `source = 'cli'` are read when that column is present.
+/// Older stores without it may include messages from a gateway.
 pub fn waku_state(db: &Path) -> Option<(Vec<Message>, Vec<Candidate>)> {
-    let conn = Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    let mut conn =
+        Connection::open_with_flags(db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+    // Use one snapshot for the schema check and the rows it describes.
+    let snapshot = conn.transaction().ok()?;
+    let source_filter = if crate::column_exists(&snapshot, "chat_log", "source").ok()? {
+        " AND source = 'cli'"
+    } else {
+        ""
+    };
     // Waku writes UTC as `YYYY-MM-DD HH:MM:SS`.
     let utc = |at: Option<String>| at.map(|at| at.replacen(' ', "T", 1) + "Z");
-    let messages = conn
-        .prepare(
-            "SELECT content, session_id, created_at FROM chat_log WHERE role = 'user' ORDER BY id",
-        )
+    let messages = snapshot
+        .prepare(&format!(
+            "SELECT content, session_id, created_at FROM chat_log \
+             WHERE role = 'user'{source_filter} ORDER BY id"
+        ))
         .ok()?
         .query_map([], |row| {
             Ok(Message {
@@ -815,7 +823,7 @@ pub fn waku_state(db: &Path) -> Option<(Vec<Message>, Vec<Candidate>)> {
         .filter(|message| typed(&message.text))
         .collect();
     // An older store without the table still gives its messages.
-    let facts = conn
+    let facts = snapshot
         .prepare("SELECT subject, content, created_at FROM facts ORDER BY id")
         .and_then(|mut found| {
             found
@@ -1295,6 +1303,8 @@ mod tests {
                      ('user', 'I prefer tabs over spaces in Go.', '2026-11-30 04:30:54'),
                      ('assistant', 'I prefer to answer briefly.', '2026-11-30 04:30:55'),
                      ('user', 'What time is it?', '2026-11-30 04:30:56');
+                 INSERT INTO chat_log (role, content, source) VALUES
+                     ('user', 'I prefer two-space indentation.', 'telegram');
                  INSERT INTO facts (subject, content) VALUES ('checkout', 'p99 budget is 250 ms');",
             )
             .unwrap();
@@ -1327,6 +1337,33 @@ mod tests {
             .unwrap();
         import_path(&conn, &db, &mut report).unwrap();
         assert_eq!(report.unreadable, 1);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_waku_home_without_a_chat_source_still_imports_user_messages() {
+        let dir = std::env::temp_dir().join(format!("mw-waku-legacy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("state.db");
+        let _ = std::fs::remove_file(&db);
+        Connection::open(&db)
+            .unwrap()
+            .execute_batch(
+                "CREATE TABLE chat_log (id INTEGER PRIMARY KEY, role TEXT NOT NULL,
+                     content TEXT NOT NULL, session_id TEXT, created_at TEXT);
+                 INSERT INTO chat_log (role, content) VALUES
+                     ('user', 'I prefer tabs over spaces in Go.');",
+            )
+            .unwrap();
+
+        let conn = store();
+        let mut report = ImportReport::default();
+        import_path(&conn, &db, &mut report).unwrap();
+
+        let shown = list(&conn, "proposed", 10).unwrap();
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].text, "I prefer tabs over spaces in Go");
+        assert_eq!(report.unreadable, 0);
         std::fs::remove_dir_all(&dir).unwrap();
     }
 

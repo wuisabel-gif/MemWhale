@@ -115,8 +115,8 @@ global.
   `WAKU_HOME` is set, so a home elsewhere is not found. Pass it:
   `mw knowledge import /path/to/.waku`. The store is opened read-only. Checked
   against a home written by Waku 0.1.19.
-- A message Waku received through a messaging gateway is stored like one you
-  typed, so a statement from someone else who wrote to your agent can be
-  proposed. Reject it in review.
+- When Waku records the source of a chat message, import reads only user
+  messages marked `cli`. Older stores without the `source` column still import
+  user messages, so check their proposals for messages from gateways.
 - Knowledge never reaches debugging recall. The command stop, failure notes,
   the MCP tools, `mw export`, and `mw memory publish` do not read it.
