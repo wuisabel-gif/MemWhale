@@ -2732,15 +2732,22 @@ fn sh_quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\\''"))
 }
 
+/// `ssh` and `scp` read a host that starts with `-` as an option, so refuse it
+/// before either is started.
+fn require_ssh_host(host: &str, command: &str, usage: &str) -> Result<(), String> {
+    if host.is_empty() || host.starts_with('-') {
+        return Err(format!(
+            "{command} needs an SSH host, not {host:?}: {usage}"
+        ));
+    }
+    Ok(())
+}
+
 /// `mw search --on <host> ...`: run the search on another machine over SSH and
 /// print what it found. Nothing is copied either way and this machine's store
 /// is not opened.
 fn search_on_host(host: &str, args: &[String]) -> Result<(), String> {
-    if host.is_empty() || host.starts_with('-') {
-        return Err(format!(
-            "--on needs an SSH host, not {host:?}: mw search --on <ssh-host> <text>"
-        ));
-    }
+    require_ssh_host(host, "--on", "mw search --on <ssh-host> <text>")?;
     if args.is_empty() {
         return Err("usage: mw search --on <ssh-host> <text> [the usual search options]".into());
     }
@@ -2797,6 +2804,7 @@ fn push_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
         .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
+    require_ssh_host(host, "mw push", "mw push <ssh-host>")?;
 
     // An older `mw` cannot read a newer store, and would fail halfway with an
     // error about a column. Ask first.
@@ -2865,6 +2873,7 @@ fn pull_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
         .ok_or_else(|| "usage: mw pull <ssh-host> [remote-db-path]".to_string())?;
+    require_ssh_host(host, "mw pull", "mw pull <ssh-host> [remote-db-path]")?;
 
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let local = std::env::temp_dir().join(format!("mw-pull-{stamp}.sqlite3"));
