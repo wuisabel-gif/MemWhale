@@ -1,0 +1,77 @@
+.TH MW-SCREENSHOT 1 "2026-12-06" "MemoryWhale" "User Commands"
+.SH NAME
+mw-screenshot \- capture a screen image and record it in MemoryWhale
+.SH SYNOPSIS
+.B mw-screenshot
+.RB [ --command-run-id
+.IR id ]
+.RB [ --notes
+.IR text ]
+.RB [ --cwd
+.IR path ]
+.RB [ --output
+.IR file ]
+.br
+.B mw-screenshot
+.RB [ --help | -h ]
+.SH DESCRIPTION
+.B mw-screenshot
+captures an image of the current screen only when explicitly invoked and stores
+the image file under
+.I <data_local>/MemoryWhale/screenshots/
+while recording its metadata in the local SQLite database
+.RI ( <data_local>/MemoryWhale/memorywhale.sqlite3 ,
+.B screenshots
+table). Captures are local-first and never uploaded.
+.PP
+On macOS it runs
+.BR screencapture (1).
+On Linux it tries
+.BR gnome-screenshot ,
+.BR spectacle ,
+.BR scrot ,
+.BR import (1),
+and
+.BR grim (1)
+in order. On a headless machine without a display or screenshot utility, it
+exits with status 1 and suggests recording terminal context with
+.BR mw-remember (1)
+instead. When
+.B --command-run-id
+is given, the store is checked before capturing so an unknown run id fails
+without taking a screenshot.
+.SH OPTIONS
+.TP
+.BI "--command-run-id " id "\fR, \fP--run-id " id
+Link the screenshot to an existing recorded
+.I command_runs
+id.
+.TP
+.BI "--notes " text
+Attach free-text notes (sanitized before storage).
+.TP
+.BI "--cwd " path
+Override the working directory recorded with the screenshot (defaults to the
+current directory).
+.TP
+.BI "--output " file "\fR, \fP-o " file
+Write the captured PNG image to
+.I file
+instead of the default timestamped file in
+.IR screenshots/ .
+.TP
+.B "--help, -h"
+Print the usage summary and exit.
+.SH ENVIRONMENT
+.TP
+.B MEMORYWHALE_DATA_DIR
+Override the default
+.I <data_local>/MemoryWhale
+directory for both the SQLite database and the
+.I screenshots/
+subdirectory.
+.SH SEE ALSO
+.BR mw (1),
+.BR mw-remember (1),
+.BR mw-serve (1),
+.BR mw-view (1)

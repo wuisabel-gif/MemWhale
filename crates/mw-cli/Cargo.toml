@@ -73,6 +73,7 @@ assets = [
     ["../../linux/man/mw-mcp.1", "usr/share/man/man1/", "644"],
     ["../../linux/man/mw-view.1", "usr/share/man/man1/", "644"],
     ["../../linux/man/mw-recover.1", "usr/share/man/man1/", "644"],
+    ["../../linux/man/mw-screenshot.1", "usr/share/man/man1/", "644"],
     ["../../linux/completions/mw.bash", "usr/share/bash-completion/completions/mw", "644"],
     ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-run", "644"],
     ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-remember", "644"],
