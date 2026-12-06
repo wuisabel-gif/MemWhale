@@ -9,7 +9,13 @@ machines.
 Start with the pinned [Start here issue](https://github.com/wuisabel-gif/MemWhale/issues/317).
 It lists small tasks, each with the files to touch and a command to verify
 your change. Many need no Rust: translation reviews, documentation fixes, and
-frontend tests. Comment on an issue before starting so work isn't duplicated.
+frontend tests.
+
+**You do not need permission to start.** Leave a comment saying you are taking
+an issue so nobody duplicates the work, then begin right away and open the
+pull request when it is ready. Do not wait for a maintainer to reply or assign
+you. If someone commented first and has no pull request after a few days, ask
+there before picking it up.
 
 Maintainers aim to give every pull request a first review within one working
 day, and each release's notes thank contributors by GitHub handle.

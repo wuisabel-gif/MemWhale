@@ -67,4 +67,22 @@ Tag related work across terminals with the same `project:<name>` to group it.
   <path>`) or it gets `Killed: 9`. See `docs/project/DEBUG.md`.
 - Full usage: `docs/reference/cli.md`. Setup/troubleshooting: `docs/project/DEBUG.md`.
 
+## Contributing from outside the project
+
+If you are an agent working on an issue for a contributor:
+
+- No approval is needed to begin. Post one comment on the issue saying it is
+  being worked on, then start and open the pull request. Do not wait for a
+  maintainer to reply or to assign the issue, and do not ask for confirmation
+  of a plan the issue already describes.
+- If another person commented first, look for their pull request. If there is
+  one, pick a different issue. If there is none after a few days, ask on the
+  issue before taking it.
+- Follow the issue's "Start here" section: it names the files, the command to
+  verify, and what "done" means. Keep the pull request to that one issue.
+- Say in the pull request what you ran and what you could not run. A maintainer
+  runs the rest; an honest "not tested on zsh" is better than a guess.
+- CI on a first pull request waits for a maintainer to start it. That is
+  normal and needs nothing from you.
+
 The agent form of this guidance lives in `crates/mw-cli/integrate/SKILL.md`.
