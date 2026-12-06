@@ -214,6 +214,10 @@ _mw() {
     search)
       _arguments \
         '--explain[show ranking reasons]' \
+        '--mode[result mode]:mode:(evidence lessons recipes failures)' \
+        '--ranking[ranking method]:ranking:(default bayesian)' \
+        '--use-feedback[boost by recorded feedback]' \
+        '--on[search on an SSH host]:ssh host:_hosts' \
         '--project[scope by project]:project:' \
         '--machine[scope by machine]:machine:' \
         '--since[relative time window]:duration:' \

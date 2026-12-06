@@ -70,6 +70,15 @@ complete_words _mw_complete mw search agent:cu
 has agent:cursor
 complete_words _mw_complete mw search agent:co
 has agent:codewhale
+complete_words _mw_complete mw search --
+for flag in --mode --ranking --use-feedback --on; do has "$flag"; done
+complete_words _mw_complete mw search --mode ''
+for value in evidence lessons recipes failures; do has "$value"; done
+lacks --explain
+complete_words _mw_complete mw search --ranking ''
+for value in default bayesian; do has "$value"; done
+complete_words _mw_complete mw search --on ''
+[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on\n' >&2; exit 1; }
 complete_words _mw_remember_complete mw-remember --from-hook ''
 for client in claude rho cursor codewhale; do has "$client"; done
 complete_words _mw_remember_complete mw-remember ''
