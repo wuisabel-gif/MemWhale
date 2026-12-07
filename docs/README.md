@@ -20,6 +20,7 @@ The repository documentation is organized by the question a reader is asking.
 - [Use memory with a response-style skill](guides/response-style-skills.md) — live Rho verification; Claude example separately pending
 - [Hand off memory between agents](guides/cross-agent-handoff.md)
 - [Move memory between machines](guides/multi-machine.md)
+- [Share what you know with every agent](guides/knowledge-memory.md)
 
 ## Reference: what is the exact interface?
 
