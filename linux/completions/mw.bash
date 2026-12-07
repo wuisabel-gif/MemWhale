@@ -172,8 +172,10 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
     push|pull)
       # ssh hosts from ~/.ssh/config
       local hosts
-      hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]')"
-      COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+      hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]' || true)"
+      if [ -n "$hosts" ]; then
+        COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+      fi
       ;;
     snapshot)
       if [ "$COMP_CWORD" -eq 2 ]; then
@@ -194,7 +196,15 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
       ;;
     search)
       case "$prev" in
-        --project|--machine|--since|--on) return ;;
+        --project|--machine|--since) return ;;
+        --on)
+          # ssh hosts from ~/.ssh/config, shared with push|pull (issue #650)
+          local ssh_hosts
+          ssh_hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]' || true)"
+          if [ -n "$ssh_hosts" ]; then
+            COMPREPLY=( $(compgen -W "$ssh_hosts" -- "$cur") )
+          fi
+          return ;;
         --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
         --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
         agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;
