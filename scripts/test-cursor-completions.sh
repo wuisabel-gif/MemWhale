@@ -77,8 +77,22 @@ for value in evidence lessons recipes failures; do has "$value"; done
 lacks --explain
 complete_words _mw_complete mw search --ranking ''
 for value in default bayesian; do has "$value"; done
+orig_home="$HOME"
+ssh_home="$(mktemp -d)"
+trap 'rm -rf "$ssh_home"' EXIT
+HOME="$ssh_home"
 complete_words _mw_complete mw search --on ''
-[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on\n' >&2; exit 1; }
+[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on without ssh config\n' >&2; exit 1; }
+mkdir -p "$ssh_home/.ssh"
+printf 'Host prod-box staging\nHost *\n' > "$ssh_home/.ssh/config"
+complete_words _mw_complete mw search --on ''
+has prod-box
+has staging
+lacks '*'
+complete_words _mw_complete mw push ''
+has prod-box
+lacks '*'
+HOME="$orig_home"
 complete_words _mw_complete mw ''
 for cmd in feedback case; do has "$cmd"; done
 complete_words _mw_complete mw feedback ''
