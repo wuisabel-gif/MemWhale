@@ -58,11 +58,11 @@ if [ "$DO_COMPLETIONS" = 1 ]; then
   install -m 0644 "$LINUX_DIR/completions/mw.bash" "$bash_dir/mw"
   install -m 0644 "$LINUX_DIR/completions/_mw" "$zsh_dir/_mw"
   # helper binaries: bash loads completions by command name, so copy under each
-  for c in mw-run mw-remember mw-serve mw-view; do
+  for c in mw-run mw-remember mw-serve mw-view mw-screenshot mw-recover; do
     install -m 0644 "$LINUX_DIR/completions/mw-extra.bash" "$bash_dir/$c"
   done
   install -m 0644 "$LINUX_DIR/completions/_mw-extra" "$zsh_dir/_mw-extra"
-  echo "    bash -> $bash_dir/{mw,mw-run,mw-remember,mw-serve,mw-view}"
+  echo "    bash -> $bash_dir/{mw,mw-run,mw-remember,mw-serve,mw-view,mw-screenshot,mw-recover}"
   echo "    zsh  -> $zsh_dir/{_mw,_mw-extra}  (ensure that dir is on \$fpath)"
 fi
 
