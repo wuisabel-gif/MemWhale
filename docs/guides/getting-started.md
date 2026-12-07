@@ -46,3 +46,6 @@ sensitive environments.
 
 Follow the [agent-memory guide](agent-memory.md) and select a verified client
 from the [integration matrix](../../integrations/README.md).
+
+If you also want to share reviewed preferences or project facts across
+assistants, see the [knowledge-memory guide](knowledge-memory.md).
