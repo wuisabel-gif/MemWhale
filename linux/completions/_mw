@@ -49,11 +49,11 @@ _mw() {
     'feedback:record whether a memory was helpful, irrelevant, outdated, or contradicted'
     'case:create and export human-authored case files from recorded commands'
     'compare:show what changed between two command runs'
-    'timeline:show when a project'\''s memories were captured'
-    'recall:print memories that match a query'
-    'recipe:save and reuse a filtered set of command runs'
-    'retention:report and prune old captured sessions'
-    'contradictions:list and review conflicting memory pairs'
+    'timeline:list a project'\''s events in order (read-only)'
+    'recall:list notes and warnings shown to agents and what followed'
+    'recipe:save recorded runs as a reusable recipe (never executes)'
+    'retention:read-only inventory of what the store holds'
+    'contradictions:check two memories for conflict and review flags'
   )
 
   if (( CURRENT == 2 )); then
@@ -72,36 +72,38 @@ _mw() {
       if (( CURRENT == 3 )); then
         local -a recipe_subcmds
         recipe_subcmds=(
-          'save:save a filtered set of runs as a reusable recipe'
+          'save:save chosen recorded runs as a recipe'
           'list:list saved recipes'
-          'copy:copy a recipe'\''s matching runs into a new recipe'
+          'show:show one recipe and its source runs'
+          'copy:print a recipe'\''s recorded arguments as JSON'
         )
         _describe -t commands 'recipe subcommand' recipe_subcmds
       else
         case ${words[3]} in
           save)
             _arguments \
-              '--run[record a single run id]:run:' \
+              '--run[source run ids, comma separated]:run ids:' \
               '--description[what the recipe is for]:description:' \
-              '--cwd[restrict to a working directory]:cwd:' \
-              '--criteria[extra match criteria]:criteria:'
+              '--cwd[working directory to record]:directory:_files -/' \
+              '--criteria[what success looks like]:criteria:'
             ;;
         esac
       fi
       ;;
     retention)
-      _arguments \
-        '--older-than[prune sessions older than this]:duration:' \
-        '--min-bytes[prune sessions smaller than this]:bytes:' \
-        '--dry-run[show what would be pruned without deleting]'
+      if (( CURRENT == 3 )); then
+        local -a retention_subcmds
+        retention_subcmds=('report:read-only inventory of the local store')
+        _describe -t commands 'retention subcommand' retention_subcmds
+      fi
       ;;
     contradictions)
       if (( CURRENT == 3 )); then
         local -a contradiction_subcmds
         contradiction_subcmds=(
-          'list:list conflicting memory pairs'
-          'confirm:mark the newer memory as the winner'
-          'reject:dismiss a reported contradiction'
+          'list:list contradiction flags'
+          'confirm:mark a flag confirmed (memories are untouched)'
+          'reject:mark a flag rejected (memories are untouched)'
         )
         _describe -t commands 'contradictions subcommand' contradiction_subcmds
       fi
@@ -109,14 +111,14 @@ _mw() {
     timeline)
       _arguments \
         '--project[scope by project]:project:' \
-        '--after[show captures after this date]:date:' \
-        '--before[show captures before this date]:date:' \
-        '--type[filter by capture type]:type:' \
+        '--after[events after this date]:date:' \
+        '--before[events before this date]:date:' \
+        '--type[event type, such as command]:type:' \
         '--limit[how many entries to show]:count:'
       ;;
     recall)
       _arguments \
-        '--limit[how many memories to print]:count:'
+        '--limit[how many entries to list]:count:'
       ;;
     knowledge)
       if (( CURRENT == 3 )); then

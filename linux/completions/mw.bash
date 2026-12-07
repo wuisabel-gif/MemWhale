@@ -21,7 +21,7 @@ compare timeline recall recipe retention contradictions \
   case "${COMP_WORDS[1]}" in
     recipe)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "save list copy" -- "$cur") )
+        COMPREPLY=( $(compgen -W "save list show copy" -- "$cur") )
       else
         case "${COMP_WORDS[2]}" in
           save)
@@ -34,10 +34,9 @@ compare timeline recall recipe retention contradictions \
       fi
       ;;
     retention)
-      case "$prev" in
-        --older-than|--min-bytes) return ;;
-      esac
-      COMPREPLY=( $(compgen -W "--older-than --min-bytes --dry-run" -- "$cur") )
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "report" -- "$cur") )
+      fi
       ;;
     contradictions)
       if [ "$COMP_CWORD" -eq 2 ]; then
