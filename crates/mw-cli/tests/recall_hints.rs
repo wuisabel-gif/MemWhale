@@ -222,28 +222,47 @@ fn a_pending_lesson_is_reviewed_from_the_terminal() {
 }
 
 #[test]
-fn a_lesson_saved_from_claude_codes_shell_names_the_agent_and_stays_live() {
-    let dir = store("author");
-    fail(&dir);
-    let out = Command::new(env!("CARGO_BIN_EXE_mw"))
-        .env("MEMORYWHALE_DATA_DIR", &dir)
-        .env("CLAUDECODE", "1")
-        .args([
-            "remember",
-            "linker cc not found -> run: xcode-select --install",
-        ])
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "{out:?}");
-    let db = rusqlite::Connection::open(dir.join("memorywhale.sqlite3")).unwrap();
-    let row: (String, Option<String>, i64) = db
-        .query_row(
-            "SELECT author_kind, author_name, approved FROM bookmarks",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .unwrap();
-    assert_eq!(row, ("agent".into(), Some("claude-code".into()), 1));
+fn shell_lessons_record_the_author_and_stay_live() {
+    let claude = [("CLAUDECODE", "1")];
+    let codex = [("CODEX_THREAD_ID", "test-thread")];
+    let both = [claude[0], codex[0]];
+    let cases = [
+        ("author-codex", codex.as_slice(), "agent", Some("codex")),
+        (
+            "author-claude",
+            claude.as_slice(),
+            "agent",
+            Some("claude-code"),
+        ),
+        ("author-both", both.as_slice(), "agent", Some("claude-code")),
+        ("author-human", [].as_slice(), "human", None),
+    ];
+
+    for (case, markers, kind, name) in cases {
+        let dir = store(case);
+        fail(&dir);
+        let out = Command::new(env!("CARGO_BIN_EXE_mw"))
+            .env("MEMORYWHALE_DATA_DIR", &dir)
+            .env_remove("CLAUDECODE")
+            .env_remove("CODEX_THREAD_ID")
+            .envs(markers.iter().copied())
+            .args([
+                "remember",
+                "linker cc not found -> run: xcode-select --install",
+            ])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{case}: {out:?}");
+        let db = rusqlite::Connection::open(dir.join("memorywhale.sqlite3")).unwrap();
+        let row: (String, Option<String>, i64) = db
+            .query_row(
+                "SELECT author_kind, author_name, approved FROM bookmarks",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(row, (kind.into(), name.map(str::to_owned), 1), "{case}");
+    }
 }
 
 /// What the Claude Code pre-run hook prints for `command`.
@@ -253,6 +272,15 @@ fn before(dir: &Path, command: &str) -> String {
 
 /// What `agent`'s pre-run hook prints for `command`.
 fn before_as(agent: &str, dir: &Path, command: &str) -> String {
+    let payload = serde_json::json!({
+        "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/somewhere/else",
+        "tool_input": { "command": command }
+    });
+    before_with(agent, dir, payload)
+}
+
+/// What `agent`'s pre-run hook prints for `payload`.
+fn before_with(agent: &str, dir: &Path, payload: serde_json::Value) -> String {
     let mut child = Command::new(env!("CARGO_BIN_EXE_mw-remember"))
         .env("MEMORYWHALE_DATA_DIR", dir)
         .args(["--before-hook", agent])
@@ -260,10 +288,6 @@ fn before_as(agent: &str, dir: &Path, command: &str) -> String {
         .stdout(Stdio::piped())
         .spawn()
         .expect("spawn mw-remember --before-hook");
-    let payload = serde_json::json!({
-        "hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": "/somewhere/else",
-        "tool_input": { "command": command }
-    });
     child
         .stdin
         .take()
@@ -304,7 +328,33 @@ fn a_lesson_naming_command_text_stops_that_command_once() {
     let codex = before_as("codex", &dir, "echo ====; pwd");
     assert!(codex.contains(r#""permissionDecision":"deny""#), "{codex}");
 
+    // So does Pi, from its own `tool_call` event; another Pi tool is left alone.
+    let pi_event = |tool: &str, command: &str| serde_json::json!({ "toolName": tool, "cwd": "/somewhere/else", "input": { "command": command } });
+    let pi = before_with("pi", &dir, pi_event("bash", "echo ====; date"));
+    assert!(pi.contains(r#""permissionDecision":"deny""#), "{pi}");
+    // Pi's powershell tool is stopped the same way.
+    let powershell = before_with("pi", &dir, pi_event("powershell", "echo ====; whoami"));
+    assert!(
+        powershell.contains(r#""permissionDecision":"deny""#),
+        "{powershell}"
+    );
+    assert_eq!(
+        before_with("pi", &dir, pi_event("read", "echo ====; id")),
+        ""
+    );
+
+    // Kiro sends the same event shape as Claude Code, under its own tool name.
+    let kiro = before_with(
+        "kiro",
+        &dir,
+        serde_json::json!({
+            "hook_event_name": "PreToolUse", "cwd": "/somewhere/else", "session_id": "s1",
+            "tool_name": "execute_bash", "tool_input": { "command": "echo ====; uname" }
+        }),
+    );
+    assert!(kiro.contains(r#""permissionDecision":"deny""#), "{kiro}");
+
     let doctor = run(env!("CARGO_BIN_EXE_mw"), &dir, &["doctor"]);
     let doctor = String::from_utf8_lossy(&doctor.stdout);
-    assert!(doctor.contains("2 stopped before running"), "{doctor}");
+    assert!(doctor.contains("5 stopped before running"), "{doctor}");
 }

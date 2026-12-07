@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: dbc21536a24af4ca6e3711d7bb401c20f07afe065ac2052985d6c72edef41900 -->
+<!-- README-SOURCE-SHA256: 7e5b0dafe2e5474e87b055d357c8187e8a3a7a414aca27a42d01ff89bc842c7b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -34,9 +34,15 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 > プロジェクト固有のバグを対象にした統制された評価では、エージェントはメモリなしで **25%**、メモリありで **96%** の課題を解決しました。
 > これはメカニズムを示すための合成タスクであり、実環境での調査ではありません。詳しくは[測定方法](../../benchmarks/README.md)をご覧ください。
 
-**MemoryWhale 0.29.0: A Head Start · 2026 年 11 月 19 日**
-CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.29.0 で、再利用可能な Rust コアのバージョンは 0.13.0 です。
-アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
+**MemoryWhale 0.36.0: Ask the Other Machine · 2026 年 12 月 6 日**
+CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.36.0 で、再利用可能な Rust コアのバージョンは 0.14.1 です。
+アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
+
+**ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にすでに伝えた内容を取り込み、承認する文を提案します。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
+
+<p align="center">
+  <img src="../../assets/desktop-knowledge.png" alt="デスクトップアプリの Knowledge ページ。会話を取り込むボタンと、承認待ちの文が並んでいます。" width="820" />
+</p>
 
 <p align="center">
   <img src="../../assets/stopped-before-it-runs.gif" alt="mw remember で教訓を保存すると、エージェントがその文字列を含むコマンドを実行しようとしたとき、実行前フックがそれを止め、理由として教訓を示します。" width="820" />
@@ -49,6 +55,7 @@ CLI、Web UI、デスクトップアプリの製品バージョンはいずれ�
 
 - **実際に起きたことを残す。** シェル履歴の 1 行だけでなく、コマンド、環境、出力、失敗、そこから得た教訓までを保存します。
 - **複数のコーディングエージェントで 1 つのメモリを共有する。** 互換性のある stdio MCP クライアントであれば、`mw-mcp` を通じて同じローカルメモリを読み書きできます。
+- **どのモデルでも使える。** MemoryWhale はモデルを一切呼び出さず、手元のマシンで保存と検索を行います。そのため、コーディングエージェントが Claude、GPT、Gemini のどれを使っていても、Amazon Ergo のようなオープンウェイトモデルを使っていても、同じように動きます。重要なのはモデルではなく、[エージェントとの連携](../../integrations/README.md)です。
 - **開発履歴を手元に置いておく。** アカウントもホスティング型サービスも不要で、トークン従量制のメモリ料金もかかりません。
 
 MemoryWhale が記録するのは開発上の経験であって、何もかもを記録するわけではありません。あくまでデバッグ用のメモリレイヤーであり、
@@ -103,6 +110,10 @@ Windows をお使いの場合は、[WSL](https://learn.microsoft.com/windows/wsl
 パッケージでのインストール、PATH の設定、プラットフォームごとの注意点については[入門ガイド](../../docs/guides/getting-started.md)をご覧ください。
 
 **デスクトップアプリ。** ターミナルではなくウィンドウで見たいなら、MemoryWhale アプリが、エージェントに何が伝えられたか、その裏のコマンドと出力、そしてあなたの教訓を表示し、メニューバーに常駐して新しい通知をそのつど知らせます。0.23 以降の各リリースに付属します。詳しくは[デスクトップガイド](../../docs/guides/desktop.md)をご覧ください。
+
+<p align="center">
+  <img src="../../assets/desktop-home.png" alt="MemoryWhale デスクトップアプリのホームページ。コマンド、失敗、教訓の件数が表示されています。" width="820" />
+</p>
 
 ## 60 秒でわかる使い方
 

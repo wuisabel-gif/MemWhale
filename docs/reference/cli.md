@@ -51,9 +51,10 @@ mw timeline --project demo             # read-only chronological project events
 mw timeline --project demo --after 2026-01-01 --before 2026-02-01 --type command --limit 50
 mw show 1                             # print the full transcript of a session
 mw search "linker error"              # search commands, output, notes, transcripts
-mw search docker after:2026-01-01 tag:infra   # filter results: tag:X, source:command|session|note|document|conversation, agent:claude|rho|cursor|codewhale|codex|gemini|terminal, before:/after:YYYY-MM-DD, limit:N
+mw search docker after:2026-01-01 tag:infra   # filter results: tag:X, source:command|session|note|document|conversation, agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal, before:/after:YYYY-MM-DD, limit:N
 mw search "build" --mode lessons       # explicit view: evidence, lessons, recipes, or failures
 mw search "flaky test" --use-feedback  # reorder by recorded feedback (opt-in; see below)
+mw search --on jetson "linker error"   # run the search on another machine over SSH; nothing is copied
                                       # evidence = everything except saved notes; lessons = saved notes (mw remember and mw mark share storage); recipes = notes with a fix: marker
 mw explain 1000000001                 # why this memory ranks: per-signal breakdown (ids come from `mw search`)
 mw link 1000000001 3000000001 rel:fixed-by   # link two memories (typed edge; ids from `mw search`)
@@ -79,6 +80,17 @@ mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
+mw knowledge import [PATH...]         # propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports (see knowledge.md)
+mw knowledge pending                  # list statements waiting for your review
+mw knowledge approve <id...|all>      # approve statements so agents and context packs may use them
+mw knowledge keep <id...|all>         # approve as private (shown only when --private is passed)
+mw knowledge reject <id...|all>       # reject statements and avoid re-proposing them
+mw knowledge add <text> [--kind K] [--project P] [--private]  # add a knowledge statement directly
+mw knowledge list                     # list stored knowledge statements
+mw knowledge search <words> [--project P] [--private]         # search approved knowledge statements
+mw knowledge export [--project P] [--client NAME] [--into FILE] [--private]  # output or update bounded Markdown context pack
+mw knowledge rm <id>                  # delete a knowledge statement (retains deletion marker)
+mw knowledge doctor                   # count statements by state and say what the limits do and do not protect
 mw memory supersede <old> <new>       # replace an old lesson with a newer one
 mw memory compact [--apply]           # preview/apply conservative evidence compaction
 mw audit                              # inspect capture policy and retained volume
@@ -100,8 +112,20 @@ mw import <bundle|sqlite>             # merge another machine's export
 mw import --shell-history [FILE]      # add your shell history, so a new store has something to search
 mw push <ssh-host>                    # send this machine's memory to another (scp + remote import)
 mw pull <ssh-host> [path]             # the reverse: copy another machine's memory here and merge it
+mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
 mw global on|off|status               # auto-record every new terminal
 ```
+
+See [the knowledge guide](knowledge.md) for how `mw knowledge` import, review, and export work.
+
+`push` first asks the other machine for `mw --version` and refuses, before
+sending anything, when that machine runs an older MemoryWhale than this one:
+an older version cannot read a newer store. `pull` asks the other machine to
+run `mw snapshot` and copies that snapshot, never the store file itself, which
+can be damaged if it is copied while being written. Naming a path
+(`mw pull host <path>`) copies that file as it is, for a machine too old to
+have `mw snapshot`. `import` refuses a store written by a newer MemoryWhale
+than the one doing the import.
 
 `import`, `push`, and `pull` carry retrieval feedback and typed `mw link` edges
 across machines. As they merge the memory tables they build an old-to-new
@@ -163,8 +187,8 @@ until approved in the TUI review pane. To opt into automatic approval, set
 A lesson an agent saves through the MCP `remember` tool waits for review:
 `mw memory pending` lists the queue, `mw doctor` says when it is not empty, and
 `mw memory approve <id>` or `mw memory reject <id>` settles each one. A lesson
-an agent saves by running `mw remember` in Claude Code's shell is used right
-away and is labeled as written by `claude-code`.
+saved by running `mw remember` in a Claude Code or Codex shell is available
+immediately and is attributed to `claude-code` or `codex`, respectively.
 
 MemoryWhale drafts a lesson itself when the same error has failed on three or
 more days and no lesson covers it. The draft goes to the same review queue,

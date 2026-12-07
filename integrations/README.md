@@ -39,9 +39,11 @@ features.
 | Claude Code | Yes | Yes, optional capture hooks | Yes, optional skill | [Guide](claude-code/README.md) |
 | CLIProxyAPI | No; model-provider proxy | No | No; configure in the agent | [Guide](cliproxyapi/README.md) |
 | Claude Desktop | Yes | No | No | [Guide](claude-desktop/README.md) |
+| ChatGPT (chat) | No | No | No | [Import from a data export](chatgpt/README.md) |
+| Claude (chat) | No | No | No | [Import from a data export](claude-chat/README.md) |
 | Cline | Yes | No | Yes | [Guide](cline/README.md) |
 | Codewhale | Yes | Separate opt-in bundle; Codewhale 0.10.1+ in Full Access mode | Yes, via plugin guidance / roles | [Guide](codewhale/README.md) |
-| Waku Agent | Yes, with verified SDK bootstrap | No | Optional debugging skill | [Guide](waku/README.md) |
+| Waku Agent | Yes, tools load on demand | No | Optional debugging skill | [Guide](waku/README.md) |
 | Codex CLI | Yes | Yes, opt-in hook (`mw integrate codex --capture`); exit codes unknown | Yes | [Guide](codex/README.md) |
 | Continue | Yes | No | Yes | [Guide](continue/README.md) |
 | CrowClaw | Yes | No | Yes | [Guide](crowclaw/README.md) |
@@ -50,13 +52,14 @@ features.
 | Goose | Yes | No | Yes | [Guide](goose/README.md) |
 | Hermes Agent | Yes | No | Example prompt | [Guide](hermes/README.md) |
 | Jan Desktop | Yes | No | No | [Guide](jan/README.md) |
+| Kiro | Configuration from Kiro's docs; not yet run in Kiro | Opt-in hook; unverified, exit codes unknown | No | [Guide](kiro/README.md) |
 | Kimi Code CLI | Transport/configuration verified; native client call pending | No | Optional skill asset-checked; native loading pending | [Guide](kimi-code/README.md) |
 | Mistral Vibe | Transport/configuration verified; native client call pending | No | Optional skill asset-checked; native loading pending | [Guide](vibe/README.md) |
 | OpenClaw | Yes | No | Yes | [Guide](openclaw/README.md) |
 | OpenHands SDK | Native SDK discovery and dispatch verified offline (scripted model); real-model run and container/remote pending | No | Example prompt | [Guide](openhands/README.md) |
 | OpenCode | Yes | No | Example prompt | [Guide](opencode/README.md) |
 | OpenRouter | No; hosted model gateway | No | No; configure in the agent | [Guide](openrouter/README.md) |
-| Pi coding agent | Unverified | No | No | [Guide](pi/README.md) |
+| Pi coding agent | Yes, built-in MCP (`pi mcp add`) | Yes, opt-in extension, with exit codes | No | [Guide](pi/README.md) |
 | pstack (skill stack) | Through the agent's MCP config; playbook calls checked on a synthetic store | No | Source playbook for `why` and `recall`; loading in pstack pending | [Guide](pstack/README.md) |
 | Pullfrog | No; PR workflow only | No | No | [Guide](pullfrog/README.md) |
 | Qwen Code | Transport/configuration verified; native client call pending | No | Optional `QWEN.md` guidance; native loading pending | [Guide](qwen-code/README.md) |

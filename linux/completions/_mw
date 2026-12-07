@@ -14,6 +14,7 @@ _mw() {
     'mark:bookmark the current debugging moment'
     'remember:save a lesson or conclusion for later'
     'memory:retire, replace, or compact memory'
+    'knowledge:manage opt-in reviewed knowledge memory'
     'rm:delete a saved session or command run'
     'prune:delete empty auto-recorded sessions'
     'audit:inspect capture policy and retained volume'
@@ -26,6 +27,7 @@ _mw() {
     'import:merge another machine'\''s exported memory'
     'push:send this machine'\''s memory to a teammate over SSH'
     'pull:copy another machine'\''s memory here and merge it'
+    'snapshot:write a standalone copy of the local store'
     'context:print a compact digest for an AI agent'
     'agent:export a session as text to paste into an agent'
     'ask:package the last failure for ChatGPT/Claude (clipboard)'
@@ -58,6 +60,52 @@ _mw() {
   fi
 
   case ${words[2]} in
+    knowledge)
+      if (( CURRENT == 3 )); then
+        local -a knowledge_subcmds
+        knowledge_subcmds=(
+          'import:propose statements from your past conversations'
+          'pending:list statements waiting for review'
+          'approve:approve statements for use'
+          'keep:approve statements but keep them private'
+          'reject:reject statements so they are not proposed again'
+          'add:add a statement yourself'
+          'list:list stored statements'
+          'search:search approved statements'
+          'export:print or write approved statements as context'
+          'rm:delete a statement'
+          'doctor:count statements by state'
+        )
+        _describe -t commands 'knowledge subcommand' knowledge_subcmds
+      else
+        case ${words[3]} in
+          import)
+            _files
+            ;;
+          approve|keep|reject)
+            (( CURRENT == 4 )) && _values 'target' all
+            ;;
+          add)
+            _arguments \
+              '--kind[knowledge kind]:kind:' \
+              '--project[scope by project]:project:' \
+              '--private[mark as private]'
+            ;;
+          search)
+            _arguments \
+              '--project[scope by project]:project:' \
+              '--private[include private items]'
+            ;;
+          export)
+            _arguments \
+              '--project[scope by project]:project:' \
+              '--client[target client name]:client:' \
+              '--into[destination file]:file:_files' \
+              '--private[include private items]'
+            ;;
+        esac
+      fi
+      ;;
     global)
       _values 'state' on off status
       ;;
@@ -155,6 +203,9 @@ _mw() {
     push|pull)
       _ssh_hosts 2>/dev/null || _hosts
       ;;
+    snapshot)
+      (( CURRENT == 3 )) && _files
+      ;;
     context)
       _arguments \
         '--last-error[only the most recent failure]' \
@@ -163,6 +214,10 @@ _mw() {
     search)
       _arguments \
         '--explain[show ranking reasons]' \
+        '--mode[result mode]:mode:(evidence lessons recipes failures)' \
+        '--ranking[ranking method]:ranking:(default bayesian)' \
+        '--use-feedback[boost by recorded feedback]' \
+        '--on[search on an SSH host]:ssh host:_hosts' \
         '--project[scope by project]:project:' \
         '--machine[scope by machine]:machine:' \
         '--since[relative time window]:duration:' \
@@ -184,6 +239,10 @@ _mw_search_filters() {
     'agent\:rho:Rho command provenance'
     'agent\:cursor:Cursor command provenance'
     'agent\:codewhale:Codewhale command provenance'
+    'agent\:codex:Codex command provenance'
+    'agent\:gemini:Gemini command provenance'
+    'agent\:pi:Pi command provenance'
+    'agent\:kiro:Kiro command provenance'
     'agent\:terminal:NULL provenance (manual or legacy)'
     'source\:command:command source'
     'source\:session:session source'

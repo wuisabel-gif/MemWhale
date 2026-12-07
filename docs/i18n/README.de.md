@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: dbc21536a24af4ca6e3711d7bb401c20f07afe065ac2052985d6c72edef41900 -->
+<!-- README-SOURCE-SHA256: 7e5b0dafe2e5474e87b055d357c8187e8a3a7a414aca27a42d01ff89bc842c7b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale-Logo" width="160" />
@@ -38,11 +38,17 @@ wenn das Terminal, die SSH-Verbindung oder die Agentensitzung längst weg ist. �
 > synthetische Aufgaben, die den Mechanismus zeigen, nicht um eine Feldstudie; siehe
 > [so wurde gemessen](../../benchmarks/README.md).
 
-**MemoryWhale 0.29.0: A Head Start · 19. November 2026.**
-CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.29.0; der
-wiederverwendbare Rust-Kern hat die Version 0.13.0. Hinweise zum Upgrade findest
-du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md).
+**MemoryWhale 0.36.0: Ask the Other Machine · 6. Dezember 2026.**
+CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.36.0; der
+wiederverwendbare Rust-Kern hat die Version 0.14.1. Hinweise zum Upgrade findest
+du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md).
 Beim Öffnen wird ein Speicher von Schema 10 auf 17 migriert.
+
+**Wissensspeicher, optional.** `mw knowledge import` holt herein, was du Claude Code, Codex, ChatGPT und Claude bereits gesagt hast, und schlägt Aussagen zur Freigabe vor. Siehe [Wissensspeicher](../../docs/reference/knowledge.md).
+
+<p align="center">
+  <img src="../../assets/desktop-knowledge.png" alt="Die Seite „Knowledge“ der Desktop-App mit der Schaltfläche zum Importieren der Unterhaltungen und Aussagen, die auf Freigabe warten." width="820" />
+</p>
 
 <p align="center">
   <img src="../../assets/stopped-before-it-runs.gif" alt="Mit mw remember wird eine Lektion gespeichert; will ein Agent einen Befehl mit diesem Text ausführen, stoppt ihn der Hook vor der Ausführung und nennt die Lektion als Grund." width="820" />
@@ -58,6 +64,7 @@ oder Korrekturen an der Dokumentation.
   Fehlschlag und Erkenntnis auf – nicht nur eine Zeile in der Shell-History.
 - **Ein Gedächtnis für alle Coding-Agenten.** Jeder kompatible stdio-MCP-Client
   kann über `mw-mcp` denselben lokalen Speicher lesen und beschreiben.
+- **Funktioniert mit jedem Modell.** MemoryWhale speichert und sucht auf deinem Rechner, ohne ein Modell aufzurufen. Es arbeitet deshalb gleich, ob dein Coding-Agent Claude, GPT, Gemini oder ein Open-Weight-Modell wie Amazon Ergo nutzt. Entscheidend ist die [Agent-Integration](../../integrations/README.md), nicht das Modell.
 - **Die Entwicklungshistorie bleibt lokal.** MemoryWhale funktioniert ohne
   Konto, ohne gehosteten Dienst und ohne tokenbasierte Abrechnung für das
   Gedächtnis.
@@ -129,6 +136,10 @@ Unter Windows läuft MemoryWhale in
 stehen in der [Anleitung für den Einstieg](../../docs/guides/getting-started.md).
 
 **Desktop-App.** Wenn du lieber ein Fenster als ein Terminal willst, zeigt die MemoryWhale-App, was deinen Agenten gesagt wurde, die Befehle und Ausgaben dahinter und deine Lektionen, und sie bleibt in der Menüleiste, um jeden neuen Hinweis anzukündigen. Sie erscheint mit jedem Release ab 0.23; siehe die [Desktop-Anleitung](../../docs/guides/desktop.md).
+
+<p align="center">
+  <img src="../../assets/desktop-home.png" alt="Die Startseite der MemoryWhale-Desktop-App mit der Anzahl der Befehle, Fehlschläge und Lektionen." width="820" />
+</p>
 
 ## Beispiel in 60 Sekunden
 

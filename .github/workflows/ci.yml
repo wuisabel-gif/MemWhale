@@ -19,8 +19,10 @@ jobs:
         run: cargo fmt --all -- --check
       - name: Lint non-desktop crates
         run: cargo clippy -p memorywhale-core -p memorywhale-cli --all-targets -- -D warnings
-      - name: Test non-desktop crates
-        run: cargo test -p memorywhale-core -p memorywhale-cli
+      # Runs under an empty fake HOME and fails if a test wrote there, so no
+      # test can open the default MemoryWhale store.
+      - name: Test non-desktop crates without touching HOME
+        run: bash scripts/test-isolated-home.sh -p memorywhale-core -p memorywhale-cli
       - name: Test the core semantic path (desktop builds enable it)
         run: cargo test -p memorywhale-core --features embeddings --lib
       - name: Check documentation references
@@ -31,6 +33,12 @@ jobs:
         run: python3 scripts/test-codewhale-plugin.py --bin-dir target/debug
       - name: Check Waku integration assets and launcher
         run: python3 scripts/test-waku-integration.py
+      - name: Check Pi integration assets
+        run: python3 scripts/test-pi-integration.py
+      - name: Check Kiro integration assets
+        run: python3 scripts/test-kiro-integration.py
+      - name: Check release date formatting
+        run: python3 scripts/test-prepare-release.py
       - name: Check Kimi Code integration assets
         run: python3 scripts/test-kimi-code-integration.py
       - name: Check pstack source playbook against isolated MCP
@@ -76,6 +84,8 @@ jobs:
         run: npm test
       - name: Check release version consistency
         run: bash scripts/check-release-version.sh
+      - name: Check Tauri major.minor lockstep
+        run: python3 scripts/check-tauri-version.py
       - name: Test release version gate
         run: python3 tests/release/test_versions.py
       - name: Check landing page contracts

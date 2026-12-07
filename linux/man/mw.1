@@ -1,4 +1,4 @@
-.TH MW 1 "2026-11-19" "MemoryWhale 0.29.0" "User Commands"
+.TH MW 1 "2026-12-06" "MemoryWhale 0.36.0" "User Commands"
 .SH NAME
 mw \- record whole terminal sessions into local MemoryWhale storage
 .SH SYNOPSIS
@@ -101,6 +101,9 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .I ssh-host
 .RI [ path ]
 .br
+.B mw snapshot
+.I file
+.br
 .B mw context
 .RI [ project:name ]
 .RB [ --last-error ]
@@ -149,6 +152,10 @@ List recorded sessions (id, start time, size, note).
 .BI "mw show " id
 Print the full faithful transcript of session
 .IR id .
+.TP
+.BI "mw search \-\-on " "ssh-host text"
+Run the search on another machine over SSH and print its results here. Nothing
+is copied either way and the local store is not opened.
 .TP
 .BI "mw search " text
 Rank command runs, session transcripts, and notes by relevance. Results include
@@ -295,6 +302,47 @@ Retire an outdated lesson while preserving its row.
 .BI "mw memory supersede " "old-id new-id"
 Replace a lesson with a newer memory without deleting the original evidence.
 .TP
+.B mw knowledge ...
+Opt-in, reviewed personal knowledge store, separate from debugging memory.
+Nothing imported is used until it is approved.
+.RS
+.TP
+.B import [PATH...]
+Propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports.
+.TP
+.B pending
+List statements waiting for review.
+.TP
+.B approve <id...|all>
+Approve statements for use by agents and context packs.
+.TP
+.B keep <id...|all>
+Approve statements as private (shown only with
+.BR --private ).
+.TP
+.B reject <id...|all>
+Reject statements so they are not used or proposed again.
+.TP
+.B add <text> [--kind K] [--project P] [--private]
+Add a knowledge statement directly.
+.TP
+.B list
+List stored knowledge statements.
+.TP
+.B search <words> [--project P] [--private]
+Search approved knowledge statements.
+.TP
+.B export [--project P] [--client NAME] [--into FILE] [--private]
+Print or update a bounded Markdown context pack.
+.TP
+.B rm <id>
+Delete a knowledge statement while keeping a deletion record.
+.TP
+.B doctor
+Count statements by state, and say what the project and private limits
+do and do not protect.
+.RE
+.TP
 .B mw memory compact [--apply]
 Preview conservative evidence compaction; only
 .B --apply
@@ -371,6 +419,11 @@ and merge it in. The mirror of
 Defaults to the remote's Linux data directory; pass
 .I path
 to point at a different location.
+.TP
+.BI "mw snapshot " file
+Write a standalone SQLite copy of the local store to
+.IR file ,
+even while the store is in use. Refuses to overwrite an existing file.
 .TP
 .BI "mw context " [project:name] " [--last-error] [--limit " n ]
 Print a compact, token-budgeted digest of recent failed commands and sessions,

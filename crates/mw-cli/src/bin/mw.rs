@@ -51,6 +51,7 @@ fn run() -> Result<(), String> {
         Some("mark") => return mark_bookmark(&raw_args[1..]),
         Some("remember") => return remember_cmd(&raw_args[1..]),
         Some("memory") => return memory_lifecycle_cmd(&raw_args[1..]),
+        Some("knowledge") => return knowledge_cmd(&raw_args[1..]),
         Some("rm") => return rm_memory(&raw_args[1..]),
         Some("prune") => return prune_cmd(&raw_args[1..]),
         Some("retention") => return retention_cmd(&raw_args[1..]),
@@ -66,6 +67,7 @@ fn run() -> Result<(), String> {
         Some("import") => return import_memory(&raw_args[1..]),
         Some("push") => return push_memory(&raw_args[1..]),
         Some("pull") => return pull_memory(&raw_args[1..]),
+        Some("snapshot") => return snapshot_cmd(&raw_args[1..]),
         Some("context") => return context_cmd(&raw_args[1..]),
         Some("hint") => return hint_cmd(&raw_args[1..]),
         Some("recall") => return recall_cmd(&raw_args[1..]),
@@ -431,6 +433,9 @@ fn print_help() {
          mw memory stale <id>     retire an outdated lesson without deleting its evidence\n\
          mw memory supersede <old-id> <new-id>  replace an old lesson with a newer one\n\
          mw memory compact [--apply]  preview/apply conservative evidence compaction\n\
+         mw knowledge import [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
+         mw knowledge pending|approve|keep|reject  review proposed statements (approve: agents may see it; keep: private)\n\
+         mw knowledge add|list|search|export|rm|doctor  manage approved statements and write a context pack\n\
          mw rm [session|command] <id>  delete a saved item and its transcript\n\
          mw prune [--min-bytes N] [--dry-run]  delete empty auto-recorded sessions (noise cleanup)\n\
          mw prune --older-than <7d|24h|2w> [--dry-run]  delete sessions and command runs older than a window\n\
@@ -446,8 +451,10 @@ fn print_help() {
          mw import <bundle|sqlite> merge another machine's exported memory into this one\n\
          mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
          mw push <ssh-host>       send this machine's memory to a teammate (scp + remote mw import)\n\
-         mw pull <ssh-host> [path] copy another machine's memory here and merge it (scp + import)\n\
-         mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
+         mw pull <ssh-host> [path] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
+         mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
+         mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
+         mw search --on <ssh-host> <text>  run the search on another machine over SSH and show its results; nothing is copied\n\
          mw contradictions <a> <b>  flag two memories that share terms but differ on a negation cue (heuristic; stored as pending)\n\
          mw contradictions list | confirm <flag-id> | reject <flag-id>  review stored contradiction flags (memories are never changed)\n\
          mw explain <id> [query]  show the per-signal score breakdown for one memory (ids come from `mw search`)\n\
@@ -1848,15 +1855,19 @@ fn remember_cmd(args: &[String]) -> Result<(), String> {
     }
 
     let id = memorywhale_cli::remember(&text, cwd.as_deref())?;
-    // Claude Code sets CLAUDECODE in the shells it runs. Say who wrote the
-    // lesson; it stays in use, as before, because a shell command is what the
-    // skill tells the agent to run.
-    // ponytail: one agent marker; add others when their variable is verified.
-    if env::var_os("CLAUDECODE").is_some() {
+    // Shell-invoked lessons stay available immediately, including agent lessons.
+    let agent = if env::var_os("CLAUDECODE").is_some() {
+        Some("claude-code")
+    } else if env::var_os("CODEX_THREAD_ID").is_some() {
+        Some("codex")
+    } else {
+        None
+    };
+    if let Some(agent) = agent {
         if let Ok(conn) = open_session_db() {
             let _ = conn.execute(
-                "UPDATE bookmarks SET author_kind = 'agent', author_name = 'claude-code' WHERE id = ?1",
-                [id],
+                "UPDATE bookmarks SET author_kind = 'agent', author_name = ?2 WHERE id = ?1",
+                params![id, agent],
             );
         }
     }
@@ -2670,6 +2681,122 @@ fn clean_transcript(input: &str) -> String {
     memorywhale_cli::sanitize_capture(&cleaned)
 }
 
+/// Write a clean, standalone copy of the store to `path` (`VACUUM INTO`, which
+/// folds in the write-ahead log), safe while another process is writing.
+fn snapshot_to(path: &str) -> Result<(), String> {
+    if std::path::Path::new(path).exists() {
+        return Err(format!("{path} already exists; choose a new file"));
+    }
+    let conn = open_session_db()?;
+    conn.execute("VACUUM INTO ?1", params![path])
+        .map_err(|err| format!("failed to snapshot database: {err}"))?;
+    Ok(())
+}
+
+/// `mw snapshot <file>`: what `mw pull` asks the other machine to run, so it
+/// never copies a store file that is being written.
+fn snapshot_cmd(args: &[String]) -> Result<(), String> {
+    let [path] = args else {
+        return Err("usage: mw snapshot <file>".to_string());
+    };
+    snapshot_to(path)?;
+    println!("mw: wrote a snapshot of this store to {path}");
+    Ok(())
+}
+
+/// `(major, minor, patch)` from `mw 0.33.0` or `0.33.0`.
+fn version_triple(text: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = text
+        .trim()
+        .trim_start_matches("mw")
+        .trim()
+        .splitn(3, '.')
+        .map(|part| part.parse::<u64>().ok());
+    Some((parts.next()??, parts.next()??, parts.next()??))
+}
+
+/// Run `command` on `host` in a login shell, so `~/.local/bin` (where the
+/// installer puts `mw`) is on `PATH`. `None` when ssh could not start.
+fn on_host(host: &str, command: &str) -> Option<std::process::Output> {
+    Command::new("ssh")
+        .arg(host)
+        .arg(format!("sh -lc '{command}'"))
+        .output()
+        .ok()
+}
+
+/// `text` as one word of a POSIX shell command: wrapped in single quotes, with
+/// each single quote inside it closed, escaped, and reopened. Nothing in the
+/// result is expanded or run by the shell that reads it.
+fn sh_quote(text: &str) -> String {
+    format!("'{}'", text.replace('\'', "'\\''"))
+}
+
+/// `ssh` and `scp` read a host that starts with `-` as an option, so refuse it
+/// before either is started.
+fn require_ssh_host(host: &str, command: &str, usage: &str) -> Result<(), String> {
+    if host.is_empty() || host.starts_with('-') {
+        return Err(format!(
+            "{command} needs an SSH host, not {host:?}: {usage}"
+        ));
+    }
+    Ok(())
+}
+
+/// `mw search --on <host> ...`: run the search on another machine over SSH and
+/// print what it found. Nothing is copied either way and this machine's store
+/// is not opened.
+fn search_on_host(host: &str, args: &[String]) -> Result<(), String> {
+    require_ssh_host(host, "--on", "mw search --on <ssh-host> <text>")?;
+    if args.is_empty() {
+        return Err("usage: mw search --on <ssh-host> <text> [the usual search options]".into());
+    }
+    // Every word is quoted for the other machine's shell, and the whole command
+    // once more for the login shell that runs it, so no part of a query can run
+    // as a command there.
+    let words: Vec<String> = args.iter().map(|arg| sh_quote(arg)).collect();
+    // A login shell may print a banner first; the marker says where ours starts.
+    const MARKER: &str = "__memorywhale_search_on__";
+    let remote = format!(
+        "echo {MARKER}; mw --version && mw search {}",
+        words.join(" ")
+    );
+    let out = Command::new("ssh")
+        .arg(host)
+        .arg(format!("sh -lc {}", sh_quote(&remote)))
+        .output()
+        .map_err(|err| format!("failed to run ssh (is it installed?): {err}"))?;
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    let Some((_, answer)) = stdout.split_once(&format!("{MARKER}\n")) else {
+        eprint!("{stderr}");
+        return Err(format!(
+            "could not search on {host}: ssh did not reach it or could not run a command there. Nothing was copied."
+        ));
+    };
+    let (first, results) = answer.split_once('\n').unwrap_or((answer, ""));
+    let ours = env!("CARGO_PKG_VERSION");
+    let Some(theirs) = version_triple(first) else {
+        eprint!("{stderr}");
+        return Err(format!(
+            "could not search on {host}: `mw --version` did not answer there. Either `mw` is not on its PATH or it is too old to say. Nothing was copied."
+        ));
+    };
+    if Some(theirs) < version_triple(ours) {
+        eprintln!(
+            "mw: {host} runs {} and this machine runs mw {ours}; an older MemoryWhale may not know every search option.",
+            first.trim()
+        );
+    }
+    println!("mw: results from {host} ({}):", first.trim());
+    print!("{results}");
+    eprint!("{stderr}");
+    if !out.status.success() {
+        return Err(format!("the search on {host} failed"));
+    }
+    Ok(())
+}
+
 /// Send this machine's memory to a teammate: make a clean DB snapshot, scp it
 /// over, and run `mw import` on the far side. Uses ssh/scp you already have —
 /// no server, nothing uploaded to a third party.
@@ -2677,18 +2804,38 @@ fn push_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
         .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
+    require_ssh_host(host, "mw push", "mw push <ssh-host>")?;
 
-    // Clean, standalone snapshot (folds in any WAL) via VACUUM INTO.
+    // An older `mw` cannot read a newer store, and would fail halfway with an
+    // error about a column. Ask first.
+    let ours = env!("CARGO_PKG_VERSION");
+    let theirs = on_host(host, "mw --version")
+        .filter(|out| out.status.success())
+        // A login shell may print a banner first; the version is the last line.
+        .map(|out| {
+            let text = String::from_utf8_lossy(&out.stdout);
+            text.lines().last().unwrap_or("").trim().to_string()
+        });
+    match theirs.as_deref().map(|text| (text, version_triple(text))) {
+        Some((_, Some(theirs))) if Some(theirs) >= version_triple(ours) => {}
+        Some((text, Some(_))) => {
+            return Err(format!(
+                "{host} runs {text} and this machine runs mw {ours}. An older MemoryWhale cannot read a newer store; upgrade {host} first, then push again. Nothing was sent."
+            ));
+        }
+        _ => {
+            return Err(format!(
+                "could not read the MemoryWhale version on {host}: `mw --version` did not answer there. Either `mw` is not on its PATH or it is too old to say. This machine runs mw {ours}; install the same version or newer on {host}. Nothing was sent."
+            ));
+        }
+    }
+
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let snapshot = std::env::temp_dir().join(format!("mw-push-{stamp}.sqlite3"));
     let snapshot_str = snapshot
         .to_str()
         .ok_or_else(|| "temp path is not valid UTF-8".to_string())?;
-    {
-        let conn = open_session_db()?;
-        conn.execute("VACUUM INTO ?1", params![snapshot_str])
-            .map_err(|err| format!("failed to snapshot database: {err}"))?;
-    }
+    snapshot_to(snapshot_str)?;
 
     let remote_path = format!("/tmp/mw-push-{stamp}.sqlite3");
     println!("mw: copying snapshot to {host}:{remote_path} …");
@@ -2707,30 +2854,26 @@ fn push_memory(args: &[String]) -> Result<(), String> {
         .arg(host)
         // Login shell so ~/.local/bin (where the installer puts mw) is on PATH.
         .arg(format!(
-            "sh -lc 'mw import {remote_path}; rm -f {remote_path}'"
+            "sh -lc 'mw import {remote_path}; status=$?; rm -f {remote_path}; exit $status'"
         ))
         .status()
         .map_err(|err| format!("failed to run ssh: {err}"))?;
     if !ssh.success() {
-        return Err(format!(
-            "remote import on {host} failed (is `mw` installed and on PATH there?)"
-        ));
+        return Err(format!("remote import on {host} failed"));
     }
     println!("mw: pushed memory to {host}.");
     Ok(())
 }
 
-/// Pull a teammate's (or your other machine's) memory over SSH and merge it in:
-/// copy their database with scp, then import it locally. The mirror of `mw push`.
+/// Pull a teammate's (or your other machine's) memory over SSH and merge it in.
+/// The other machine writes a clean snapshot of its own store, which is what
+/// gets copied: a store file copied while it is being written can arrive
+/// damaged. With an explicit path, that file is copied as it is.
 fn pull_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
         .ok_or_else(|| "usage: mw pull <ssh-host> [remote-db-path]".to_string())?;
-    // Default to the Linux/Jetson data dir; override with an explicit path arg.
-    let remote = args
-        .get(1)
-        .map(String::as_str)
-        .unwrap_or("~/.local/share/MemoryWhale/memorywhale.sqlite3");
+    require_ssh_host(host, "mw pull", "mw pull <ssh-host> [remote-db-path]")?;
 
     let stamp = Utc::now().format("%Y%m%d-%H%M%S");
     let local = std::env::temp_dir().join(format!("mw-pull-{stamp}.sqlite3"));
@@ -2738,16 +2881,37 @@ fn pull_memory(args: &[String]) -> Result<(), String> {
         .to_str()
         .ok_or_else(|| "temp path is not valid UTF-8".to_string())?;
 
+    let (remote, snapshot) = match args.get(1) {
+        Some(path) => {
+            eprintln!(
+                "mw: copying {host}:{path} as it is. If MemoryWhale is writing to it right now the copy can be damaged; leave the path out to have {host} take a snapshot first."
+            );
+            (path.clone(), false)
+        }
+        None => {
+            let remote = format!("/tmp/mw-pull-{stamp}.sqlite3");
+            println!("mw: asking {host} for a snapshot of its store …");
+            let made = on_host(host, &format!("mw snapshot {remote}"));
+            if !made.is_some_and(|out| out.status.success()) {
+                return Err(format!(
+                    "{host} could not make a snapshot: `mw snapshot` failed or is missing there. Upgrade MemoryWhale on {host}, or name its store file to copy that as it is: mw pull {host} <path-to-its-memorywhale.sqlite3>"
+                ));
+            }
+            (remote, true)
+        }
+    };
+
     println!("mw: copying {host}:{remote} …");
     let scp = Command::new("scp")
         .arg(format!("{host}:{remote}"))
         .arg(local_str)
         .status()
-        .map_err(|err| format!("failed to run scp (is it installed?): {err}"))?;
-    if !scp.success() {
-        return Err(format!(
-            "scp from {host} failed (is MemoryWhale installed there? try `mw pull {host} <path-to-its-memorywhale.sqlite3>`)"
-        ));
+        .map_err(|err| format!("failed to run scp (is it installed?): {err}"));
+    if snapshot {
+        let _ = on_host(host, &format!("rm -f {remote}"));
+    }
+    if !scp?.success() {
+        return Err(format!("scp from {host} failed"));
     }
 
     let result = import_sqlite(&local);
@@ -2792,6 +2956,210 @@ fn import_memory(args: &[String]) -> Result<(), String> {
         return Err(format!("no SQLite database found at {}", src.display()));
     }
     import_sqlite(&src)
+}
+
+const KNOWLEDGE_USAGE: &str = "usage: mw knowledge import [PATH...] | pending | approve <id...|all> | keep <id...|all> | reject <id...|all> | add <text> [--kind K] [--project P] [--private] | list | search <words> [--project P] [--private] | export [--project P] [--client NAME] [--into FILE] [--private] | rm <id> | doctor";
+
+/// `mw knowledge ...`: the opt-in, reviewed knowledge memory (see
+/// `memorywhale_cli::knowledge`). Nothing here reads or writes debugging
+/// memory.
+fn knowledge_cmd(args: &[String]) -> Result<(), String> {
+    use memorywhale_cli::knowledge::{self, Access, Decision};
+    let gate = memorywhale_cli::capture_rule_for(None);
+    if !gate.mode.stores_anything() {
+        return Err(format!(
+            "capture is off ({}); knowledge is unavailable",
+            gate.source
+        ));
+    }
+    let conn = open_session_db()?;
+    // `--flag value` and bare `--flag` options, pulled out of the words.
+    let mut words: Vec<&str> = Vec::new();
+    let (mut kind, mut project, mut client, mut into, mut private) =
+        (None, None, None, None, false);
+    let mut rest = args.iter().skip(1);
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--private" => private = true,
+            "--kind" => kind = rest.next().map(String::as_str),
+            "--project" => project = rest.next().map(String::as_str),
+            "--client" => client = rest.next().map(String::as_str),
+            "--into" => into = rest.next().map(String::as_str),
+            word => words.push(word),
+        }
+    }
+    let access = Access {
+        project,
+        include_private: private,
+    };
+    let show = |memories: &[knowledge::Memory]| {
+        for m in memories {
+            let when = m.captured_at.as_deref().unwrap_or(&m.created_at);
+            println!(
+                "#{}  {}  {}  from {} {}{}\n    {}",
+                m.id,
+                m.kind,
+                if m.sensitivity == "sensitive" && m.status == "approved" {
+                    "private"
+                } else {
+                    m.status.as_str()
+                },
+                m.platform,
+                when.get(..10).unwrap_or(when),
+                m.project
+                    .as_deref()
+                    .map(|p| format!("  project {p}"))
+                    .unwrap_or_default(),
+                memorywhale_cli::redact(&m.text)
+            );
+        }
+    };
+    match args.first().map(String::as_str) {
+        Some("import") => {
+            let home = dirs::home_dir().ok_or("could not resolve home directory")?;
+            let paths: Vec<PathBuf> = if words.is_empty() {
+                knowledge::discover(&home)
+            } else {
+                words.iter().map(PathBuf::from).collect()
+            };
+            if let Some(missing) = paths.iter().find(|path| !path.exists()) {
+                return Err(format!("no file or folder at {}", missing.display()));
+            }
+            let mut report = knowledge::ImportReport::default();
+            conn.execute_batch("BEGIN")
+                .map_err(|e| format!("failed to start import: {e}"))?;
+            knowledge::import_paths(&conn, &paths, &mut report)?;
+            conn.execute_batch("COMMIT")
+                .map_err(|e| format!("failed to finish import: {e}"))?;
+            println!(
+                "mw: read {} conversation file(s) holding {} message(s) you wrote.",
+                report.files, report.messages
+            );
+            let per: Vec<String> = report
+                .proposed
+                .iter()
+                .map(|(platform, n)| format!("{platform} {n}"))
+                .collect();
+            println!(
+                "    {} new statement(s) are waiting for review{}.",
+                report.proposed_total(),
+                if per.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", per.join(", "))
+                }
+            );
+            println!(
+                "    {} already known; {} skipped as secret-shaped; {} file(s) unreadable.",
+                report.already_known, report.skipped_secret, report.unreadable
+            );
+            if words.is_empty() && !paths.iter().any(|path| knowledge::is_chat_export(path)) {
+                println!(
+                    "    No ChatGPT or Claude chat export was found in {}.\n    \
+                     ChatGPT: Settings, Data controls, Export data. Claude: Settings, Privacy, \
+                     Export data.\n    Save the download there and run this again.",
+                    home.join("Downloads").display()
+                );
+            }
+            println!("    Nothing is used until you approve it: mw knowledge pending");
+        }
+        Some("pending") => {
+            let pending = knowledge::list(&conn, "proposed", 500)?;
+            if pending.is_empty() {
+                println!("mw: no statements are waiting for review.");
+            } else {
+                show(&pending);
+                println!("\nmw knowledge approve <id...|all>   use it; agents may be shown it");
+                println!("mw knowledge keep <id...|all>      use it, but keep it private");
+                println!("mw knowledge reject <id...|all>    do not use it or propose it again");
+            }
+        }
+        Some(verb @ ("approve" | "keep" | "reject")) if !words.is_empty() => {
+            let decision = match verb {
+                "approve" => Decision::Approve,
+                "keep" => Decision::Keep,
+                _ => Decision::Reject,
+            };
+            let ids: Vec<i64> = if words == ["all"] {
+                knowledge::list(&conn, "proposed", 100_000)?
+                    .iter()
+                    .map(|m| m.id)
+                    .collect()
+            } else {
+                words
+                    .iter()
+                    .map(|word| word.parse().map_err(|_| format!("invalid id {word:?}")))
+                    .collect::<Result<_, _>>()?
+            };
+            for id in &ids {
+                knowledge::decide(&conn, *id, decision)?;
+            }
+            println!("mw: {verb}: {} statement(s).", ids.len());
+        }
+        Some("add") if !words.is_empty() => {
+            let kind = match kind.unwrap_or("preference") {
+                "preference" => "preference",
+                "profile" => "profile",
+                "project" => "project",
+                "decision" => "decision",
+                "workflow" => "workflow",
+                other => {
+                    return Err(format!(
+                    "unknown kind {other:?}; use preference, profile, project, decision, or workflow"
+                ))
+                }
+            };
+            let id = knowledge::add(&conn, &words.join(" "), kind, project, private)?;
+            println!(
+                "mw: knowledge #{id} saved{}.",
+                if private { " (private)" } else { "" }
+            );
+        }
+        Some("list") => {
+            let approved = knowledge::list(&conn, "approved", 500)?;
+            if approved.is_empty() {
+                println!("mw: nothing approved yet; see `mw knowledge pending`.");
+            }
+            show(&approved);
+        }
+        Some("search") => show(&knowledge::readable(&conn, access, &words.join(" "), 50)?),
+        Some("export") => {
+            let pack = knowledge::context_pack(&conn, access, client.unwrap_or("export"))?;
+            match into {
+                // Only the generated block changes; the rest of the file is
+                // the person's own and is written back untouched.
+                Some(file) => {
+                    let existing = fs::read_to_string(file).unwrap_or_default();
+                    fs::write(file, knowledge::pack_into(&existing, &pack))
+                        .map_err(|e| format!("failed to write {file}: {e}"))?;
+                    println!("mw: wrote the knowledge block in {file}; the rest of the file is unchanged.");
+                }
+                None => print!("{pack}"),
+            }
+        }
+        Some("rm") if words.len() == 1 => {
+            let id: i64 = words[0]
+                .parse()
+                .map_err(|_| format!("invalid id {:?}", words[0]))?;
+            knowledge::delete(&conn, id)?;
+            println!("mw: knowledge #{id} deleted.");
+        }
+        Some("doctor") => {
+            let counts = knowledge::counts(&conn)?;
+            if counts.is_empty() {
+                println!("knowledge: empty; `mw knowledge import` proposes statements from your conversations");
+            }
+            for (status, n) in counts {
+                println!("knowledge: {n} {status}");
+            }
+            println!(
+                "limits: project and private limits decide what a configured client is shown.\n        \
+                 They are not a security boundary: any program running as you can read the store file."
+            );
+        }
+        _ => return Err(KNOWLEDGE_USAGE.to_string()),
+    }
+    Ok(())
 }
 
 /// This user's shell history file: `$HISTFILE` when exported, else the file
@@ -2856,6 +3224,19 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
     let conn = open_session_db()?;
     conn.execute("ATTACH DATABASE ?1 AS src", params![src_str])
         .map_err(|err| format!("failed to attach {src_str}: {err}"))?;
+
+    // A store from a newer MemoryWhale can hold columns and meanings this
+    // binary does not know. Reading it as if it did would merge it wrongly.
+    let theirs: i64 = conn
+        .query_row("PRAGMA src.user_version", [], |row| row.get(0))
+        .unwrap_or(0);
+    if theirs > memorywhale_cli::LATEST_SCHEMA_VERSION {
+        return Err(format!(
+            "{src_str} was written by a newer MemoryWhale (store format {theirs}; this mw {} reads up to {}). Upgrade this machine first. Nothing was imported.",
+            env!("CARGO_PKG_VERSION"),
+            memorywhale_cli::LATEST_SCHEMA_VERSION
+        ));
+    }
 
     // A DB written by one CLI binary may only have the tables that binary uses.
     let src_has = |table: &str| -> bool {
@@ -3833,6 +4214,11 @@ fn review_contradiction_flag(action: &str, id: &str) -> Result<(), String> {
 }
 
 fn search_memory(args: &[String]) -> Result<(), String> {
+    if let Some(at) = args.iter().position(|a| a == "--on") {
+        let host = args.get(at + 1).ok_or("--on needs an SSH host")?;
+        let rest: Vec<String> = [&args[..at], &args[at + 2..]].concat();
+        return search_on_host(host, &rest);
+    }
     let (scope, args) = Scope::take(args)?;
     let (ranking, args) = take_ranking(&args)?;
     let explain = args.iter().any(|a| a == "--explain");
@@ -3875,7 +4261,7 @@ fn search_memory(args: &[String]) -> Result<(), String> {
         || filters.after.is_some();
     if query.is_empty() && !has_filter {
         return Err(
-            "usage: mw search <text> [--mode evidence|lessons|recipes|failures] [--ranking default|bayesian] [--use-feedback] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]"
+            "usage: mw search <text> [--mode evidence|lessons|recipes|failures] [--ranking default|bayesian] [--use-feedback] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d] [--on SSH-HOST]"
                 .to_string(),
         );
     }

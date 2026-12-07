@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: dbc21536a24af4ca6e3711d7bb401c20f07afe065ac2052985d6c72edef41900 -->
+<!-- README-SOURCE-SHA256: 7e5b0dafe2e5474e87b055d357c8187e8a3a7a414aca27a42d01ff89bc842c7b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 標誌" width="160" />
@@ -34,10 +34,16 @@ MemoryWhale 會記下你除錯時實際發生的事：執行過的指令、輸�
 > 在一項針對專案特定 bug 的對照評估中，代理在沒有記憶時解決了 **25%** 的問題，有記憶時則解決了 **96%**。
 > 這些是用來展示運作機制的合成任務，並非實地研究；詳見[評測方式](../../benchmarks/README.md)。
 
-**MemoryWhale 0.29.0: A Head Start · 2026 年 11 月 19 日。**
-CLI、Web 介面與桌面應用程式共用同一個產品版本 0.29.0；可重複使用的 Rust 核心則是 0.13.0。
-升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md)。
+**MemoryWhale 0.36.0: Ask the Other Machine · 2026 年 12 月 6 日。**
+CLI、Web 介面與桌面應用程式共用同一個產品版本 0.36.0；可重複使用的 Rust 核心則是 0.14.1。
+升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md)。
 開啟資料儲存區時，其 schema 會從 10 遷移到 17。
+
+**知識記憶（選用）。** `mw knowledge import` 會帶入你已經告訴過 Claude Code、Codex、ChatGPT 和 Claude 的內容，並提出語句供你核准。詳見[知識記憶](../../docs/reference/knowledge.md)。
+
+<p align="center">
+  <img src="../../assets/desktop-knowledge.png" alt="桌面應用程式的 Knowledge 頁面，帶有匯入對話的按鈕和等待核准的陳述。" width="820" />
+</p>
 
 <p align="center">
   <img src="../../assets/stopped-before-it-runs.gif" alt="用 mw remember 儲存一則經驗；當代理要執行含有該文字的指令時，執行前掛鉤會攔下它，並把這則經驗當作理由。" width="820" />
@@ -50,6 +56,7 @@ CLI、Web 介面與桌面應用程式共用同一個產品版本 0.29.0；可重
 
 - **記住實際發生過的事。** 保留指令、環境、輸出、失敗與學到的經驗，而不只是 Shell 歷史裡的一行指令。
 - **多個程式開發代理共用同一份記憶。** 任何相容的 stdio MCP 用戶端，都能透過 `mw-mcp` 讀寫同一份本機記憶。
+- **適用於任何模型。** MemoryWhale 在你的機器上儲存與搜尋，不呼叫任何模型，所以無論你的程式開發代理執行的是 Claude、GPT、Gemini，還是 Amazon Ergo 這類開放權重模型，用法都一樣。關鍵在於[代理整合](../../integrations/README.md)，而不是模型。
 - **開發歷史留在本機。** 使用 MemoryWhale 不需要帳號、不需要託管服務，也不會有按 token 計費的記憶費用。
 
 MemoryWhale 記錄的是開發經驗，而不是所有東西。它是一層除錯記憶，不是自主運作的程式開發代理、
@@ -104,6 +111,10 @@ Windows 使用者可以在 [WSL](https://learn.microsoft.com/windows/wsl/) 裡�
 套件安裝、PATH 設定與各平台注意事項，請見[入門指南](../../docs/guides/getting-started.md)。
 
 **桌面應用程式。** 想用視窗而不是終端機的話，MemoryWhale 應用程式會顯示代理被告知了什麼、背後的指令與輸出，以及你的經驗，並常駐選單列，告訴你每一則新提示。從 0.23 起隨每個版本推出；請見[桌面應用程式指南](../../docs/guides/desktop.md)。
+
+<p align="center">
+  <img src="../../assets/desktop-home.png" alt="MemoryWhale 桌面應用程式的首頁，顯示指令、失敗和經驗的數量。" width="820" />
+</p>
 
 ## 60 秒上手範例
 

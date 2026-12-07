@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: dbc21536a24af4ca6e3711d7bb401c20f07afe065ac2052985d6c72edef41900 -->
+<!-- README-SOURCE-SHA256: 7e5b0dafe2e5474e87b055d357c8187e8a3a7a414aca27a42d01ff89bc842c7b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 标志" width="160" />
@@ -34,9 +34,15 @@ MemoryWhale 记录调试时真正发生过的事情：命令、输出、失败�
 > 在一项针对项目特定 bug 的对照评测中，智能体在没有记忆时解决了 **25%** 的问题，有记忆时解决了 **96%**。
 > 这些是用于演示其机制的合成任务，并非实地研究；详见[测评方法](../../benchmarks/README.md)。
 
-**MemoryWhale 0.29.0: A Head Start · 2026 年 11 月 19 日。**
-CLI、Web 界面和桌面应用共用产品版本号 0.29.0；可复用的 Rust 核心版本为 0.13.0。
-升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md)。打开存储库时，其 schema 会从 10 迁移到 17。
+**MemoryWhale 0.36.0: Ask the Other Machine · 2026 年 12 月 6 日。**
+CLI、Web 界面和桌面应用共用产品版本号 0.36.0；可复用的 Rust 核心版本为 0.14.1。
+升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md)。打开存储库时，其 schema 会从 10 迁移到 17。
+
+**知识记忆（可选）。** `mw knowledge import` 会带入你已经告诉过 Claude Code、Codex、ChatGPT 和 Claude 的内容，并提出语句供你批准。详见[知识记忆](../../docs/reference/knowledge.md)。
+
+<p align="center">
+  <img src="../../assets/desktop-knowledge.png" alt="桌面应用的 Knowledge 页面，带有导入对话的按钮和等待批准的陈述。" width="820" />
+</p>
 
 <p align="center">
   <img src="../../assets/stopped-before-it-runs.gif" alt="用 mw remember 保存一条经验；当智能体要运行包含该文本的命令时，运行前钩子会拦下它，并把这条经验作为理由。" width="820" />
@@ -49,6 +55,7 @@ CLI、Web 界面和桌面应用共用产品版本号 0.29.0；可复用的 Rust 
 
 - **记住真正发生过的事情。** 把命令、环境、输出、失败和经验完整保存下来，而不只是 Shell 历史里的一行记录。
 - **多个编程智能体共用一份记忆。** 任何兼容 stdio MCP 的客户端都能通过 `mw-mcp` 读写同一份本地记忆。
+- **适用于任何模型。** MemoryWhale 在你的机器上存储和搜索，不调用任何模型，所以无论你的编程智能体运行的是 Claude、GPT、Gemini，还是 Amazon Ergo 这样的开放权重模型，用法都一样。关键在于[智能体集成](../../integrations/README.md)，而不是模型。
 - **开发历史留在本地。** MemoryWhale 不需要账号，不依赖托管服务，也没有按 Token 计费的记忆费用。
 
 MemoryWhale 只记录开发经验，而不是事无巨细什么都记。它是一层调试记忆，不是自主编程智能体，
@@ -103,6 +110,10 @@ Windows 用户可以在 [WSL](https://learn.microsoft.com/windows/wsl/) 中运�
 包管理器安装、PATH 设置和各平台注意事项见[入门指南](../../docs/guides/getting-started.md)。
 
 **桌面应用。** 想用窗口而不是终端的话，MemoryWhale 应用会显示智能体被告知了什么、背后的命令和输出，以及你的经验，并常驻菜单栏，告诉你每一条新提示。从 0.23 起随每个版本发布；见[桌面应用指南](../../docs/guides/desktop.md)。
+
+<p align="center">
+  <img src="../../assets/desktop-home.png" alt="MemoryWhale 桌面应用的主页，显示命令、失败和经验的数量。" width="820" />
+</p>
 
 ## 60 秒示例
 

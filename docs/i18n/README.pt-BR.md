@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: dbc21536a24af4ca6e3711d7bb401c20f07afe065ac2052985d6c72edef41900 -->
+<!-- README-SOURCE-SHA256: 7e5b0dafe2e5474e87b055d357c8187e8a3a7a414aca27a42d01ff89bc842c7b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo do MemoryWhale" width="160" />
@@ -39,10 +39,16 @@ Funciona com 19 agentes de programação via MCP, sem conta e sem enviar nada.
 > mecanismo, não um estudo de campo. Veja
 > [como foi medido](../../benchmarks/README.md).
 
-**MemoryWhale 0.29.0: A Head Start · 19 de novembro de 2026.**
-A CLI, a interface web e o app desktop compartilham a versão de produto 0.29.0;
-o núcleo Rust reutilizável está na versão 0.13.0. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md)
+**MemoryWhale 0.36.0: Ask the Other Machine · 6 de dezembro de 2026.**
+A CLI, a interface web e o app desktop compartilham a versão de produto 0.36.0;
+o núcleo Rust reutilizável está na versão 0.14.1. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md)
 para o guia de atualização. Ao abrir uma base, ela é migrada do schema 10 para o 17.
+
+**Memória de conhecimento, opcional.** `mw knowledge import` traz o que você já disse ao Claude Code, Codex, ChatGPT e Claude, e propõe afirmações para você aprovar. Consulte [memória de conhecimento](../../docs/reference/knowledge.md).
+
+<p align="center">
+  <img src="../../assets/desktop-knowledge.png" alt="A página Knowledge do aplicativo de desktop, com o botão de importar conversas e afirmações aguardando aprovação." width="820" />
+</p>
 
 <p align="center">
   <img src="../../assets/stopped-before-it-runs.gif" alt="Uma lição é salva com mw remember; quando um agente vai executar um comando que contém esse texto, o hook de pré-execução o interrompe e apresenta a lição como motivo." width="820" />
@@ -57,6 +63,7 @@ Muitas tarefas não exigem Rust, incluindo revisões de tradução e correções
   saída, a falha e a lição, não apenas uma linha do histórico do shell.
 - **Use uma só memória entre agentes de programação.** Qualquer cliente MCP
   stdio compatível pode ler e gravar na mesma memória local por meio de `mw-mcp`.
+- **Funciona com qualquer modelo.** O MemoryWhale armazena e pesquisa na sua máquina sem chamar nenhum modelo, então funciona do mesmo jeito quer o seu agente de programação use Claude, GPT, Gemini ou um modelo de pesos abertos como o Amazon Ergo. O que importa é a [integração com o agente](../../integrations/README.md), não o modelo.
 - **Mantenha o histórico de desenvolvimento local.** O MemoryWhale funciona sem
   conta, sem serviço hospedado e sem cobrança de memória por token.
 
@@ -125,6 +132,10 @@ No Windows, você pode usar o MemoryWhale dentro do
 pacotes, configuração do PATH e observações sobre cada plataforma.
 
 **App desktop.** Se você prefere uma janela a um terminal, o app do MemoryWhale mostra o que foi dito aos seus agentes, os comandos e a saída por trás, e as suas lições, e fica na barra de menus para anunciar cada aviso novo. Ele sai com cada versão a partir da 0.23; veja o [guia do app desktop](../../docs/guides/desktop.md).
+
+<p align="center">
+  <img src="../../assets/desktop-home.png" alt="A página inicial do aplicativo de desktop MemoryWhale, com a contagem de comandos, falhas e lições." width="820" />
+</p>
 
 ## Exemplo em sessenta segundos
 

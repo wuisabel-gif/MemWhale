@@ -33,22 +33,24 @@ fn run() -> Result<(), String> {
             }
             "--from-hook" => {
                 let name = args.next().ok_or_else(|| {
-                    "mw-remember --from-hook requires claude, codex, gemini, rho, cursor, or codewhale"
+                    "mw-remember --from-hook requires claude, codex, gemini, kiro, pi, rho, cursor, or codewhale"
                         .to_string()
                 })?;
                 from_hook = Some(Agent::parse(&name).ok_or_else(|| {
-                    format!("unknown hook client {name:?}; use claude, codex, gemini, rho, cursor, or codewhale")
+                    format!("unknown hook client {name:?}; use claude, codex, gemini, kiro, pi, rho, cursor, or codewhale")
                 })?);
             }
             "--before-hook" => {
                 let name = args.next().ok_or_else(|| {
-                    "mw-remember --before-hook requires claude or codex".to_string()
+                    "mw-remember --before-hook requires claude, codex, kiro, or pi".to_string()
                 })?;
                 before_hook = Some(
                     Agent::parse(&name)
-                        .filter(|agent| matches!(agent, Agent::Claude | Agent::Codex))
+                        .filter(|agent| matches!(agent, Agent::Claude | Agent::Codex | Agent::Kiro | Agent::Pi))
                         .ok_or_else(|| {
-                            format!("unknown pre-run hook client {name:?}; use claude or codex")
+                            format!(
+                                "unknown pre-run hook client {name:?}; use claude, codex, kiro, or pi"
+                            )
                         })?,
                 );
             }
@@ -94,11 +96,11 @@ fn run() -> Result<(), String> {
         run_from_hook(agent);
         return Ok(());
     }
-    if before_hook.is_some() {
+    if let Some(agent) = before_hook {
         if record_flags || !command_parts.is_empty() {
             return Err("mw-remember --before-hook cannot be mixed with other options".to_string());
         }
-        run_before_hook();
+        run_before_hook(agent);
         return Ok(());
     }
 
@@ -150,7 +152,7 @@ fn run_from_hook(agent: Agent) {
 /// reason to the model, which rewrites; the same command sent again runs).
 /// Otherwise it prints a context note when MemoryWhale has a saved lesson or
 /// a confirmed fix for a recent failure of the same program here.
-fn run_before_hook() {
+fn run_before_hook(agent: Agent) {
     if env::var("MEMORYWHALE_HOOK_FEEDBACK").is_ok_and(|v| v == "0") {
         return;
     }
@@ -179,6 +181,11 @@ fn run_before_hook() {
                 }
             })
         );
+        return;
+    }
+    // Pi's `tool_call` can stop a call but cannot hand the model a note, so
+    // none is made for it: a note nobody reads would still count as shown.
+    if agent == Agent::Pi {
         return;
     }
     if let Some(note) = memorywhale_cli::recall_before(&conn, &command, cwd.as_deref()) {
@@ -313,6 +320,6 @@ fn print_help() {
     println!(
         "mw-remember --cwd <path> --exit-code <code> --stdout <text> --stderr <text> --notes <text> --capture-kind <full|hook> -- <command> [args...]\n\
          mw-remember --from-hook claude|codex|gemini|rho|cursor|codewhale   read that client's hook JSON from stdin\n\
-         mw-remember --before-hook claude|codex   warn before a command that failed here and has a known fix"
+         mw-remember --before-hook claude|codex|kiro|pi   warn before a command that failed here and has a known fix (pi: stop only)"
     );
 }

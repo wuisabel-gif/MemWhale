@@ -3,6 +3,188 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.36.0] — Ask the Other Machine — December 6, 2026
+
+Product `0.36.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.36.0.md).
+
+### Added
+
+- `mw search --on <ssh-host>` runs the search on another machine over SSH and prints its results here. Nothing is copied either way and the local store is not opened. (#623)
+- An offline asset test for the Pi integration runs in CI. Thanks @jseiden12. (#624)
+- `scripts/prepare-release.py` and `docs/project/RELEASING.md`. (#622)
+
+### Changed
+
+- Tauri is 2.13.0 on both the JavaScript and Rust sides; other dependencies updated. (#594, #595, #620)
+- `CONTRIBUTING.md` and `AGENTS.md` say no reply is needed before starting on an issue. (#633)
+
+### Fixed
+
+- `mw push` reads the other machine's version correctly when its login shell prints a banner first. (#623)
+- `mw push` and `mw pull` refuse an empty host or one that starts with `-` before `ssh` starts. Thanks @jseiden12. (#634)
+- Shell completions offer `codex`, `gemini`, `pi`, and `kiro` for the `agent:` search filter. Thanks @Ryuto-dev. (#632)
+
+## [0.35.1] — Who Said What — December 4, 2026
+
+Product `0.35.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.35.1.md).
+
+### Changed
+
+- A lesson saved by running `mw remember` in a Codex shell is credited to `codex`. Thanks @stan270. (#617)
+
+### Fixed
+
+- Knowledge import from Waku reads only locally typed messages, so a message someone else sent the agent through a gateway is not proposed. Thanks @stan270. (#618)
+
+## [0.35.0] — Read-Only Views — December 3, 2026
+
+Product `0.35.0`; `memorywhale-core` `0.14.1`; SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.35.0.md).
+
+### Added
+
+- Kiro integration: a guide, MCP setup, and hooks for the stop before a command runs and for command capture. Written from Kiro's documentation and not yet run in Kiro. (#601)
+- `mw snapshot` in the `mw` man page and in the bash and zsh completions. Thanks @hyinorbit-code. (#614)
+- The README says MemoryWhale works with any model. Thanks @Mazen-alshryfy. (#613)
+
+### Changed
+
+- Dashboard pages open the store read-only; creating or upgrading a store happens once, when `mw-serve` starts. (#599)
+- The JSON API's endpoints open the store read-only. Thanks @Mazen-alshryfy. (#612)
+- `memorywhale-core` 0.14.1 adds `kiro` to the supported agents. (#601)
+
+## [0.34.1] — Knowledge Completions — December 2, 2026
+
+Product `0.34.1`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.34.1.md).
+
+### Added
+
+- Bash and zsh completion for `mw knowledge`, its subcommands, and their flags. Thanks @sugarzzzcccsss. (#591)
+- Tests for the desktop app's Lessons page. Thanks @sugarzzzcccsss. (#593)
+
+### Changed
+
+- A Claude Code project's name is looked up once per import, not once per memory file. Thanks @sugarzzzcccsss. (#592)
+
+## [0.34.0] — Safer Between Machines — December 1, 2026
+
+Product `0.34.0`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.34.0.md).
+
+### Added
+
+- `mw snapshot <file>` writes a clean copy of the store, safe to take while it is in use. (#585)
+- Every `mw knowledge` subcommand and flag in the CLI reference and the `mw` man page. Thanks @md1qamar. (#586, #587, #588)
+
+### Changed
+
+- `mw pull <host>` copies a snapshot the other machine makes, not its live store file. (#585)
+- `mw push <host>` checks the other machine's version first and refuses, before sending anything, when it is older. (#585)
+- `mw import` refuses a store written by a newer MemoryWhale. (#585)
+
+### Fixed
+
+- Running the test suite no longer opens the store in the default location; CI fails if a test writes under the home folder. (#584)
+- A failed remote import during `mw push` is reported as failed. (#585)
+
+## [0.33.0] — Community Contributions — December 1, 2026
+
+Product `0.33.0`; `memorywhale-core` `0.14.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.33.0.md).
+
+### Added
+
+- Knowledge import reads compressed Codex sessions (`rollout-*.jsonl.zst`) under `~/.codex/sessions` and `~/.codex/archived_sessions`. Thanks @Beehtrix. (#568)
+- The Pi extension captures and can stop Pi's `powershell` tool as well as `bash`. Thanks @jeetsghosh09. (#565)
+- `scripts/verify-pi.py --stuck-helper`. Thanks @Beehtrix. (#567)
+- A test for the Knowledge page's source labels. Thanks @jeetsghosh09. (#566)
+
+### Changed
+
+- Transcripts are read as a stream and parsed in batches, so a session of any length imports without being held in memory. (#569)
+- New dependency: `zstd`, with its bundled library. (#568)
+
+### Fixed
+
+- A Claude Code memory is filed under the folder its transcripts ran in, not a name guessed from the folder under `~/.claude/projects`. Thanks @jeetsghosh09. (#564)
+- The dashboard shows Pi, Codex CLI, and Gemini CLI with both memory access and capture. Thanks @agenticsymphony-tech. (#561)
+
+## [0.32.0] — A Newer SQLite — November 30, 2026
+
+Product `0.32.0`; `memorywhale-core` `0.14.0`; SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.32.0.md).
+
+### Changed
+
+- `rusqlite` 0.41 to 0.43, with the SQLite it bundles, in the core crate, the CLI, and the desktop app. (#560)
+- `memorywhale-core` 0.14.0: a breaking version for direct users of the crate, because its API takes a `rusqlite::Connection`. (#560)
+- `lucide-react` 1.76.0 to 1.77.0 in the desktop app. (#536)
+- Test and CI tooling: `jsdom` 29 to 31 and the Pullfrog action. (#535, #537)
+
+## [0.31.0] — Pi and Waku — November 29, 2026
+
+Product `0.31.0`; `memorywhale-core` `0.13.1`; SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.31.0.md).
+
+### Added
+
+- Pi coding agent capture: an opt-in Pi extension records each `bash` call Pi's model makes, with its exit code, marked as run by Pi. (#541)
+- Pi stop before a command runs: the same extension blocks, once, a command that a saved lesson names and gives the model the lesson. (#542)
+- Pi memory access through Pi's built-in MCP support, verified and documented. (#543)
+- Knowledge import reads a Waku Agent home: what you wrote to Waku and the facts it saved. (#539)
+- `scripts/verify-pi.py`, a repeatable offline check of Pi capture, the stop, and memory access.
+
+### Changed
+
+- `memorywhale-core` 0.13.1 adds `pi` to the supported agents. (#541)
+- The Waku guide, skill, and check are verified against Waku 0.1.19, where MCP tools load on demand. (#538)
+- The Waku guide says why Waku has no execution capture. (#540)
+- The README shows the desktop app's Home and Knowledge pages. (#532)
+
+### Fixed
+
+- A period inside a file name or version no longer cuts an imported statement short. (#533)
+- `cookie` bumped to 0.18.3 for RUSTSEC-2026-0594. (#534)
+
+## [0.30.0] — One Memory, Four Assistants — November 22, 2026
+
+Product `0.30.0`; `memorywhale-core` `0.13.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.30.0.md).
+
+### Added
+
+- Knowledge memory, opt-in: durable statements you approve, kept apart from debugging memory. `mw knowledge import` with no arguments reads Claude Code transcripts and memory files, Codex sessions, and any ChatGPT or Claude chat export in the downloads folder, and proposes statements for review. (#523, #525)
+- `mw knowledge pending`, `approve`, `keep`, `reject`, `add`, `list`, `search`, `rm`, and `doctor`. Nothing is used until approved, and a rejected statement is never proposed again. (#525)
+- `mw knowledge export` prints approved statements as a context block, and `--into FILE` writes that block into an instruction file, changing only its own marked section. (#525, #527)
+- A Knowledge page in the desktop app with an "Import my conversations" button, a review list, and a copyable context block. (#526)
+- Guides for importing ChatGPT and Claude chat data exports. (#528)
+
+## [0.29.1] — Patched Dependencies — November 22, 2026
+
+Product `0.29.1`; `memorywhale-core` `0.13.0` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.29.1.md).
+
+### Security
+
+- The desktop app's `url` dependency moves from 2.5.8 to 2.5.9 for RUSTSEC-2026-0592, a stack overflow in `Url::origin()` on nested `blob:` URLs. The crate reaches the desktop app through Tauri; the CLI does not use it. (#520)
+
+### Changed
+
+- Patch updates to Tauri and its plugins, `ureq`, `regex`, Vite, Vitest, Playwright, and other build and interface dependencies. (#518, #519)
+
 ## [0.29.0] — A Head Start — November 19, 2026
 
 Product `0.29.0`; `memorywhale-core` `0.13.0` (unchanged); SQLite schema `17` (unchanged).

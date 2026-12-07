@@ -37,10 +37,16 @@ account and nothing uploaded.
 > demonstrate the mechanism, not a field study; see
 > [how it was measured](benchmarks/README.md).
 
-**MemoryWhale 0.29.0: A Head Start · November 19, 2026.**
-The CLI, web UI, and desktop app share product version 0.29.0; the reusable
-Rust core is version 0.13.0. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md)
+**MemoryWhale 0.36.0: Ask the Other Machine · December 6, 2026.**
+The CLI, web UI, and desktop app share product version 0.36.0; the reusable
+Rust core is version 0.14.1. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md)
 for the upgrade guide. Opening a store migrates it from schema 10 to 17.
+
+**Knowledge memory, opt-in.** `mw knowledge import` brings in what you have already told Claude Code, Codex, ChatGPT, and Claude, and proposes statements for you to approve. See [knowledge memory](docs/reference/knowledge.md).
+
+<p align="center">
+  <img src="assets/desktop-knowledge.png" alt="The Knowledge page of the desktop app, with an Import my conversations button and statements waiting for approval." width="820" />
+</p>
 
 <p align="center">
   <img src="assets/stopped-before-it-runs.gif" alt="A lesson is saved with mw remember; when an agent is about to run a command containing that text, the pre-run hook stops it and gives the lesson as the reason." width="820" />
@@ -55,6 +61,10 @@ Many tasks need no Rust, including translation reviews and documentation fixes.
   output, failure, and lesson—not only a shell-history line.
 - **Use one memory across coding agents.** Any compatible stdio MCP client can
   read and write the same local memory through `mw-mcp`.
+- **Works with any model.** MemoryWhale stores and searches on your machine
+  without calling any model, so it works the same whether your coding agent runs
+  Claude, GPT, Gemini, or an open-weight model such as Amazon Ergo. What matters
+  is the [agent integration](integrations/README.md), not the model.
 - **Keep development history local.** MemoryWhale works without an account,
   hosted service, or per-token memory bill.
 
@@ -122,6 +132,10 @@ PATH setup, and platform notes.
 what your agents were told, the commands and output behind it, and your
 lessons, and stays in the menu bar to announce each new note. It ships with
 each release from 0.23 on; see the [desktop guide](docs/guides/desktop.md).
+
+<p align="center">
+  <img src="assets/desktop-home.png" alt="The Home page of the MemoryWhale desktop app, with counts of commands, failures, and lessons." width="820" />
+</p>
 
 ## Sixty-second example
 

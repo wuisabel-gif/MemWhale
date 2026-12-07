@@ -10,14 +10,47 @@ _mw_complete() {
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
-list show mark remember memory rm prune audit share handoff discard replay demo \
-export import push pull context agent ask search explain link unlink links \
+list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
+export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi
 
   case "${COMP_WORDS[1]}" in
+    knowledge)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "import pending approve keep reject add list search export rm doctor" -- "$cur") )
+      else
+        case "${COMP_WORDS[2]}" in
+          import)
+            COMPREPLY=( $(compgen -f -- "$cur") )
+            ;;
+          approve|keep|reject)
+            [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "all" -- "$cur") )
+            ;;
+          add)
+            case "$prev" in
+              --kind|--project) return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--kind --project --private" -- "$cur") )
+            ;;
+          search)
+            case "$prev" in
+              --project) return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--project --private" -- "$cur") )
+            ;;
+          export)
+            case "$prev" in
+              --project|--client) return ;;
+              --into) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--project --client --into --private" -- "$cur") )
+            ;;
+        esac
+      fi
+      ;;
     global)
       [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "on off status" -- "$cur") )
       ;;
@@ -124,22 +157,38 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
       hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]')"
       COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
       ;;
+    snapshot)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        local path native_filenames=0
+        if compopt -o filenames 2>/dev/null; then
+          native_filenames=1
+        fi
+        while IFS= read -r path; do
+          if [ "$native_filenames" -eq 0 ]; then
+            printf -v path '%q' "$path"
+          fi
+          COMPREPLY+=("$path")
+        done < <(compgen -f -- "$cur")
+      fi
+      ;;
     context)
       COMPREPLY=( $(compgen -W "--last-error --limit project:" -- "$cur") )
       ;;
     search)
       case "$prev" in
-        --project|--machine|--since) return ;;
-        agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale terminal" -- "$cur") ); return ;;
+        --project|--machine|--since|--on) return ;;
+        --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
+        --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
+        agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;
         source:) COMPREPLY=( $(compgen -W "command session note document conversation" -- "$cur") ); return ;;
         :)
           case "${COMP_WORDS[COMP_CWORD-2]}" in
-            agent) COMPREPLY=( $(compgen -W "claude rho cursor codewhale terminal" -- "$cur") ); return ;;
+            agent) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;
             source) COMPREPLY=( $(compgen -W "command session note document conversation" -- "$cur") ); return ;;
           esac
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--explain --project --machine --since tag: source:command source:session source:note source:document source:conversation agent:claude agent:rho agent:cursor agent:codewhale agent:terminal before: after: limit:" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--explain --mode --ranking --use-feedback --on --project --machine --since tag: source:command source:session source:note source:document source:conversation agent:claude agent:rho agent:cursor agent:codewhale agent:codex agent:gemini agent:pi agent:kiro agent:terminal before: after: limit:" -- "$cur") )
       # Readline treats ':' as a word break by default; do not insert it twice.
       if [[ "$cur" == *:* && "$COMP_WORDBREAKS" == *:* ]]; then
         COMPREPLY=( "${COMPREPLY[@]#${cur%:*}:}" )

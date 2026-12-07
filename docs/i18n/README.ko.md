@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: dbc21536a24af4ca6e3711d7bb401c20f07afe065ac2052985d6c72edef41900 -->
+<!-- README-SOURCE-SHA256: 7e5b0dafe2e5474e87b055d357c8187e8a3a7a414aca27a42d01ff89bc842c7b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 로고" width="160" />
@@ -34,10 +34,16 @@ MCP를 통해 19개 코딩 에이전트와 함께 사용할 수 있으며, 계�
 > 프로젝트 고유 버그를 대상으로 한 통제된 평가에서 에이전트는 메모리 없이는 과제의 **25%**, 메모리가 있을 때는 **96%** 해결했습니다.
 > 이는 동작 원리를 보여 주기 위한 합성 과제이며 현장 연구가 아닙니다. 자세한 내용은 [측정 방법](../../benchmarks/README.md)을 참고하세요.
 
-**MemoryWhale 0.29.0: A Head Start · 2026년 11월 17일**
-CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.29.0을 함께 사용하며, 재사용 가능한 Rust 코어는 0.13.0입니다.
-업그레이드 방법은 [릴리스 노트](https://github.com/wuisabel-gif/MemWhale/blob/v0.29.0/docs/releases/0.29.0.md)를 참고하세요.
+**MemoryWhale 0.36.0: Ask the Other Machine · 2026년 12월 6일**
+CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.36.0을 함께 사용하며, 재사용 가능한 Rust 코어는 0.14.1입니다.
+업그레이드 방법은 [릴리스 노트](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.0/docs/releases/0.36.0.md)를 참고하세요.
 스토어를 열면 스키마가 10에서 17로 마이그레이션됩니다.
+
+**지식 메모리(선택 사항).** `mw knowledge import`는 Claude Code, Codex, ChatGPT, Claude에 이미 말한 내용을 가져와 승인할 문장을 제안합니다. [지식 메모리](../../docs/reference/knowledge.md)를 참고하세요.
+
+<p align="center">
+  <img src="../../assets/desktop-knowledge.png" alt="데스크톱 앱의 Knowledge 페이지. 대화 가져오기 버튼과 승인을 기다리는 문장이 보입니다." width="820" />
+</p>
 
 <p align="center">
   <img src="../../assets/stopped-before-it-runs.gif" alt="mw remember로 교훈을 저장하면, 에이전트가 그 텍스트가 들어간 명령을 실행하려 할 때 실행 전 훅이 명령을 멈추고 교훈을 이유로 알려 줍니다." width="820" />
@@ -50,6 +56,7 @@ CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.29.0을 함께 사용하며, �
 
 - **실제로 일어난 일을 기억합니다.** 셸 히스토리 한 줄이 아니라 명령, 환경, 출력, 실패, 그리고 거기서 얻은 교훈까지 남깁니다.
 - **여러 코딩 에이전트가 하나의 메모리를 씁니다.** 호환되는 stdio MCP 클라이언트라면 어느 것이든 `mw-mcp`를 통해 같은 로컬 메모리를 읽고 쓸 수 있습니다.
+- **어떤 모델과도 작동합니다.** MemoryWhale은 어떤 모델도 호출하지 않고 사용자의 컴퓨터에서 저장하고 검색합니다. 그래서 코딩 에이전트가 Claude, GPT, Gemini를 쓰든 Amazon Ergo 같은 오픈 웨이트 모델을 쓰든 똑같이 작동합니다. 중요한 것은 모델이 아니라 [에이전트 통합](../../integrations/README.md)입니다.
 - **개발 이력은 로컬에 남습니다.** 계정도, 호스팅 서비스도, 토큰당 메모리 요금도 필요 없습니다.
 
 MemoryWhale은 모든 것을 기록하지 않고 개발 경험만 기록합니다. 디버깅용 메모리 계층일 뿐,
@@ -104,6 +111,10 @@ Windows에서는 [WSL](https://learn.microsoft.com/windows/wsl/)에서 MemoryWha
 패키지 설치, PATH 설정, 플랫폼별 참고 사항은 [시작 가이드](../../docs/guides/getting-started.md)에 정리되어 있습니다.
 
 **데스크톱 앱.** 터미널 대신 창을 원한다면, MemoryWhale 앱이 에이전트가 무엇을 전달받았는지, 그 뒤의 명령과 출력, 그리고 여러분의 교훈을 보여 주고, 메뉴 막대에 머물며 새 알림마다 알려 줍니다. 0.23부터 모든 릴리스와 함께 나옵니다. [데스크톱 가이드](../../docs/guides/desktop.md)를 참고하세요.
+
+<p align="center">
+  <img src="../../assets/desktop-home.png" alt="MemoryWhale 데스크톱 앱의 홈 페이지. 명령, 실패, 교훈의 수가 보입니다." width="820" />
+</p>
 
 ## 60초 만에 살펴보기
 
