@@ -45,7 +45,7 @@ impl Machines {
         // ssh <host> <command>: run it here, as the other machine. Like a real
         // login shell on some machines, it prints a banner first.
         let ssh = format!(
-            "#!/bin/sh\necho 'login banner: 3 HOUR TIME WARNING'\nMEMORYWHALE_DATA_DIR='{there}' PATH='{bin}':\"$PATH\" exec sh -c \"$2\"\n",
+            "#!/bin/sh\ncase \"$1\" in unreachable) exit 255;; esac\necho 'login banner: 3 HOUR TIME WARNING'\nMEMORYWHALE_DATA_DIR='{there}' PATH='{bin}':\"$PATH\" exec sh -c \"$2\"\n",
             there = root.join("there").display(),
             bin = remote_path,
         );
@@ -305,4 +305,16 @@ fn search_on_a_machine_without_memorywhale_says_so() {
     let m = Machines::new("search-old", Some("mw 0.1.0"));
     let (ok, out) = m.mw("here", &["search", "--on", "other", "anything"]);
     assert!(ok && out.contains("older MemoryWhale"), "{out}");
+}
+
+#[test]
+fn search_on_an_unreachable_machine_says_ssh_failed() {
+    let m = Machines::new("search-unreachable", None);
+    let (ok, out) = m.mw("here", &["search", "--on", "unreachable", "anything"]);
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("ssh did not reach it") && !out.contains("did not answer there"),
+        "{out}"
+    );
+    assert!(!m.root.join("here/memorywhale.sqlite3").exists());
 }
