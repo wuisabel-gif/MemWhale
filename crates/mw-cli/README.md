@@ -1,6 +1,6 @@
 # memorywhale-cli
 
-**MemoryWhale 0.36.1: Every Command in the Manual · December 6, 2026.**
+**MemoryWhale 0.36.2: Homebrew Brings the Manual · December 7, 2026.**
 
 Local-first terminal memory. Records commands, arguments, output, errors, and
 whole sessions into local SQLite, so what already failed stays searchable —
