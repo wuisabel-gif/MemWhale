@@ -1,0 +1,144 @@
+import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import App from "./App";
+import { goTo, noRuns, overview, respond } from "./test/helpers";
+import { invoke } from "./test/tauri";
+import type { Run } from "./types";
+
+beforeEach(() => {
+  invoke.mockReset();
+});
+
+afterEach(cleanup);
+
+const sampleRuns: Run[] = [
+  {
+    id: 1,
+    command: "cargo test",
+    cwd: "/repo",
+    agent: "claude",
+    exit_code: 0,
+    created_at: "2026-12-01T10:00:00Z",
+    notes: "",
+  },
+  {
+    id: 2,
+    command: "cargo build --release",
+    cwd: "/repo",
+    agent: "codex",
+    exit_code: 101,
+    created_at: "2026-12-01T11:00:00Z",
+    notes: "linker failed",
+  },
+];
+
+describe("Commands page", () => {
+  it("stays silent while list_runs is pending, then shows the empty state", async () => {
+    // Several components call list_runs (Home and Commands); resolve them all,
+    // since each effect run creates its own pending promise.
+    const resolvers: Array<(runs: Run[]) => void> = [];
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_lessons") return [];
+      if (command === "list_runs") {
+        return new Promise<Run[]>((resolve) => resolvers.push(resolve));
+      }
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Commands");
+
+    await waitFor(() => expect(invoke).toHaveBeenCalledWith("list_runs", expect.objectContaining({ failuresOnly: false, limit: 300 })));
+    expect(screen.queryByText(/No commands/)).toBeNull();
+
+    resolvers.forEach((resolve) => resolve([]));
+    // list_runs is debounced 150ms per effect run; give the update a moment.
+    await waitFor(() => expect(screen.getByText(/No commands yet/)).toBeTruthy(), { timeout: 2000 });
+  });
+
+  it("shows the no-match message when the filtered request returns nothing", async () => {
+    // The backend does the filtering; the page just renders what list_runs
+    // returns for the query it sent.
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_lessons") return [];
+      if (command === "list_runs") return sampleRuns;
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Commands");
+    await screen.findByText("cargo test");
+
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_lessons") return [];
+      if (command === "list_runs") return [];
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+    fireEvent.change(screen.getByPlaceholderText("Filter by command, error, folder…"), {
+      target: { value: "nothing-matches-this" },
+    });
+    expect(await screen.findByText("No commands match.")).toBeTruthy();
+  });
+
+  it("renders each run's command in a day group", async () => {
+    respond({ overview, recall_history: [], list_lessons: [], list_runs: sampleRuns });
+
+    render(<App />);
+    goTo("Commands");
+
+    expect(await screen.findByText("cargo test")).toBeTruthy();
+    expect(screen.getByText("cargo build --release")).toBeTruthy();
+    // The day label comes from Intl with the runtime locale, so match loosely.
+    expect(screen.getByText(/December 1/)).toBeTruthy();
+  });
+
+  it("re-requests with the filter text and the failures-only switch", async () => {
+    respond({ overview, recall_history: [], list_lessons: [], list_runs: sampleRuns });
+
+    render(<App />);
+    goTo("Commands");
+    await screen.findByText("cargo test");
+    invoke.mockClear();
+
+    fireEvent.change(screen.getByPlaceholderText("Filter by command, error, folder…"), {
+      target: { value: "cargo build" },
+    });
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "list_runs",
+        expect.objectContaining({ query: "cargo build", failuresOnly: false }),
+      ),
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Failures" }));
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith(
+        "list_runs",
+        expect.objectContaining({ query: "cargo build", failuresOnly: true }),
+      ),
+    );
+  });
+
+  it("shows an error banner when list_runs rejects", async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_lessons") return [];
+      if (command === "list_runs") throw new Error("list_runs query failed");
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Commands");
+
+    expect(await screen.findByText(/list_runs query failed/)).toBeTruthy();
+    expect(screen.queryByText(/No commands/)).toBeNull();
+    expect(invoke).toHaveBeenCalledWith("list_runs", expect.anything());
+  });
+});
