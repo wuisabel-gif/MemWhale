@@ -1,6 +1,6 @@
 [package]
 name = "memorywhale-cli"
-version = "0.36.0"
+version = "0.36.1"
 description = "MemoryWhale CLI — local-first terminal memory. Record commands, sessions, and output into local SQLite; browse them in a built-in web dashboard. Nothing is uploaded."
 authors = ["Isabel Wu <wuisabel@usc.edu>"]
 license = "MIT"
@@ -79,6 +79,8 @@ assets = [
     ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-remember", "644"],
     ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-serve", "644"],
     ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-view", "644"],
+    ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-screenshot", "644"],
+    ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-recover", "644"],
     ["../../linux/completions/_mw", "usr/share/zsh/vendor-completions/_mw", "644"],
     ["../../linux/completions/_mw-extra", "usr/share/zsh/vendor-completions/_mw-extra", "644"],
     ["shell/memorywhale.sh", "usr/share/memorywhale/", "644"],

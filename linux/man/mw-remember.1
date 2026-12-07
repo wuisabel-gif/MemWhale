@@ -1,4 +1,4 @@
-.TH MW-REMEMBER 1 "2026-12-06" "MemoryWhale 0.36.0" "User Commands"
+.TH MW-REMEMBER 1 "2026-12-06" "MemoryWhale 0.36.1" "User Commands"
 .SH NAME
 mw-remember \- record a single command run into local MemoryWhale storage
 .SH SYNOPSIS
@@ -19,6 +19,8 @@ mw-remember \- record a single command run into local MemoryWhale storage
 .br
 .B mw-remember --from-hook
 .B claude|rho|cursor|codewhale
+.br
+.BI "mw-remember --before-hook " "claude|codex|kiro|pi"
 .SH DESCRIPTION
 .B mw-remember
 stores one command run \(em its command and arguments, working directory,
@@ -73,6 +75,17 @@ capture plugin and a Codewhale host build supporting execution receipts.
 The base Codewhale MCP plugin remains hook-free; MCP access
 alone does not enable capture. No mw integrate codewhale capture installer
 command is provided.
+.TP
+.BI "--before-hook " "claude|codex|kiro|pi"
+Read the client's pre-run hook JSON from standard input.
+When an applicable saved lesson matches the command, print a
+.B PreToolUse
+JSON denial with the reason, which lets the client stop the tool call.
+Otherwise, for clients other than Pi, print a JSON context note when a saved
+lesson or a confirmed fix is relevant.
+Pi receives denials only.
+No output is printed when there is no applicable feedback.
+Do not combine this mode with manual-recording options or a command line.
 .TP
 .B --
 Everything after this is the command and its arguments.

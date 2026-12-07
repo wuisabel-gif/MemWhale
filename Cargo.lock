@@ -2365,7 +2365,7 @@ dependencies = [
 
 [[package]]
 name = "memorywhale"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2382,7 +2382,7 @@ dependencies = [
 
 [[package]]
 name = "memorywhale-cli"
-version = "0.36.0"
+version = "0.36.1"
 dependencies = [
  "chrono",
  "dirs",

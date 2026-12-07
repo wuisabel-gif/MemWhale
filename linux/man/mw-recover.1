@@ -3,18 +3,25 @@
 mw-recover \- recover interrupted MemoryWhale session recordings
 .SH SYNOPSIS
 .B mw-recover
+.RI [ --quiet ]
 .SH DESCRIPTION
 .B mw-recover
 scans the MemoryWhale sessions directory for recordings whose
 .BR mw (1)
 process was interrupted \(em by an SSH drop, a crash, or a sudden shutdown \(em
 before it could write its database row, and imports those transcripts into the
-local SQLite store. Already-saved sessions are left untouched. It takes no
-arguments and reports what, if anything, it recovered.
+local SQLite store. Already-saved sessions are left untouched. By default it
+reports what, if anything, it recovered.
 .PP
 The dashboard
 .RB ( mw-serve (1))
 runs the same recovery automatically on startup.
+.SH OPTIONS
+.TP
+.B --quiet
+On success, print only the number of recovered sessions to standard output,
+including zero when no session was recovered.
+Errors still go to standard error and return a nonzero status.
 .SH SEE ALSO
 .BR mw (1),
 .BR mw-serve (1),
