@@ -2,6 +2,11 @@
 # Install:  cp mw.bash ~/.local/share/bash-completion/completions/mw
 #       or: source it from ~/.bashrc
 
+# Host names from ~/.ssh/config, wildcard patterns left out.
+_mw_ssh_hosts() {
+  sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' "$HOME/.ssh/config" 2>/dev/null | tr ' ' '\n' | grep -v '[*?]'
+}
+
 _mw_complete() {
   local cur prev
   cur="${COMP_WORDS[COMP_CWORD]}"
@@ -209,10 +214,7 @@ compare timeline recall recipe retention contradictions \
       COMPREPLY=( $(compgen -f -- "$cur") )
       ;;
     push|pull)
-      # ssh hosts from ~/.ssh/config
-      local hosts
-      hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]')"
-      COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+      COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
       ;;
     snapshot)
       if [ "$COMP_CWORD" -eq 2 ]; then
@@ -233,7 +235,10 @@ compare timeline recall recipe retention contradictions \
       ;;
     search)
       case "$prev" in
-        --project|--machine|--since|--on) return ;;
+        --project|--machine|--since) return ;;
+        --on)
+          COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
+          return ;;
         --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
         --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
         agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;
