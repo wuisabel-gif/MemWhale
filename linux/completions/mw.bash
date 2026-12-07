@@ -2,6 +2,11 @@
 # Install:  cp mw.bash ~/.local/share/bash-completion/completions/mw
 #       or: source it from ~/.bashrc
 
+# Host names from ~/.ssh/config, wildcard patterns left out.
+_mw_ssh_hosts() {
+  sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' "$HOME/.ssh/config" 2>/dev/null | tr ' ' '\n' | grep -v '[*?]'
+}
+
 _mw_complete() {
   local cur prev
   cur="${COMP_WORDS[COMP_CWORD]}"
@@ -170,12 +175,7 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
       COMPREPLY=( $(compgen -f -- "$cur") )
       ;;
     push|pull)
-      # ssh hosts from ~/.ssh/config
-      local hosts
-      hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]' || true)"
-      if [ -n "$hosts" ]; then
-        COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
-      fi
+      COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
       ;;
     snapshot)
       if [ "$COMP_CWORD" -eq 2 ]; then
@@ -198,12 +198,7 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
       case "$prev" in
         --project|--machine|--since) return ;;
         --on)
-          # ssh hosts from ~/.ssh/config, shared with push|pull (issue #650)
-          local ssh_hosts
-          ssh_hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]' || true)"
-          if [ -n "$ssh_hosts" ]; then
-            COMPREPLY=( $(compgen -W "$ssh_hosts" -- "$cur") )
-          fi
+          COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
           return ;;
         --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
         --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
