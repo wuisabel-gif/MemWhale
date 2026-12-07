@@ -10,9 +10,10 @@ _mw_complete() {
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
-list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
+list show mark remember memory knowledge rm prune audit share handoff discard replay compare demo \
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
+timeline recall recipe retention contradictions \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi
@@ -220,6 +221,36 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
       ;;
     export)
       COMPREPLY=( $(compgen -W "project:" -- "$cur") )
+      ;;
+    recipe)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "save list show copy" -- "$cur") )
+      elif [ "${COMP_WORDS[2]}" = save ]; then
+        case "$prev" in
+          --run|--description|--criteria) return ;;
+          --cwd) COMPREPLY=( $(compgen -d -- "$cur") ); return ;;
+        esac
+        COMPREPLY=( $(compgen -W "--run --description --cwd --criteria" -- "$cur") )
+      fi
+      ;;
+    retention)
+      [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "report" -- "$cur") )
+      ;;
+    contradictions)
+      [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "list confirm reject" -- "$cur") )
+      ;;
+    timeline)
+      case "$prev" in
+        --project|--after|--before|--limit) return ;;
+        --type) COMPREPLY=( $(compgen -W "session command" -- "$cur") ); return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--project --after --before --type --limit" -- "$cur") )
+      ;;
+    recall)
+      case "$prev" in
+        --limit) return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--limit" -- "$cur") )
       ;;
   esac
 }

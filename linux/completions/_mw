@@ -48,6 +48,12 @@ _mw() {
     'integrate:configure client memory access, hooks, and skills'
     'feedback:record whether a memory was helpful, irrelevant, outdated, or contradicted'
     'case:create and export human-authored case files from recorded commands'
+    'compare:compare two command runs field by field'
+    'timeline:show recorded sessions and runs for one project'
+    'recall:list notes and warnings shown to an agent and their outcomes'
+    'recipe:save, list, inspect, or copy saved command recipes'
+    'retention:report retained volume and largest captured outputs'
+    'contradictions:flag or review potentially contradicting memories'
   )
 
   if (( CURRENT == 2 )); then
@@ -250,6 +256,34 @@ _mw() {
         '--chat[which chat to open]:target:(chatgpt claude gemini)' \
         '--session[append the tail of the current session]' \
         '--no-open[do not open the browser]'
+      ;;
+    recipe)
+      if (( CURRENT == 3 )); then
+        _values 'action' save list show copy
+      elif [[ ${words[3]} == save ]]; then
+        _arguments \
+          '--run[command run id or comma-separated ids]:ids:' \
+          '--description[recipe description]:text:' \
+          '--cwd[working directory]:directory:_files -/' \
+          '--criteria[expected verification criteria]:text:'
+      fi
+      ;;
+    retention)
+      (( CURRENT == 3 )) && _values 'action' report
+      ;;
+    contradictions)
+      (( CURRENT == 3 )) && _values 'action' list confirm reject
+      ;;
+    timeline)
+      _arguments \
+        '--project[project path or name]:project:' \
+        '--after[include events at or after date]:date:' \
+        '--before[include events at or before date]:date:' \
+        '--type[event type filter]:type:(session command)' \
+        '--limit[max events to show]:count:'
+      ;;
+    recall)
+      _arguments '--limit[max events to show]:count:'
       ;;
   esac
 }

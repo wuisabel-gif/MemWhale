@@ -80,7 +80,21 @@ for value in default bayesian; do has "$value"; done
 complete_words _mw_complete mw search --on ''
 [ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on\n' >&2; exit 1; }
 complete_words _mw_complete mw ''
-for cmd in feedback case; do has "$cmd"; done
+for cmd in feedback case compare timeline recall recipe retention contradictions; do has "$cmd"; done
+complete_words _mw_complete mw recipe ''
+for sub in save list show copy; do has "$sub"; done
+complete_words _mw_complete mw recipe save ''
+for flag in --run --description --cwd --criteria; do has "$flag"; done
+complete_words _mw_complete mw retention ''
+has report
+complete_words _mw_complete mw contradictions ''
+for sub in list confirm reject; do has "$sub"; done
+complete_words _mw_complete mw timeline ''
+for flag in --project --after --before --type --limit; do has "$flag"; done
+complete_words _mw_complete mw timeline --type ''
+for kind in session command; do has "$kind"; done
+complete_words _mw_complete mw recall ''
+has --limit
 complete_words _mw_complete mw feedback ''
 for sub in add list show undo; do has "$sub"; done
 complete_words _mw_complete mw feedback add 12 ''
