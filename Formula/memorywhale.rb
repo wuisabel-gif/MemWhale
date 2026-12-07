@@ -25,10 +25,11 @@ class Memorywhale < Formula
     # users get `man mw` and tab completion too (issue #654).
     man1.install Dir["linux/man/*.1"]
     bash_completion.install "linux/completions/mw.bash" => "mw"
-    # mw-extra.bash serves every helper program: install once per name the
-    # Debian package lists.
-    %w[mw-run mw-remember mw-serve mw-view].each do |program|
-      bash_completion.install "linux/completions/mw-extra.bash" => program
+    # mw-extra.bash serves every helper program. `install` moves its source,
+    # so copy it once per name the Debian package lists.
+    bash_completion.mkpath
+    %w[mw-run mw-remember mw-serve mw-view mw-screenshot mw-recover].each do |program|
+      cp "linux/completions/mw-extra.bash", bash_completion/program
     end
     zsh_completion.install "linux/completions/_mw"
     zsh_completion.install "linux/completions/_mw-extra"
