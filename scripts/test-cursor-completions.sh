@@ -77,8 +77,36 @@ for value in evidence lessons recipes failures; do has "$value"; done
 lacks --explain
 complete_words _mw_complete mw search --ranking ''
 for value in default bayesian; do has "$value"; done
+# Hosts come from ~/.ssh/config, so point HOME at a made-up one.
+real_home="$HOME"
+HOME="$(mktemp -d)"
+mkdir "$HOME/.ssh"
+printf 'Host lab-box jetson\nHost *.internal\n' > "$HOME/.ssh/config"
+for cmd in 'search --on' push pull; do
+  complete_words _mw_complete mw $cmd ''
+  has lab-box
+  has jetson
+  lacks '*.internal'
+done
+complete_words _mw_complete mw search --on j
+has jetson
+lacks lab-box
+rm "$HOME/.ssh/config"
 complete_words _mw_complete mw search --on ''
-[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on\n' >&2; exit 1; }
+[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on without an ssh config\n' >&2; exit 1; }
+HOME="$real_home"
+complete_words _mw_complete mw ''
+for cmd in feedback case; do has "$cmd"; done
+complete_words _mw_complete mw feedback ''
+for sub in add list show undo; do has "$sub"; done
+complete_words _mw_complete mw feedback add 12 ''
+for kind in helpful irrelevant outdated contradicted; do has "$kind"; done
+complete_words _mw_complete mw case ''
+for sub in create show list export; do has "$sub"; done
+complete_words _mw_complete mw case create ''
+for flag in --title --command-ids --observations --conclusion --unresolved --status; do has "$flag"; done
+complete_words _mw_complete mw case create --status ''
+for value in open resolved closed; do has "$value"; done
 complete_words _mw_remember_complete mw-remember --from-hook ''
 for client in claude rho cursor codewhale; do has "$client"; done
 complete_words _mw_remember_complete mw-remember ''

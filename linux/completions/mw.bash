@@ -2,6 +2,11 @@
 # Install:  cp mw.bash ~/.local/share/bash-completion/completions/mw
 #       or: source it from ~/.bashrc
 
+# Host names from ~/.ssh/config, wildcard patterns left out.
+_mw_ssh_hosts() {
+  sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' "$HOME/.ssh/config" 2>/dev/null | tr ' ' '\n' | grep -v '[*?]'
+}
+
 _mw_complete() {
   local cur prev
   cur="${COMP_WORDS[COMP_CWORD]}"
@@ -12,7 +17,7 @@ _mw_complete() {
     COMPREPLY=( $(compgen -W "\
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
 export import push pull snapshot context agent ask search explain link unlink links \
-pet tui sync-mempalace git-fix github doctor global status hooks integrate \
+pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi
@@ -66,6 +71,24 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
       ;;
     github)
       [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "context" -- "$cur") )
+      ;;
+    feedback)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "add list show undo" -- "$cur") )
+      elif [ "$COMP_CWORD" -eq 4 ] && [ "${COMP_WORDS[2]}" = add ]; then
+        COMPREPLY=( $(compgen -W "helpful irrelevant outdated contradicted" -- "$cur") )
+      fi
+      ;;
+    case)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "create show list export" -- "$cur") )
+      elif [ "${COMP_WORDS[2]}" = create ]; then
+        case "$prev" in
+          --title|--command-ids|--observations|--conclusion|--unresolved) return ;;
+          --status) COMPREPLY=( $(compgen -W "open resolved closed" -- "$cur") ); return ;;
+        esac
+        COMPREPLY=( $(compgen -W "--title --command-ids --observations --conclusion --unresolved --status" -- "$cur") )
+      fi
       ;;
     hooks)
       if [ "$COMP_CWORD" -eq 2 ]; then
@@ -152,10 +175,7 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
       COMPREPLY=( $(compgen -f -- "$cur") )
       ;;
     push|pull)
-      # ssh hosts from ~/.ssh/config
-      local hosts
-      hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]')"
-      COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+      COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
       ;;
     snapshot)
       if [ "$COMP_CWORD" -eq 2 ]; then
@@ -176,7 +196,10 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
       ;;
     search)
       case "$prev" in
-        --project|--machine|--since|--on) return ;;
+        --project|--machine|--since) return ;;
+        --on)
+          COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
+          return ;;
         --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
         --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
         agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;
