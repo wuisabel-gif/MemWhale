@@ -290,6 +290,52 @@ cwd, argv) is saved. `mw-run` exits with the same exit code as the command.
 
 `mw handoff --ids c:ID,s:ID [--format markdown|json] --output FILE` writes an explicit, local-only handoff. It refuses existing output files, redacts bounded evidence, and performs no network operation.
 
+## mw case — human-authored case files
+
+A case file ties a short write-up to the command runs that back it, so a debugging conclusion can be shared with its evidence.
+
+```bash
+mw case create --title "Linker fails on Jetson" --command-ids 12,15 \
+  --observations "cc not found on a clean image" --conclusion "install build-essential" \
+  --unresolved "does the CI image need it too?" --status resolved   # create a case from command run ids
+mw case list                          # one line per case: id, status, title, created time
+mw case show 1                        # print the case and the commands it links
+mw case export 1                      # JSON, with each linked command's stdout and stderr
+mw case export 1 --format markdown    # the same as a Markdown document (md also works)
+```
+
+`--title` and `--command-ids` (comma-separated command run ids, for example from `mw-remember` or `mw-run`) are required. `--observations`, `--conclusion` and `--unresolved` are optional text, and `--status` is `open` (the default), `resolved` or `closed`. A run id that does not exist is an error and nothing is saved. Text is redacted and stripped of terminal control characters when stored and again when printed. A command run linked to a case file cannot be deleted.
+
+## mw hooks — lightweight always-on capture
+
+```bash
+mw hooks install            # wire the hook into the rc file for your $SHELL (bash, zsh or fish)
+mw hooks install pwsh       # PowerShell is never in $SHELL, so name it
+mw hooks uninstall [pwsh]   # remove the managed block and the hook script
+```
+
+The hook records each command, its folder, exit code and duration. It does not record output; use `mw --live` or `mw-run` when you need that. `install` writes the hook script into the MemoryWhale data directory and adds one block, marked `# >>> memorywhale shell hooks >>>`, to `~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or the PowerShell profile. Running it again replaces that block instead of adding a second one, and `uninstall` removes only that block. Open a new terminal afterwards. This is separate from `mw global on`, which records whole sessions.
+
+## mw status — effective capture mode
+
+```bash
+mw status
+```
+
+Prints whether global recording is on, whether the shell rc file is wired and where the hook file is, then the capture mode for the current folder and the rule that chose it:
+
+```text
+global recording: OFF
+wired into /home/you/.bashrc: no
+hook file: (not installed yet)
+run `mw global on` to set it up.
+
+capture mode here (/home/you/project): full
+  rule: default (no .mwignore or [capture.paths] match)
+```
+
+The capture mode is `full`, `commands-only` or `off`. It comes from a `.mwignore` file or a `[capture.paths]` match, and is `full` when neither applies. `mw status` is the same as `mw global status`.
+
 ## mw-remember — save output you already have
 
 ```bash
