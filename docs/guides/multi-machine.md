@@ -78,7 +78,7 @@ Both machines should run the same version of MemoryWhale.
 ## What does not travel yet
 
 `mw push`, `mw pull`, and `mw import` move the terminal-memory store (recorded
-commands, sessions, retrieval feedback, and `mw link` edges). Because they move
+commands, sessions, notes, retrieval feedback, and `mw link` edges). Because they move
 the whole store, review what is recorded before pushing to a shared machine.
 
 Knowledge memory (`mw knowledge`) and recipes are not moved by `push`, `pull`,
