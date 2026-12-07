@@ -153,6 +153,13 @@ List recorded sessions (id, start time, size, note).
 Print the full faithful transcript of session
 .IR id .
 .TP
+.BI "mw timeline \-\-project " "name [--after " date "] [--before " date "] [--type " type "] [--limit " n ]
+Read-only chronological list of a project's events. Nothing is changed.
+.TP
+.BI "mw compare " "run-id run-id"
+Compare two saved command runs field by field. The output is descriptive only
+and does not infer a cause.
+.TP
 .BI "mw search \-\-on " "ssh-host text"
 Run the search on another machine over SSH and print its results here. Nothing
 is copied either way and the local store is not opened.
@@ -363,6 +370,65 @@ Remove a typed link between two memories.
 .BI "mw links " id
 Show a memory's linked neighbors in both directions.
 .TP
+.BI "mw contradictions " "a b"
+Flag two memories that share terms but differ on a negation cue. The check is a
+heuristic and the flag is stored as pending; the memories themselves are never
+changed.
+.TP
+.B mw contradictions list
+List the stored contradiction flags.
+.TP
+.BI "mw contradictions confirm " flag-id
+Mark a flag as a real contradiction.
+.TP
+.BI "mw contradictions reject " flag-id
+Mark a flag as a false alarm.
+.TP
+.BI "mw feedback add " "memory-id helpful|irrelevant|outdated|contradicted [--actor " name ]
+Record local feedback on a search result. It is stored on this machine only and
+changes ranking only when
+.B mw search
+is given
+.BR --use-feedback .
+.TP
+.BI "mw feedback list [" memory-id ]
+List recorded feedback, optionally for one memory.
+.TP
+.BI "mw feedback show " id
+Show one feedback record.
+.TP
+.BI "mw feedback undo " id
+Reverse a feedback record. Undone feedback no longer counts.
+.TP
+.BI "mw recipe save \-\-run " "id,id \-\-description " "text " "\-\-criteria " "text [--cwd " dir ]
+Save a reusable command from verified runs. Every run must have the same
+command and arguments. Saving only records the description, directory,
+arguments, expected criteria and links to the source runs; nothing is executed.
+.TP
+.B mw recipe list
+List saved recipes.
+.TP
+.BI "mw recipe show " id
+Show one recipe and its source runs.
+.TP
+.BI "mw recipe copy " id
+Print the recorded arguments as JSON, redacted. Nothing is run, and the output
+is not guaranteed to be a pasteable shell command.
+.TP
+.BI "mw case create \-\-title " "text " "\-\-command-ids " "id,id [--observations " text "] [--conclusion " text "] [--unresolved " text "] [--status open|resolved|closed]"
+Create a human-written case file from recorded command runs. The default status
+is open.
+.TP
+.B mw case list
+List case files.
+.TP
+.BI "mw case show " id
+Show a case file and the commands it links.
+.TP
+.BI "mw case export " "id [--format json|markdown]"
+Print a case file with the output of its linked commands. The default format is
+JSON.
+.TP
 .BI "mw rm [session|command] " id
 Delete a saved session (default) or command run by id. A session's transcript
 file is removed too, so the dashboard cannot re-recover it.
@@ -471,6 +537,15 @@ Show the whale whose mood reflects the store; optionally animate it. Read-only.
 .TP
 .B mw audit
 Inspect capture policy, retained volume, and high-volume sources.
+.TP
+.B mw retention report
+Read-only inventory of the local store: session and command counts, retained
+bytes, oldest and newest timestamps, the largest command outputs, pending agent
+notes and project breakdowns. It is always a dry run and deletes nothing.
+.TP
+.BI "mw recall [--limit " n ]
+List every note and warning shown to an agent, what it said, and what happened
+next.
 .TP
 .B mw status
 Print the effective capture mode for this directory and why it applies.
