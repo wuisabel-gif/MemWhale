@@ -1,8 +1,12 @@
 # Knowledge memory: repository map for M1
 
 Companion to [ADR 0001](../adr/0001-knowledge-memory.md). It lists the files
-milestone M1 would touch and why. Nothing here is implemented; the ADR is
-still proposed.
+milestone M1 was planned to touch and why.
+
+This is the plan as written on 2026-11-22, kept as a record. The ADR is now
+accepted and the feature shipped in 0.30.0; its "As built" section says
+where the build differs. For the current code, read
+`crates/mw-cli/src/knowledge.rs` and `docs/reference/knowledge.md`.
 
 Baseline on main at `9a67165`: 530 core and CLI tests and 14 interface tests
 pass.

@@ -1,7 +1,9 @@
 # ADR 0001: Opt-in, user-reviewed knowledge memory
 
-- Status: **proposed**. Nothing described here is implemented.
-- Date: 2026-11-22
+- Status: **accepted** by the maintainer on 2026-12-07. The feature shipped
+  in 0.30.0 as `mw knowledge`, before this record was accepted; "As built"
+  at the end says where the build follows this record and where it differs.
+- Date proposed: 2026-11-22
 - Baseline: main at `9a67165`, product 0.29.0, `memorywhale-core` 0.13.0,
   SQLite schema 17.
 
@@ -250,7 +252,10 @@ own tests and each leaving every existing test green.
 Not in M1: any vendor export parser, any MCP tool, client rules, relations,
 model-assisted extraction, sync, and a browser extension.
 
-## Open decisions for the maintainer
+## Decisions put to the maintainer
+
+These were open when the record was proposed. The outcome of each is in
+"As built" below.
 
 1. **Scope.** Does MemoryWhale become a debugging memory with an opt-in
    knowledge memory, or should this be a separate project? Everything else
@@ -271,30 +276,56 @@ model-assisted extraction, sync, and a browser extension.
    hold it until the review flow and export exist? Recommended: hold until
    items 1 to 9 are merged, then release once.
 
-## Working assumptions while this is proposed (2026-11-22)
+## As built (accepted 2026-12-07)
 
 The maintainer asked for a first build that brings in existing conversations
-with one action. This record stays **proposed** until the maintainer accepts
-it. The build uses the recommendations above as working assumptions, and each
-one is still the maintainer's to change:
+with one action. It shipped in 0.30.0 using the recommendations above, and
+the maintainer has since accepted them. Any of these can still be changed by
+a later ADR.
 
-| Open decision | Assumed for the first build |
+| Decision | Outcome |
 | --- | --- |
-| 2. Tables | New `knowledge_*` tables. |
-| 3. Sensitivity | No implicit label. The person chooses at approval: `approve` marks a memory `internal`, which agents may be shown; `keep` marks it `sensitive`, which stays out of context packs. |
-| 4. Export fixtures | No real ChatGPT or Claude export was available. Their parsers follow the publicly described structure of `conversations.json` and are labeled unverified until checked against a real export. Claude Code and Codex transcripts were read from real local files. |
-| 5. Chat clients | No public endpoint. Exports in, context packs out. |
-| 6. Naming | `mw knowledge`. |
+| 1. Scope | Accepted. MemoryWhale is a debugging memory with an opt-in knowledge memory. A store that never runs a `mw knowledge` command is unchanged. |
+| 2. Tables | Accepted. `knowledge_memories`, `knowledge_sources`, and `knowledge_audit`, separate from `bookmarks`. |
+| 3. Sensitivity | No implicit label. The person chooses at review: `approve` marks a statement `internal`, which agents may be shown; `keep` marks it `sensitive`, which stays out of context packs. |
+| 4. Export fixtures | Still open. No real ChatGPT or Claude export was available. Their parsers follow the publicly described structure of `conversations.json` and are unverified (#548). Claude Code and Codex transcripts were read from real local files. |
+| 5. Chat clients | Accepted. No public endpoint. Exports in, context packs out. |
+| 6. Naming | Accepted. `mw knowledge`, and "Knowledge" in the interface. |
+| 7. Release | Shipped once, in 0.30.0, with import, review, search, and export together. |
 
-One change to the plan in section 9: import comes first. `mw knowledge
-import` with no arguments finds Claude Code transcripts, Codex sessions, and
-chat export archives in the downloads folder, and proposes candidates from
-all of them, so the first build already covers what section 9 left to M2.
+Where the build differs from the sections above:
+
+- **No migration 18.** The three tables are created the first time a
+  `mw knowledge` command runs, so the store's schema version stays 17 and an
+  older binary is unaffected. Section 3 and section 4 describe a numbered
+  migration that was not needed.
+- **No one-time backup.** Section 4's `memorywhale.pre-knowledge.sqlite3`
+  copy was not built. `mw snapshot <file>` (0.34.0) is the way to take one.
+- **Import came first, and reads vendor formats.** Section 9 left vendor
+  parsers out of M1. `mw knowledge import` with no arguments finds Claude
+  Code transcripts and memory files, Codex sessions, and chat export archives
+  in the downloads folder. Waku was added as a source in 0.31.0.
+- **Commands.** `import`, `pending`, `approve`, `keep`, `reject`, `add`,
+  `list`, `search`, `export`, `rm`, and `doctor`. There is no `show`
+  or in-place edit; to change a statement, remove it and add it again.
+- **No MCP tool reads knowledge.** Agents receive it only through a context
+  pack written by `mw knowledge export`. The six MCP tools are unchanged.
+- **Sync does not carry it.** `mw push`, `mw pull`, `mw import`, and
+  `mw export` do not read the knowledge tables, as section 4 required.
+  Carrying knowledge between machines on request is tracked in #611.
+- **Scope wording.** The README describes knowledge memory as opt-in. Its
+  "not a general-purpose personal memory" line and `CONTRIBUTING.md`'s
+  "unrelated personal-memory features" line remain, and still hold: only
+  statements a person reviews, about how they work, are in scope.
+
+The stated limit of the access filter is in the code, the reference
+(`docs/reference/knowledge.md`), and the output of `mw knowledge doctor`, as
+section 6 asked.
 
 ## Consequences
 
-- The README's "not a general-purpose personal memory" line has to change.
-  That is the visible cost of this decision.
+- The README now has to explain two kinds of memory. That is the visible
+  cost of this decision.
 - Two memory domains mean two review queues. The interface has to make the
   difference plain.
 - The access filter will be read as security by some people however it is
