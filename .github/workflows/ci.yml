@@ -86,6 +86,8 @@ jobs:
         run: bash scripts/check-release-version.sh
       - name: Check Tauri major.minor lockstep
         run: python3 scripts/check-tauri-version.py
+      - name: Test Tauri major.minor lockstep guard
+        run: python3 scripts/test-check-tauri-version.py
       - name: Test release version gate
         run: python3 tests/release/test_versions.py
       - name: Check landing page contracts
