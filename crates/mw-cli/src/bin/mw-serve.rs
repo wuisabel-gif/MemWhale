@@ -1461,15 +1461,24 @@ const INTEGRATIONS: &[(&str, &str, &str)] = &[
     ("Goose", "goose", "MCP"),
     ("Hermes Agent", "hermes", "MCP"),
     ("Jan Desktop", "jan", "MCP"),
+    ("Kimi Code CLI", "kimi-code", "MCP"),
     ("Kiro", "kiro", "MCP · hooks unverified"),
+    ("Mistral Vibe", "vibe", "MCP"),
     ("OpenClaw", "openclaw", "MCP"),
     ("OpenCode", "opencode", "MCP"),
+    ("OpenHands SDK", "openhands", "MCP"),
     ("Pi coding agent", "pi", "MCP · capture"),
+    ("pstack (skill stack)", "pstack", "MCP"),
+    ("Qwen Code", "qwen-code", "MCP"),
     ("Rho", "rho", "MCP · capture"),
     ("VS Code / Copilot", "vscode", "MCP"),
+    ("Waku Agent", "waku", "MCP"),
     ("Windsurf", "windsurf", "MCP"),
     ("Zed", "zed", "MCP"),
+    ("ChatGPT (chat)", "chatgpt", "data export"),
+    ("Claude (chat)", "claude-chat", "data export"),
     ("Pullfrog", "pullfrog", "PR workflow"),
+    ("Second-Opinion", "second-opinion", "PR review"),
     ("CLIProxyAPI", "cliproxyapi", "model proxy"),
     ("OpenRouter", "openrouter", "model gateway"),
     ("Neovim plugin", "neovim", "CLI"),
@@ -3747,7 +3756,7 @@ mod tests {
     #[test]
     fn integrations_section_has_a_guide_link_for_every_client() {
         let html = integrations_section();
-        assert_eq!(INTEGRATIONS.len(), 25);
+        assert_eq!(INTEGRATIONS.len(), 34);
         for (name, slug, badge) in INTEGRATIONS {
             assert!(html.contains(&format!(
                 "href=\"https://github.com/wuisabel-gif/MemWhale/tree/main/integrations/{slug}\""
@@ -3762,5 +3771,49 @@ mod tests {
             html.matches("aria-hidden=\"true\"").count(),
             INTEGRATIONS.len()
         );
+    }
+
+    #[test]
+    fn integrations_list_matches_capability_matrix() {
+        let readme = include_str!("../../../../integrations/README.md");
+        let mut matrix_slugs = Vec::new();
+        let mut in_table = false;
+        for line in readme.lines() {
+            if line.starts_with("| Client |") {
+                in_table = true;
+                continue;
+            }
+            if !in_table {
+                continue;
+            }
+            if !line.starts_with('|') {
+                break;
+            }
+            if line.starts_with("| ---") {
+                continue;
+            }
+            if let Some(after_paren) = line.rsplit("](").next() {
+                if let Some(slug) = after_paren.strip_suffix("/README.md) |") {
+                    matrix_slugs.push(slug);
+                }
+            }
+        }
+        assert!(!matrix_slugs.is_empty());
+
+        let configured_slugs: Vec<&str> = INTEGRATIONS.iter().map(|(_, slug, _)| *slug).collect();
+        for slug in &matrix_slugs {
+            assert!(
+                configured_slugs.contains(slug),
+                "capability matrix row `{slug}` missing from INTEGRATIONS"
+            );
+        }
+        for slug in &configured_slugs {
+            assert!(
+                matrix_slugs.contains(slug),
+                "INTEGRATIONS entry `{slug}` missing from integrations/README.md matrix"
+            );
+        }
+        let unique: std::collections::HashSet<&str> = configured_slugs.iter().copied().collect();
+        assert_eq!(unique.len(), configured_slugs.len(), "duplicate slug in INTEGRATIONS");
     }
 }
