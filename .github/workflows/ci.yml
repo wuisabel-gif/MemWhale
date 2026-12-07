@@ -35,6 +35,8 @@ jobs:
         run: python3 scripts/test-waku-integration.py
       - name: Check Pi integration assets
         run: python3 scripts/test-pi-integration.py
+      - name: Check Kiro integration assets
+        run: python3 scripts/test-kiro-integration.py
       - name: Check release date formatting
         run: python3 scripts/test-prepare-release.py
       - name: Check Kimi Code integration assets
