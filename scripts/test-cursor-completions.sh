@@ -106,3 +106,23 @@ complete_words _mw_screenshot_complete mw-screenshot --command-run-id ''
 complete_words _mw_recover_complete mw-recover --
 has --quiet
 printf 'Cursor completion regression checks passed.\n'
+
+# The six commands added in issue #648 complete in both shells.
+for cmd in compare timeline recall recipe retention contradictions; do
+  complete_words _mw_complete mw "$cmd" ''
+done
+complete_words _mw_complete mw rec
+has recall
+has recipe
+complete_words _mw_complete mw recipe ''
+for sub in save list copy; do has "$sub"; done
+complete_words _mw_complete mw recipe save ''
+for flag in --run --description --cwd --criteria; do has "$flag"; done
+complete_words _mw_complete mw retention ''
+for flag in --older-than --min-bytes --dry-run; do has "$flag"; done
+complete_words _mw_complete mw contradictions ''
+for sub in list confirm reject; do has "$sub"; done
+complete_words _mw_complete mw timeline ''
+for flag in --project --after --before --type --limit; do has "$flag"; done
+complete_words _mw_complete mw recall ''
+has --limit

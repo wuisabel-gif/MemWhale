@@ -13,11 +13,51 @@ _mw_complete() {
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
+compare timeline recall recipe retention contradictions \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi
 
   case "${COMP_WORDS[1]}" in
+    recipe)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "save list copy" -- "$cur") )
+      else
+        case "${COMP_WORDS[2]}" in
+          save)
+            case "$prev" in
+              --run|--description|--cwd|--criteria) return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--run --description --cwd --criteria" -- "$cur") )
+            ;;
+        esac
+      fi
+      ;;
+    retention)
+      case "$prev" in
+        --older-than|--min-bytes) return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--older-than --min-bytes --dry-run" -- "$cur") )
+      ;;
+    contradictions)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "list confirm reject" -- "$cur") )
+      fi
+      ;;
+    timeline)
+      case "$prev" in
+        --project|--after|--before|--type|--limit) return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--project --after --before --type --limit" -- "$cur") )
+      ;;
+    recall)
+      case "$prev" in
+        --limit) return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--limit" -- "$cur") )
+      ;;
+    compare)
+      ;;
     knowledge)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "import pending approve keep reject add list search export rm doctor" -- "$cur") )
