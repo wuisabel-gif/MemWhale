@@ -3,6 +3,26 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.36.1] — Every Command in the Manual — December 6, 2026
+
+Product `0.36.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.36.1.md).
+
+### Added
+
+- `mw search` completes `--mode`, `--ranking`, `--use-feedback`, and `--on` in bash and zsh. Thanks @jay23606. (#637)
+- `mw-screenshot` and `mw-recover` complete their options; the Linux installer and Debian package install it. Thanks @jeanluyac-sketch. (#659)
+- A man page for `mw-screenshot`. Thanks @Mazen-alshryfy. (#643, #644)
+- `mw.1` documents `compare`, `timeline`, `recall`, `retention`, `recipe`, `feedback`, `contradictions`, and `case`. Thanks @jeanluyac-sketch. (#658)
+- The CLI reference covers `mw case`, `mw hooks`, and `mw status`. Thanks @jeanluyac-sketch. (#657)
+- ADR 0001, the accepted design record for knowledge memory. (#522)
+- CI checks: Tauri npm and Rust versions agree, every integration guide has the eight sections, Kiro assets, release-script dates, and an unreachable machine in `mw search --on`. Thanks @Mazen-alshryfy, @mangeshraut712, and @jseiden12. (#638, #639, #640, #641, #655, #656)
+
+### Changed
+
+- The multi-machine guide is rewritten around snapshot, pull, and push. Thanks @Mazen-alshryfy. (#642)
+
 ## [0.36.0] — Ask the Other Machine — December 6, 2026
 
 Product `0.36.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).

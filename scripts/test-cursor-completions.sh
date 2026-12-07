@@ -79,8 +79,30 @@ complete_words _mw_complete mw search --ranking ''
 for value in default bayesian; do has "$value"; done
 complete_words _mw_complete mw search --on ''
 [ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on\n' >&2; exit 1; }
+complete_words _mw_complete mw ''
+for cmd in feedback case; do has "$cmd"; done
+complete_words _mw_complete mw feedback ''
+for sub in add list show undo; do has "$sub"; done
+complete_words _mw_complete mw feedback add 12 ''
+for kind in helpful irrelevant outdated contradicted; do has "$kind"; done
+complete_words _mw_complete mw case ''
+for sub in create show list export; do has "$sub"; done
+complete_words _mw_complete mw case create ''
+for flag in --title --command-ids --observations --conclusion --unresolved --status; do has "$flag"; done
+complete_words _mw_complete mw case create --status ''
+for value in open resolved closed; do has "$value"; done
 complete_words _mw_remember_complete mw-remember --from-hook ''
 for client in claude rho cursor codewhale; do has "$client"; done
 complete_words _mw_remember_complete mw-remember ''
 for flag in --cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --help --; do has "$flag"; done
+complete_words _mw_screenshot_complete mw-screenshot ''
+for flag in --command-run-id --run-id --notes --cwd --output -o --help -h; do has "$flag"; done
+complete_words _mw_screenshot_complete mw-screenshot --output linux/man/mw-rem
+has linux/man/mw-remember.1
+complete_words _mw_screenshot_complete mw-screenshot --cwd linux/com
+has linux/completions
+complete_words _mw_screenshot_complete mw-screenshot --command-run-id ''
+[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --command-run-id\n' >&2; exit 1; }
+complete_words _mw_recover_complete mw-recover --
+has --quiet
 printf 'Cursor completion regression checks passed.\n'

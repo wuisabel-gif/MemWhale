@@ -1,5 +1,5 @@
 # bash completion for the MemoryWhale helper binaries: mw-run, mw-remember,
-# mw-serve, mw-view. (Completion for `mw` itself lives in mw.bash.)
+# mw-serve, mw-view, mw-screenshot, mw-recover. (Completion for `mw` itself lives in mw.bash.)
 # The MemoryWhale installer copies this file under each command name so
 # bash-completion's on-demand loader picks it up.
 
@@ -39,3 +39,20 @@ _mw_view_complete() {
   [ "$COMP_CWORD" -eq 1 ] && COMPREPLY=( $(compgen -W "session command --no-open" -- "${COMP_WORDS[COMP_CWORD]}") )
 }
 complete -F _mw_view_complete mw-view
+
+_mw_screenshot_complete() {
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+  COMPREPLY=()
+  case "$prev" in
+    --command-run-id|--run-id|--notes) return ;;
+    --cwd) COMPREPLY=( $(compgen -d -- "$cur") ); return ;;
+    --output|-o) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+  esac
+  COMPREPLY=( $(compgen -W "--command-run-id --run-id --notes --cwd --output -o --help -h" -- "$cur") )
+}
+complete -F _mw_screenshot_complete mw-screenshot
+
+_mw_recover_complete() {
+  COMPREPLY=( $(compgen -W "--quiet" -- "${COMP_WORDS[COMP_CWORD]}") )
+}
+complete -F _mw_recover_complete mw-recover

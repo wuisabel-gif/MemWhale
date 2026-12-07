@@ -46,6 +46,8 @@ _mw() {
     'status:show the effective capture mode for this directory'
     'hooks:install or remove shell auto-record hooks'
     'integrate:configure client memory access, hooks, and skills'
+    'feedback:record whether a memory was helpful, irrelevant, outdated, or contradicted'
+    'case:create and export human-authored case files from recorded commands'
   )
 
   if (( CURRENT == 2 )); then
@@ -123,6 +125,26 @@ _mw() {
       ;;
     github)
       (( CURRENT == 3 )) && _values 'action' context
+      ;;
+    feedback)
+      if (( CURRENT == 3 )); then
+        _values 'action' add list show undo
+      elif (( CURRENT == 5 )) && [[ ${words[3]} == add ]]; then
+        _values 'kind' helpful irrelevant outdated contradicted
+      fi
+      ;;
+    case)
+      if (( CURRENT == 3 )); then
+        _values 'action' create show list export
+      elif [[ ${words[3]} == create ]]; then
+        _arguments \
+          '--title[case title]:title:' \
+          '--command-ids[comma-separated command ids]:ids:' \
+          '--observations[what was observed]:text:' \
+          '--conclusion[conclusion]:text:' \
+          '--unresolved[unresolved questions]:text:' \
+          '--status[case status]:status:(open resolved closed)'
+      fi
       ;;
     hooks)
       case ${words[3]} in

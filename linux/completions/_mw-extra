@@ -1,4 +1,4 @@
-#compdef mw-run mw-remember mw-serve mw-view
+#compdef mw-run mw-remember mw-serve mw-view mw-screenshot mw-recover
 # zsh completion for the MemoryWhale helper binaries.
 # Install: copy this file (named _mw-extra) into a directory on your $fpath.
 
@@ -36,6 +36,19 @@ _mw_extra() {
       _arguments \
         '1:kind:(session command)' \
         '--no-open[write HTML without opening a browser]'
+      ;;
+    mw-screenshot)
+      _arguments \
+        '(--run-id)--command-run-id[link the image to a recorded command run]:id:' \
+        '(--command-run-id)--run-id[link the image to a recorded command run]:id:' \
+        '--notes[attach a note]:note:' \
+        '--cwd[working directory]:dir:_files -/' \
+        '(-o --output)'{-o,--output}'[write the image to this file]:file:_files' \
+        '(-h --help)'{-h,--help}'[show help]'
+      ;;
+    mw-recover)
+      _arguments \
+        '--quiet[only print the number of recovered sessions]'
       ;;
   esac
 }

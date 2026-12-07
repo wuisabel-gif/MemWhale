@@ -1,11 +1,10 @@
 #!/usr/bin/env python3
-"""Offline check: every integration guide keeps the eight required sections."""
-import unittest
+"""Offline structure checks for every top-level client integration guide."""
 from pathlib import Path
+import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 INTEGRATIONS = ROOT / 'integrations'
-
 REQUIRED_SECTIONS = [
     '## Status',
     '## Requirements',
@@ -18,31 +17,24 @@ REQUIRED_SECTIONS = [
 ]
 
 
-def guides() -> list[Path]:
-    """Every integration folder that should hold a README.md."""
-    return sorted(p for p in INTEGRATIONS.iterdir() if p.is_dir() and p.name != '__pycache__')
-
-
-class IntegrationGuideStructure(unittest.TestCase):
+class IntegrationGuides(unittest.TestCase):
     def test_every_integration_folder_has_a_readme(self):
-        missing = [p.name for p in guides() if not (p / 'README.md').is_file()]
-        self.assertEqual(missing, [], f"integrations without README.md: {missing}")
+        folders = sorted(path for path in INTEGRATIONS.iterdir() if path.is_dir())
+        self.assertTrue(folders, 'No integration folders found')
+        for folder in folders:
+            with self.subTest(guide=folder.name):
+                self.assertTrue((folder / 'README.md').is_file(),
+                                f'{folder.name} is missing README.md')
 
-    def test_every_guide_has_the_eight_sections_in_order(self):
-        for guide in guides():
-            with self.subTest(guide=guide.name):
-                readme = guide / 'README.md'
-                if not readme.is_file():
-                    continue
-                sections = [
-                    line.strip() for line in readme.read_text(encoding='utf-8').splitlines()
-                    if line.strip().startswith('## ')
-                ]
-                self.assertEqual(
-                    sections,
-                    REQUIRED_SECTIONS,
-                    f"{guide.name}/README.md must list exactly the eight required sections in order",
-                )
+    def test_every_guide_uses_required_sections_in_order(self):
+        guides = sorted(INTEGRATIONS.glob('*/README.md'))
+        self.assertTrue(guides, 'No integration guides found')
+        for guide in guides:
+            with self.subTest(guide=guide.parent.name):
+                sections = [line for line in guide.read_text(encoding='utf-8').splitlines()
+                            if line.startswith('## ')]
+                self.assertEqual(sections, REQUIRED_SECTIONS,
+                                 f'{guide.parent.name} must use the eight required sections in order')
 
 
 if __name__ == '__main__':
