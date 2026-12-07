@@ -3,6 +3,29 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.36.0] — Ask the Other Machine — December 6, 2026
+
+Product `0.36.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.36.0.md).
+
+### Added
+
+- `mw search --on <ssh-host>` runs the search on another machine over SSH and prints its results here. Nothing is copied either way and the local store is not opened. (#623)
+- An offline asset test for the Pi integration runs in CI. Thanks @jseiden12. (#624)
+- `scripts/prepare-release.py` and `docs/project/RELEASING.md`. (#622)
+
+### Changed
+
+- Tauri is 2.13.0 on both the JavaScript and Rust sides; other dependencies updated. (#594, #595, #620)
+- `CONTRIBUTING.md` and `AGENTS.md` say no reply is needed before starting on an issue. (#633)
+
+### Fixed
+
+- `mw push` reads the other machine's version correctly when its login shell prints a banner first. (#623)
+- `mw push` and `mw pull` refuse an empty host or one that starts with `-` before `ssh` starts. Thanks @jseiden12. (#634)
+- Shell completions offer `codex`, `gemini`, `pi`, and `kiro` for the `agent:` search filter. Thanks @Ryuto-dev. (#632)
+
 ## [0.35.1] — Who Said What — December 4, 2026
 
 Product `0.35.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).

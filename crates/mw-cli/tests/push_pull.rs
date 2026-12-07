@@ -45,7 +45,7 @@ impl Machines {
         // ssh <host> <command>: run it here, as the other machine. Like a real
         // login shell on some machines, it prints a banner first.
         let ssh = format!(
-            "#!/bin/sh\necho 'login banner: 3 HOUR TIME WARNING'\nMEMORYWHALE_DATA_DIR='{there}' PATH='{bin}':\"$PATH\" exec sh -c \"$2\"\n",
+            "#!/bin/sh\ncase \"$1\" in unreachable) exit 255;; esac\necho 'login banner: 3 HOUR TIME WARNING'\nMEMORYWHALE_DATA_DIR='{there}' PATH='{bin}':\"$PATH\" exec sh -c \"$2\"\n",
             there = root.join("there").display(),
             bin = remote_path,
         );
@@ -83,6 +83,14 @@ impl Machines {
                 String::from_utf8_lossy(&out.stderr)
             ),
         )
+    }
+
+    /// Replace the stand-in `ssh` with one that only notes that it was started.
+    fn watch_ssh(&self) -> PathBuf {
+        let ran = self.root.join("SSH_RAN");
+        let body = format!("#!/bin/sh\ntouch '{}'\nexit 1\n", ran.display());
+        std::fs::write(self.root.join("bin/ssh"), body).unwrap();
+        ran
     }
 
     fn mw(&self, machine: &str, args: &[&str]) -> (bool, String) {
@@ -154,6 +162,17 @@ fn push_refuses_an_older_machine_before_sending_anything() {
 }
 
 #[test]
+fn push_refuses_a_host_that_looks_like_an_option_before_starting_ssh() {
+    let m = Machines::new("push-option", None);
+    let ran = m.watch_ssh();
+    for host in ["-oProxyCommand=x", ""] {
+        let (ok, out) = m.mw("here", &["push", host]);
+        assert!(!ran.exists(), "{host:?} started ssh: {out}");
+        assert!(!ok && out.contains("needs an SSH host"), "{host:?}: {out}");
+    }
+}
+
+#[test]
 fn pull_copies_a_snapshot_the_other_machine_made_and_cleans_up() {
     let m = Machines::new("pull", None);
     m.record("there", "PULLED_MARKER");
@@ -182,6 +201,17 @@ fn pull_copies_a_snapshot_the_other_machine_made_and_cleans_up() {
     let store = m.root.join("there/memorywhale.sqlite3");
     let (ok, out) = m.mw("here", &["pull", "other", store.to_str().unwrap()]);
     assert!(ok && out.contains("as it is"), "{out}");
+}
+
+#[test]
+fn pull_refuses_a_host_that_looks_like_an_option_before_starting_ssh() {
+    let m = Machines::new("pull-option", None);
+    let ran = m.watch_ssh();
+    for host in ["-oProxyCommand=x", ""] {
+        let (ok, out) = m.mw("here", &["pull", host]);
+        assert!(!ran.exists(), "{host:?} started ssh: {out}");
+        assert!(!ok && out.contains("needs an SSH host"), "{host:?}: {out}");
+    }
 }
 
 #[test]
@@ -275,4 +305,16 @@ fn search_on_a_machine_without_memorywhale_says_so() {
     let m = Machines::new("search-old", Some("mw 0.1.0"));
     let (ok, out) = m.mw("here", &["search", "--on", "other", "anything"]);
     assert!(ok && out.contains("older MemoryWhale"), "{out}");
+}
+
+#[test]
+fn search_on_an_unreachable_machine_says_ssh_failed() {
+    let m = Machines::new("search-unreachable", None);
+    let (ok, out) = m.mw("here", &["search", "--on", "unreachable", "anything"]);
+    assert!(!ok, "{out}");
+    assert!(
+        out.contains("ssh did not reach it") && !out.contains("did not answer there"),
+        "{out}"
+    );
+    assert!(!m.root.join("here/memorywhale.sqlite3").exists());
 }

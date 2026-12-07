@@ -176,7 +176,9 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
       ;;
     search)
       case "$prev" in
-        --project|--machine|--since) return ;;
+        --project|--machine|--since|--on) return ;;
+        --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
+        --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
         agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;
         source:) COMPREPLY=( $(compgen -W "command session note document conversation" -- "$cur") ); return ;;
         :)
@@ -186,7 +188,7 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate \
           esac
           ;;
       esac
-      COMPREPLY=( $(compgen -W "--explain --project --machine --since tag: source:command source:session source:note source:document source:conversation agent:claude agent:rho agent:cursor agent:codewhale agent:codex agent:gemini agent:pi agent:kiro agent:terminal before: after: limit:" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--explain --mode --ranking --use-feedback --on --project --machine --since tag: source:command source:session source:note source:document source:conversation agent:claude agent:rho agent:cursor agent:codewhale agent:codex agent:gemini agent:pi agent:kiro agent:terminal before: after: limit:" -- "$cur") )
       # Readline treats ':' as a word break by default; do not insert it twice.
       if [[ "$cur" == *:* && "$COMP_WORDBREAKS" == *:* ]]; then
         COMPREPLY=( "${COMPREPLY[@]#${cur%:*}:}" )

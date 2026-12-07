@@ -37,6 +37,8 @@ jobs:
         run: python3 scripts/test-pi-integration.py
       - name: Check Kiro integration assets
         run: python3 scripts/test-kiro-integration.py
+      - name: Check release date formatting
+        run: python3 scripts/test-prepare-release.py
       - name: Check Kimi Code integration assets
         run: python3 scripts/test-kimi-code-integration.py
       - name: Check pstack source playbook against isolated MCP
@@ -82,6 +84,8 @@ jobs:
         run: npm test
       - name: Check release version consistency
         run: bash scripts/check-release-version.sh
+      - name: Check Tauri major.minor lockstep
+        run: python3 scripts/check-tauri-version.py
       - name: Test release version gate
         run: python3 tests/release/test_versions.py
       - name: Check landing page contracts
