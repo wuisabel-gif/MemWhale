@@ -3,6 +3,34 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.36.2] — Homebrew Brings the Manual — December 7, 2026
+
+Product `0.36.2`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.36.2.md).
+
+### Added
+
+- The Homebrew formula installs the man pages and the bash and zsh completions. Thanks @Ryuto-dev. (#674)
+- Fish completion for `mw`, installed by Homebrew, the Debian package, and the Linux installer. Thanks @Ryuto-dev. (#688)
+- A knowledge memory guide. Thanks @Ryuto-dev. (#683)
+- `mw` completes `compare`, `timeline`, `recall`, `recipe`, `retention`, and `contradictions` in bash and zsh. Thanks @Ryuto-dev. (#677)
+- `mw feedback` and `mw case` complete their subcommands and options. Thanks @jay23606. (#672)
+- In bash, `mw search --on` offers the hosts in `~/.ssh/config`. Thanks @Ryuto-dev. (#678)
+- The environment variable reference covers every variable the code reads. Thanks @Ryuto-dev. (#675)
+- `mw-remember.1` documents `--before-hook`; `mw-recover.1` documents `--quiet`. Thanks @suirindo. (#670)
+- CI checks: every shipped integration JSON and TOML example parses and launches `mw-mcp`, and the Commands page has tests. Thanks @PulkitSardana and @Ryuto-dev. (#673, #676)
+
+- Tests for the app's Home page. Thanks @Mazen-alshryfy. (#681)
+
+### Fixed
+
+- The `mw-serve` dashboard lists all 34 integrations, checked against the capability matrix. Thanks @Mazen-alshryfy. (#685)
+
+### Security
+
+- `serde_json` updated to 1.0.157 for RUSTSEC-2026-0649 and RUSTSEC-2026-0650. (#679)
+
 ## [0.36.1] — Every Command in the Manual — December 6, 2026
 
 Product `0.36.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
