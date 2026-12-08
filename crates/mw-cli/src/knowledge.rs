@@ -498,7 +498,6 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
                 "我的名字是",
                 "我就职于",
                 "我从事",
-                "我学习",
                 "我住在",
             ],
         ),
@@ -532,7 +531,14 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     const OPENING_ZH: [(&str, &[&str]); 3] = [
         (
             "preference",
-            &["总是使用", "始终使用", "永远不要", "绝不", "默认使用"],
+            &[
+                "总是使用",
+                "始终使用",
+                "永远不要",
+                "绝不要",
+                "绝不能",
+                "默认使用",
+            ],
         ),
         (
             "project",
@@ -1667,6 +1673,14 @@ mod tests {
         assert!(candidates("我们决定使用 SQLite 了吗？").is_empty());
         assert!(candidates("请记住刚才的错误日志，稍后还要继续排查。").is_empty());
         assert!(candidates("我更喜欢空格。").is_empty());
+        // "我学习了一下" is "I looked into", and "绝不是" is "it is definitely
+        // not": debugging talk, not a fact about the person or a standing rule.
+        assert!(candidates("我学习了一下这个报错，应该是链接器的问题。").is_empty());
+        assert!(candidates("绝不是缓存的问题，我已经清过了。").is_empty());
+        assert_eq!(
+            candidates("绝不要在主分支上直接提交代码。"),
+            [("preference", "绝不要在主分支上直接提交代码".to_string())]
+        );
         let long = format!("我决定{}。", "审查".repeat(130));
         assert!(candidates(&long).is_empty());
     }
