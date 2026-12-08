@@ -1461,15 +1461,15 @@ const INTEGRATIONS: &[(&str, &str, &str)] = &[
     ("Goose", "goose", "MCP"),
     ("Hermes Agent", "hermes", "MCP"),
     ("Jan Desktop", "jan", "MCP"),
-    ("Kimi Code CLI", "kimi-code", "MCP"),
+    ("Kimi Code CLI", "kimi-code", "MCP · client call pending"),
     ("Kiro", "kiro", "MCP · hooks unverified"),
-    ("Mistral Vibe", "vibe", "MCP"),
+    ("Mistral Vibe", "vibe", "MCP · client call pending"),
     ("OpenClaw", "openclaw", "MCP"),
     ("OpenCode", "opencode", "MCP"),
     ("OpenHands SDK", "openhands", "MCP"),
     ("Pi coding agent", "pi", "MCP · capture"),
     ("pstack (skill stack)", "pstack", "MCP"),
-    ("Qwen Code", "qwen-code", "MCP"),
+    ("Qwen Code", "qwen-code", "MCP · client call pending"),
     ("Rho", "rho", "MCP · capture"),
     ("VS Code / Copilot", "vscode", "MCP"),
     ("Waku Agent", "waku", "MCP"),
@@ -3814,6 +3814,10 @@ mod tests {
             );
         }
         let unique: std::collections::HashSet<&str> = configured_slugs.iter().copied().collect();
-        assert_eq!(unique.len(), configured_slugs.len(), "duplicate slug in INTEGRATIONS");
+        assert_eq!(
+            unique.len(),
+            configured_slugs.len(),
+            "duplicate slug in INTEGRATIONS"
+        );
     }
 }
