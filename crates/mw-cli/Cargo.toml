@@ -83,6 +83,7 @@ assets = [
     ["../../linux/completions/mw-extra.bash", "usr/share/bash-completion/completions/mw-recover", "644"],
     ["../../linux/completions/_mw", "usr/share/zsh/vendor-completions/_mw", "644"],
     ["../../linux/completions/_mw-extra", "usr/share/zsh/vendor-completions/_mw-extra", "644"],
+    ["../../linux/completions/mw.fish", "usr/share/fish/vendor_completions.d/mw.fish", "644"],
     ["shell/memorywhale.sh", "usr/share/memorywhale/", "644"],
     ["../../linux/systemd/memorywhale-dashboard.service", "usr/share/memorywhale/", "644"],
     ["../../linux/systemd/enable-dashboard.sh", "usr/share/memorywhale/", "755"],

@@ -66,7 +66,7 @@ mw doctor
 | `systemd/memorywhale-dashboard.service` | A `systemd --user` unit that runs `mw-serve`. |
 | `systemd/enable-dashboard.sh` | Installs the unit, resolves the `mw-serve` path, enables it, and turns on lingering. |
 | `crates/mw-cli/shell/memorywhale.sh` | A bash/zsh hook that records every command (cwd + exit code) via `mw-remember`. |
-| `completions/mw.bash`, `completions/_mw` | Tab-completion for `mw` in bash and zsh. |
+| `completions/mw.bash`, `completions/_mw`, `completions/mw.fish` | Tab-completion for `mw` in bash, zsh, and fish. |
 | `man/*.1` | Man pages for `mw`, `mw-run`, `mw-remember`, `mw-serve`, `mw-mcp`, `mw-view`, and `mw-recover`. |
 
 ## Dashboard as a service (survives SSH logout)

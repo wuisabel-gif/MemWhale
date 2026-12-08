@@ -8,7 +8,7 @@
 #   linux/install.sh --all           # binaries + hook + service + completions + man
 #   linux/install.sh --hook          # also enable per-command recording (this shell rc)
 #   linux/install.sh --service       # also enable the dashboard systemd --user service
-#   linux/install.sh --completions   # also install bash/zsh completions
+#   linux/install.sh --completions   # also install bash/zsh/fish completions
 #   linux/install.sh --man           # also install man pages
 #
 # Override the install prefix with PREFIX=... (default ~/.local).
@@ -54,9 +54,11 @@ if [ "$DO_COMPLETIONS" = 1 ]; then
   echo "==> Installing shell completions"
   bash_dir="$PREFIX/share/bash-completion/completions"
   zsh_dir="$PREFIX/share/zsh/site-functions"
-  mkdir -p "$bash_dir" "$zsh_dir"
+  fish_dir="$PREFIX/share/fish/vendor_completions.d"
+  mkdir -p "$bash_dir" "$zsh_dir" "$fish_dir"
   install -m 0644 "$LINUX_DIR/completions/mw.bash" "$bash_dir/mw"
   install -m 0644 "$LINUX_DIR/completions/_mw" "$zsh_dir/_mw"
+  install -m 0644 "$LINUX_DIR/completions/mw.fish" "$fish_dir/mw.fish"
   # helper binaries: bash loads completions by command name, so copy under each
   for c in mw-run mw-remember mw-serve mw-view mw-screenshot mw-recover; do
     install -m 0644 "$LINUX_DIR/completions/mw-extra.bash" "$bash_dir/$c"
@@ -64,6 +66,7 @@ if [ "$DO_COMPLETIONS" = 1 ]; then
   install -m 0644 "$LINUX_DIR/completions/_mw-extra" "$zsh_dir/_mw-extra"
   echo "    bash -> $bash_dir/{mw,mw-run,mw-remember,mw-serve,mw-view,mw-screenshot,mw-recover}"
   echo "    zsh  -> $zsh_dir/{_mw,_mw-extra}  (ensure that dir is on \$fpath)"
+  echo "    fish -> $fish_dir/mw.fish  (mw only; helper binaries are a follow-up)"
 fi
 
 if [ "$DO_MAN" = 1 ]; then
