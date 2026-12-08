@@ -319,7 +319,7 @@ fn cursor_diagnostic(message: &'static str) {
 fn print_help() {
     println!(
         "mw-remember --cwd <path> --exit-code <code> --stdout <text> --stderr <text> --notes <text> --capture-kind <full|hook> -- <command> [args...]\n\
-         mw-remember --from-hook claude|codex|gemini|rho|cursor|codewhale   read that client's hook JSON from stdin\n\
+         mw-remember --from-hook claude|codex|gemini|kiro|pi|rho|cursor|codewhale   read that client's hook JSON from stdin\n\
          mw-remember --before-hook claude|codex|kiro|pi   warn before a command that failed here and has a known fix (pi: stop only)"
     );
 }
