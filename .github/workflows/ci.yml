@@ -29,6 +29,13 @@ jobs:
         run: bash scripts/check-doc-references.sh
       - name: Check packaged Cursor CLI completions
         run: bash scripts/test-cursor-completions.sh
+      - name: Syntax-check the fish completions
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq fish
+          for f in linux/completions/*.fish; do
+            fish -n "$f"
+          done
       - name: Check completion files cover every mw command
         run: python3 scripts/test-completion-commands.py
       - name: Check Codewhale plugin assets and isolated MCP
