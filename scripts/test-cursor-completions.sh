@@ -108,9 +108,12 @@ for flag in --title --command-ids --observations --conclusion --unresolved --sta
 complete_words _mw_complete mw case create --status ''
 for value in open resolved closed; do has "$value"; done
 complete_words _mw_remember_complete mw-remember --from-hook ''
-for client in claude rho cursor codewhale; do has "$client"; done
+for client in claude codex gemini kiro pi rho cursor codewhale; do has "$client"; done
+complete_words _mw_remember_complete mw-remember --before-hook ''
+for client in claude codex kiro pi; do has "$client"; done
+lacks rho
 complete_words _mw_remember_complete mw-remember ''
-for flag in --cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --help --; do has "$flag"; done
+for flag in --cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --before-hook --help --; do has "$flag"; done
 complete_words _mw_screenshot_complete mw-screenshot ''
 for flag in --command-run-id --run-id --notes --cwd --output -o --help -h; do has "$flag"; done
 complete_words _mw_screenshot_complete mw-screenshot --output linux/man/mw-rem

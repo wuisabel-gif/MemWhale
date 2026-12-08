@@ -28,10 +28,11 @@ _mw_remember_complete() {
   local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
   case "$prev" in
     --cwd) COMPREPLY=( $(compgen -d -- "$cur") ); return ;;
-    --from-hook) COMPREPLY=( $(compgen -W "claude rho cursor codewhale" -- "$cur") ); return ;;
+    --from-hook) COMPREPLY=( $(compgen -W "claude codex gemini kiro pi rho cursor codewhale" -- "$cur") ); return ;;
+    --before-hook) COMPREPLY=( $(compgen -W "claude codex kiro pi" -- "$cur") ); return ;;
     --capture-kind) COMPREPLY=( $(compgen -W "full hook" -- "$cur") ); return ;;
   esac
-  COMPREPLY=( $(compgen -W "--cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --help --" -- "$cur") )
+  COMPREPLY=( $(compgen -W "--cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --before-hook --help --" -- "$cur") )
 }
 complete -F _mw_remember_complete mw-remember
 
