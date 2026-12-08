@@ -457,9 +457,9 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// a sentence the person wrote that opens by stating a preference, a fact
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
-// ponytail: a fixed list of English sentence openers. It favors a short,
-// clean review queue over finding everything; a model-assisted extractor is
-// the opt-in upgrade when that proves too little.
+// ponytail: fixed English and Simplified Chinese sentence openers. It favors a
+// short, clean review queue over finding everything; a model-assisted extractor
+// is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     // Said anywhere in the sentence: first-person statements that outlive
     // the task at hand.
@@ -485,6 +485,25 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ("decision", &["we decided", "i decided", "we agreed"]),
         ("workflow", &["remember that", "remember to"]),
     ];
+    const ANYWHERE_ZH: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &["我更喜欢", "我偏好", "我总是", "我从不", "从今以后"],
+        ),
+        (
+            "profile",
+            &[
+                "我是一名",
+                "我是一个",
+                "我的名字是",
+                "我就职于",
+                "我从事",
+                "我住在",
+            ],
+        ),
+        ("decision", &["我们决定", "我决定", "我们同意"]),
+        ("workflow", &["以后每次", "记住这个原则", "请始终记得"]),
+    ];
     // Only as the sentence's opening words: a standing instruction or a
     // project fact, not a passing mention.
     const OPENING: [(&str, &[&str]); 3] = [
@@ -509,9 +528,34 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["let's go with", "we will use", "we'll use"]),
     ];
+    const OPENING_ZH: [(&str, &[&str]); 3] = [
+        (
+            "preference",
+            &[
+                "总是使用",
+                "始终使用",
+                "永远不要",
+                "绝不要",
+                "绝不能",
+                "默认使用",
+            ],
+        ),
+        (
+            "project",
+            &[
+                "这个项目使用",
+                "本项目使用",
+                "这个仓库使用",
+                "本仓库使用",
+                "我们的技术栈是",
+            ],
+        ),
+        ("decision", &["我们选择", "我们将使用", "我们会使用"]),
+    ];
     // Words people put in front of the statement itself.
-    const LEAD: [&str; 10] = [
-        "and ", "but ", "so ", "also ", "please ", "ok ", "okay ", "no ", "yes ", "well ",
+    const LEAD: [&str; 18] = [
+        "and ", "but ", "so ", "also ", "please ", "ok ", "okay ", "no ", "yes ", "well ", "另外",
+        "还有", "所以", "但是", "不过", "请", "好的", "嗯",
     ];
     let mut out = Vec::new();
     // A long message is a pasted document or a summary, not a statement.
@@ -523,7 +567,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     let mut start = 0;
     for (at, mark) in text.char_indices() {
         let ends = match mark {
-            '!' | '?' | '\n' => true,
+            '!' | '?' | '\n' | '。' | '！' | '？' => true,
             '.' => text[at + 1..]
                 .chars()
                 .next()
@@ -532,22 +576,33 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         };
         if ends {
             sentences.push(&text[start..at]);
-            start = at + 1;
+            start = at + mark.len_utf8();
         }
     }
     sentences.push(&text[start..]);
     for sentence in sentences {
         let sentence = sentence.trim().trim_start_matches(['-', '*', '"', ' ']);
         let length = sentence.chars().count();
-        if !(20..=240).contains(&length) || sentence.starts_with(['<', '/', '$', '#', '|']) {
+        // Chinese conveys more meaning per character, so its short-statement
+        // floor is lower; the upper bound stays the same as English.
+        let min_length = if sentence
+            .chars()
+            .any(|c| matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'))
+        {
+            10
+        } else {
+            20
+        };
+        if !(min_length..=240).contains(&length) || sentence.starts_with(['<', '/', '$', '#', '|'])
+        {
             continue;
         }
         // The split dropped the mark, so look at what followed the sentence.
         let end = sentence.as_ptr() as usize - text.as_ptr() as usize + sentence.len();
-        if text[end..].starts_with('?') {
+        if text[end..].starts_with(['?', '？']) {
             continue;
         }
-        let lower = sentence.to_lowercase().replace(',', "");
+        let lower = sentence.to_lowercase().replace([',', '，'], "");
         let mut opener = lower.as_str();
         while let Some(rest) = LEAD.iter().find_map(|lead| opener.strip_prefix(lead)) {
             opener = rest;
@@ -556,7 +611,17 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
             .iter()
             .find(|(_, phrases)| phrases.iter().any(|phrase| opener.starts_with(phrase)))
             .or_else(|| {
+                OPENING_ZH
+                    .iter()
+                    .find(|(_, phrases)| phrases.iter().any(|phrase| opener.starts_with(phrase)))
+            })
+            .or_else(|| {
                 ANYWHERE
+                    .iter()
+                    .find(|(_, phrases)| phrases.iter().any(|phrase| lower.contains(phrase)))
+            })
+            .or_else(|| {
+                ANYWHERE_ZH
                     .iter()
                     .find(|(_, phrases)| phrases.iter().any(|phrase| lower.contains(phrase)))
             });
@@ -1577,6 +1642,47 @@ mod tests {
         );
         // A question still is not a statement, whatever dots it holds.
         assert!(said("Should we decided to pin rust-toolchain.toml?").is_empty());
+        // The Chinese short-statement floor does not lower the English one.
+        assert!(said("I prefer tabs.").is_empty());
+    }
+
+    #[test]
+    fn chinese_statements_are_split_and_classified() {
+        let found = candidates(
+            "我更喜欢简短的提交信息。我是一名后端工程师，主要维护编译工具。我们决定在合并前运行全部测试。以后每次推送前都要运行测试。这个项目使用 Rust 和 SQLite。请永远不要直接推送主分支。",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "我更喜欢简短的提交信息"),
+                ("profile", "我是一名后端工程师，主要维护编译工具"),
+                ("decision", "我们决定在合并前运行全部测试"),
+                ("workflow", "以后每次推送前都要运行测试"),
+                ("project", "这个项目使用 Rust 和 SQLite"),
+                ("preference", "请永远不要直接推送主分支"),
+            ]
+        );
+    }
+
+    #[test]
+    fn chinese_questions_requests_short_and_long_text_are_skipped() {
+        assert!(candidates("我们决定使用 SQLite 了吗？").is_empty());
+        assert!(candidates("请记住刚才的错误日志，稍后还要继续排查。").is_empty());
+        assert!(candidates("我更喜欢空格。").is_empty());
+        // "我学习了一下" is "I looked into", and "绝不是" is "it is definitely
+        // not": debugging talk, not a fact about the person or a standing rule.
+        assert!(candidates("我学习了一下这个报错，应该是链接器的问题。").is_empty());
+        assert!(candidates("绝不是缓存的问题，我已经清过了。").is_empty());
+        assert_eq!(
+            candidates("绝不要在主分支上直接提交代码。"),
+            [("preference", "绝不要在主分支上直接提交代码".to_string())]
+        );
+        let long = format!("我决定{}。", "审查".repeat(130));
+        assert!(candidates(&long).is_empty());
     }
 
     #[test]
