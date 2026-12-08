@@ -141,4 +141,8 @@ complete_words _mw_complete mw timeline ''
 for flag in --project --after --before --type --limit; do has "$flag"; done
 complete_words _mw_complete mw recall ''
 has --limit
+
+# All nine `mw memory` actions from `mw --help` complete in bash.
+complete_words _mw_complete mw memory ''
+for action in publish adopt suggest pending approve reject stale supersede compact; do has "$action"; done
 printf 'Cursor completion regression checks passed.\n'
