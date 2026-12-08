@@ -1,9 +1,10 @@
-# fish completion for mw-remember (MemoryWhale's lesson saver).
-complete -c mw-remember -f -n '__fish_use_subcommand' -l cwd -r -a '(__fish_complete_directories)' -d 'working directory the lesson belongs to'
-complete -c mw-remember -f -n '__fish_use_subcommand' -l exit-code -r -d 'exit code of the command that produced the lesson'
+# fish completion for mw-remember (records one command run).
+complete -c mw-remember -f -n '__fish_use_subcommand' -l cwd -r -a '(__fish_complete_directories)' -d 'working directory'
+complete -c mw-remember -f -n '__fish_use_subcommand' -l exit-code -r -d 'exit status'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l stdout -r -d 'captured standard output'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l stderr -r -d 'captured standard error'
-complete -c mw-remember -f -n '__fish_use_subcommand' -l notes -r -d 'attach a note to the lesson'
-complete -c mw-remember -f -n '__fish_use_subcommand' -l capture-kind -r -a 'full hook' -d 'how the lesson was captured'
-complete -c mw-remember -f -n '__fish_use_subcommand' -l from-hook -r -a 'claude rho cursor codewhale' -d 'the agent whose hook saved it'
+complete -c mw-remember -f -n '__fish_use_subcommand' -l notes -r -d 'attach a note'
+complete -c mw-remember -f -n '__fish_use_subcommand' -l capture-kind -r -a 'full hook' -d 'capture mode'
+complete -c mw-remember -f -n '__fish_use_subcommand' -l from-hook -r -a 'claude codex gemini kiro pi rho cursor codewhale' -d 'read a client hook event from stdin'
+complete -c mw-remember -f -n '__fish_use_subcommand' -l before-hook -r -a 'claude codex kiro pi' -d 'warn before a command that failed here and has a known fix'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l help -d 'show help'

@@ -1,2 +1,2 @@
-# fish completion for mw-recover (MemoryWhale's crash-recovery helper).
-complete -c mw-recover -f -n '__fish_use_subcommand' -l quiet -d 'suppress the progress output'
+# fish completion for mw-recover (imports interrupted session transcripts).
+complete -c mw-recover -f -n '__fish_use_subcommand' -l quiet -d 'only print the number of recovered sessions'
