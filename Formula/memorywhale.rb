@@ -33,7 +33,9 @@ class Memorywhale < Formula
     end
     zsh_completion.install "linux/completions/_mw"
     zsh_completion.install "linux/completions/_mw-extra"
-    fish_completion.install "linux/completions/mw.fish"
+    # A glob, so the formula keeps working against a release archive that
+    # predates a newly added fish file.
+    fish_completion.install Dir["linux/completions/*.fish"]
   end
 
   test do

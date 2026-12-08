@@ -18,7 +18,7 @@ mw-remember \- record a single command run into local MemoryWhale storage
 .RI [ args... ]
 .br
 .B mw-remember --from-hook
-.B claude|rho|cursor|codewhale
+.B claude|codex|gemini|kiro|pi|rho|cursor|codewhale
 .br
 .BI "mw-remember --before-hook " "claude|codex|kiro|pi"
 .SH DESCRIPTION
@@ -53,7 +53,7 @@ Free-form note attached to the run.
 .BI "--capture-kind " "full|hook"
 Capture mode, normally full; hook denotes lightweight shell-hook capture.
 .TP
-.BI "--from-hook " "claude|rho|cursor|codewhale"
+.BI "--from-hook " "claude|codex|gemini|kiro|pi|rho|cursor|codewhale"
 Read that client's hook JSON object from standard input and record a
 supported tool event. Cannot be mixed with manual-recording options or
 a command.
