@@ -39,6 +39,12 @@ class Memorywhale < Formula
   test do
     assert_equal "mw #{version}", shell_output("#{bin}/mw --version").strip
     assert_match "record a whole shell session", shell_output("#{bin}/mw --help")
+    # The install step ships man pages and shell completions since 0.36.2;
+    # a broken install line would otherwise go unnoticed (#694).
+    assert_path_exists man1/"mw.1"
+    assert_path_exists bash_completion/"mw"
+    assert_path_exists zsh_completion/"_mw"
+    assert_path_exists fish_completion/"mw.fish"
     ENV["MEMORYWHALE_DATA_DIR"] = (testpath/"data").to_s
     system bin/"mw-remember", "--cwd", testpath, "--exit-code", "0", "--", "brew-test"
     assert_match "brew-test", shell_output("#{bin}/mw search brew-test agent:terminal")

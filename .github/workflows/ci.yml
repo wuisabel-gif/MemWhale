@@ -36,6 +36,8 @@ jobs:
           for f in linux/completions/*.fish; do
             fish -n "$f"
           done
+      - name: Check completion files cover every mw command
+        run: python3 scripts/test-completion-commands.py
       - name: Check Codewhale plugin assets and isolated MCP
         run: python3 scripts/test-codewhale-plugin.py --bin-dir target/debug
       - name: Check Waku integration assets and launcher
