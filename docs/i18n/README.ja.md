@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 58da20f451bd9c50a1c05341cefa0a742cf96e0c5268e3ac25631a087a7c066a -->
+<!-- README-SOURCE-SHA256: 0d91c7d9d5fe66676c90127f6207a3804d88bc7f20ffdb259af78d76a2f25cf7 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -34,9 +34,9 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 > プロジェクト固有のバグを対象にした統制された評価では、エージェントはメモリなしで **25%**、メモリありで **96%** の課題を解決しました。
 > これはメカニズムを示すための合成タスクであり、実環境での調査ではありません。詳しくは[測定方法](../../benchmarks/README.md)をご覧ください。
 
-**MemoryWhale 0.36.2: Homebrew Brings the Manual · 2026 年 12 月 7 日**
-CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.36.2 で、再利用可能な Rust コアのバージョンは 0.14.1 です。
-アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.36.2/docs/releases/0.36.2.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
+**MemoryWhale 0.37.0: Say It in Chinese · 2026 年 12 月 8 日**
+CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.37.0 で、再利用可能な Rust コアのバージョンは 0.14.1 です。
+アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.37.0/docs/releases/0.37.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
 
 **ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にすでに伝えた内容を取り込み、承認する文を提案します。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
 
