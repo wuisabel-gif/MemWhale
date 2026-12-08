@@ -43,9 +43,12 @@ pasted text. A sentence that still looks like it holds a secret after masking
 is not stored. Running the import again proposes nothing it has seen before,
 including statements you rejected.
 
-Extraction is a fixed list of English sentence patterns. It favors a short
-review queue over finding everything, and it will miss statements phrased
-another way. The curated Claude Code memory files are the richest source.
+Extraction uses fixed English and Simplified Chinese sentence patterns. It
+recognizes Chinese `。`, `！`, and `？` sentence endings; Chinese statements use
+a 10-character minimum because Chinese conveys more per character, while the
+English minimum remains 20 characters. The extractor favors a short review queue
+over finding everything, and it will miss statements phrased another way. The
+curated Claude Code memory files are the richest source.
 
 ## Review
 
