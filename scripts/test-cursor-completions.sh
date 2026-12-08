@@ -77,6 +77,12 @@ for value in evidence lessons recipes failures; do has "$value"; done
 lacks --explain
 complete_words _mw_complete mw search --ranking ''
 for value in default bayesian; do has "$value"; done
+
+# mw memory offers all nine actions the help documents (issue #692).
+complete_words _mw_complete mw memory ''
+for action in publish adopt suggest pending approve reject stale supersede compact; do
+  has "$action"
+done
 # Hosts come from ~/.ssh/config, so point HOME at a made-up one.
 real_home="$HOME"
 HOME="$(mktemp -d)"
