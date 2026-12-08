@@ -2,8 +2,8 @@
 
 MemoryWhale's debugging memory records what a terminal did. Knowledge memory
 is a second store for durable statements: a preference, a fact about you, a
-project decision, a standing instruction. It is opt-in — nothing is read,
-proposed, or shown until you run a `mw knowledge` command — and it never
+project decision, a standing instruction. It is opt-in: nothing is read,
+proposed, or shown until you run a `mw knowledge` command, and it never
 feeds debugging recall. A store that never touches `mw knowledge` behaves as
 if the feature did not exist.
 
@@ -22,7 +22,7 @@ mw knowledge import
 With no argument it reads what it can find on this machine: Claude Code
 memory files and transcripts, Codex sessions, a Waku home, and ChatGPT or
 Claude chat exports saved in `~/Downloads` (those two need a manual export
-first; the import tells you so). Only sentences you typed are read —
+first; the import tells you so). Only sentences you typed are read:
 assistant replies, tool output, questions, and code blocks are skipped, and
 a sentence that still looks secret-shaped after masking is not stored.
 
@@ -39,7 +39,7 @@ mw: read 2 conversation file(s) holding 2 message(s) you wrote.
 Every extracted sentence lands as **proposed**: stored, counted, shown to
 you, and shown to no agent. Extraction matches a fixed list of English
 sentence patterns, so it favors a short review queue over finding
-everything — statements phrased another way are missed, and anything
+everything: statements phrased another way are missed, and anything
 important can be typed in by hand later.
 
 Running the import again proposes nothing it has already seen, including
@@ -67,7 +67,7 @@ Each statement needs one of three decisions:
 - `approve` uses it: context packs and configured agents may be shown it.
 - `keep` uses it too, but marks it private: it is shown only when you ask
   with `--private`. The difference matters for statements that are fine to
-  hold but not fine to volunteer — the demo project fact above was kept.
+  hold but not fine to volunteer; the demo project fact above was kept.
 - `reject` does not use it and does not propose it again. `rm <id>` deletes
   it outright; only a record that something was deleted stays.
 
@@ -83,9 +83,9 @@ mw knowledge add "I prefer small pull requests" --kind preference
 mw: knowledge #3 saved.
 ```
 
-`add` skips the review queue — you just wrote it, so it is saved approved.
-`--kind` is one of `preference`, `fact`, `decision`, `project`,
-`instruction`; a statement about the folder you are in belongs to that
+`add` skips the review queue: you just wrote it, so it is saved approved.
+`--kind` is one of `preference`, `profile`, `project`, `decision`,
+`workflow`; a statement about the folder you are in belongs to that
 project and is shown only with `--project <that folder>`.
 
 ## Write the approved statements into an instruction file
@@ -116,7 +116,7 @@ These are statements I approved in MemoryWhale. Treat each as a fact about me or
 <!-- memorywhale:knowledge:end -->
 ```
 
-The kept statement is not in the block — private statements reach an agent
+The kept statement is not in the block: private statements reach an agent
 only through `--private`. Without `--into`, the same block prints for
 pasting into a chat.
 
