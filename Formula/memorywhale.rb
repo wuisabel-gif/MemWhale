@@ -33,6 +33,7 @@ class Memorywhale < Formula
     end
     zsh_completion.install "linux/completions/_mw"
     zsh_completion.install "linux/completions/_mw-extra"
+    fish_completion.install "linux/completions/mw.fish"
   end
 
   test do
