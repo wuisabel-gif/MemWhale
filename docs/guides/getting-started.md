@@ -45,4 +45,6 @@ sensitive environments.
 ## 5. Connect an agent
 
 Follow the [agent-memory guide](agent-memory.md) and select a verified client
-from the [integration matrix](../../integrations/README.md).
+from the [integration matrix](../../integrations/README.md). To give the
+agents you already use a shared set of your preferences and decisions, see
+the [knowledge-memory guide](knowledge-memory.md).
