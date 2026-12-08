@@ -171,7 +171,19 @@ _mw() {
       ;;
     memory)
       if (( CURRENT == 3 )); then
-        _values 'action' stale supersede compact
+        local -a memory_subcmds
+        memory_subcmds=(
+          'publish:write this repository'\''s lessons to .memorywhale/lessons.md'
+          'adopt:read .memorywhale/lessons.md into the review queue'
+          'suggest:draft a lesson for each error that came back on three or more days'
+          'pending:list agent-written lessons waiting for review'
+          'approve:approve a pending lesson'
+          'reject:delete a pending lesson'
+          'stale:retire an outdated lesson'
+          'supersede:replace an old lesson with a newer one'
+          'compact:preview or apply conservative evidence compaction'
+        )
+        _describe -t commands 'memory action' memory_subcmds
       elif [[ ${words[3]} == compact ]]; then
         _arguments \
           '--apply[apply the previewed compaction policy]' \
