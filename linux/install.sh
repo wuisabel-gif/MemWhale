@@ -59,6 +59,10 @@ if [ "$DO_COMPLETIONS" = 1 ]; then
   install -m 0644 "$LINUX_DIR/completions/mw.bash" "$bash_dir/mw"
   install -m 0644 "$LINUX_DIR/completions/_mw" "$zsh_dir/_mw"
   install -m 0644 "$LINUX_DIR/completions/mw.fish" "$fish_dir/mw.fish"
+  # helper binaries: fish loads completions by command name, one file each
+  for c in mw-run mw-remember mw-serve mw-view mw-screenshot mw-recover; do
+    install -m 0644 "$LINUX_DIR/completions/$c.fish" "$fish_dir/$c.fish"
+  done
   # helper binaries: bash loads completions by command name, so copy under each
   for c in mw-run mw-remember mw-serve mw-view mw-screenshot mw-recover; do
     install -m 0644 "$LINUX_DIR/completions/mw-extra.bash" "$bash_dir/$c"
@@ -66,7 +70,7 @@ if [ "$DO_COMPLETIONS" = 1 ]; then
   install -m 0644 "$LINUX_DIR/completions/_mw-extra" "$zsh_dir/_mw-extra"
   echo "    bash -> $bash_dir/{mw,mw-run,mw-remember,mw-serve,mw-view,mw-screenshot,mw-recover}"
   echo "    zsh  -> $zsh_dir/{_mw,_mw-extra}  (ensure that dir is on \$fpath)"
-  echo "    fish -> $fish_dir/mw.fish  (mw only; helper binaries are a follow-up)"
+  echo "    fish -> $fish_dir/{mw.fish,mw-run.fish,mw-remember.fish,mw-serve.fish,mw-view.fish,mw-screenshot.fish,mw-recover.fish}"
 fi
 
 if [ "$DO_MAN" = 1 ]; then

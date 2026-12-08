@@ -34,6 +34,12 @@ class Memorywhale < Formula
     zsh_completion.install "linux/completions/_mw"
     zsh_completion.install "linux/completions/_mw-extra"
     fish_completion.install "linux/completions/mw.fish"
+    fish_completion.install "linux/completions/mw-run.fish"
+    fish_completion.install "linux/completions/mw-remember.fish"
+    fish_completion.install "linux/completions/mw-serve.fish"
+    fish_completion.install "linux/completions/mw-view.fish"
+    fish_completion.install "linux/completions/mw-screenshot.fish"
+    fish_completion.install "linux/completions/mw-recover.fish"
   end
 
   test do
