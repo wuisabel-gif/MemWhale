@@ -77,8 +77,24 @@ for value in evidence lessons recipes failures; do has "$value"; done
 lacks --explain
 complete_words _mw_complete mw search --ranking ''
 for value in default bayesian; do has "$value"; done
+# Hosts come from ~/.ssh/config, so point HOME at a made-up one.
+real_home="$HOME"
+HOME="$(mktemp -d)"
+mkdir "$HOME/.ssh"
+printf 'Host lab-box jetson\nHost *.internal\n' > "$HOME/.ssh/config"
+for cmd in 'search --on' push pull; do
+  complete_words _mw_complete mw $cmd ''
+  has lab-box
+  has jetson
+  lacks '*.internal'
+done
+complete_words _mw_complete mw search --on j
+has jetson
+lacks lab-box
+rm "$HOME/.ssh/config"
 complete_words _mw_complete mw search --on ''
-[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on\n' >&2; exit 1; }
+[ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on without an ssh config\n' >&2; exit 1; }
+HOME="$real_home"
 complete_words _mw_complete mw ''
 for cmd in feedback case; do has "$cmd"; done
 complete_words _mw_complete mw feedback ''
@@ -105,4 +121,24 @@ complete_words _mw_screenshot_complete mw-screenshot --command-run-id ''
 [ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --command-run-id\n' >&2; exit 1; }
 complete_words _mw_recover_complete mw-recover --
 has --quiet
+
+# The six commands added in issue #648 complete in both shells.
+complete_words _mw_complete mw ''
+for cmd in compare timeline recall recipe retention contradictions; do has "$cmd"; done
+complete_words _mw_complete mw rec
+has recall
+has recipe
+complete_words _mw_complete mw recipe ''
+for sub in save list show copy; do has "$sub"; done
+complete_words _mw_complete mw recipe save ''
+for flag in --run --description --cwd --criteria; do has "$flag"; done
+complete_words _mw_complete mw retention ''
+has report
+lacks --older-than
+complete_words _mw_complete mw contradictions ''
+for sub in list confirm reject; do has "$sub"; done
+complete_words _mw_complete mw timeline ''
+for flag in --project --after --before --type --limit; do has "$flag"; done
+complete_words _mw_complete mw recall ''
+has --limit
 printf 'Cursor completion regression checks passed.\n'

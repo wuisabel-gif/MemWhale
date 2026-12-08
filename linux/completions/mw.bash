@@ -2,6 +2,11 @@
 # Install:  cp mw.bash ~/.local/share/bash-completion/completions/mw
 #       or: source it from ~/.bashrc
 
+# Host names from ~/.ssh/config, wildcard patterns left out.
+_mw_ssh_hosts() {
+  sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' "$HOME/.ssh/config" 2>/dev/null | tr ' ' '\n' | grep -v '[*?]'
+}
+
 _mw_complete() {
   local cur prev
   cur="${COMP_WORDS[COMP_CWORD]}"
@@ -13,11 +18,50 @@ _mw_complete() {
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
+compare timeline recall recipe retention contradictions \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi
 
   case "${COMP_WORDS[1]}" in
+    recipe)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "save list show copy" -- "$cur") )
+      else
+        case "${COMP_WORDS[2]}" in
+          save)
+            case "$prev" in
+              --run|--description|--cwd|--criteria) return ;;
+            esac
+            COMPREPLY=( $(compgen -W "--run --description --cwd --criteria" -- "$cur") )
+            ;;
+        esac
+      fi
+      ;;
+    retention)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "report" -- "$cur") )
+      fi
+      ;;
+    contradictions)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "list confirm reject" -- "$cur") )
+      fi
+      ;;
+    timeline)
+      case "$prev" in
+        --project|--after|--before|--type|--limit) return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--project --after --before --type --limit" -- "$cur") )
+      ;;
+    recall)
+      case "$prev" in
+        --limit) return ;;
+      esac
+      COMPREPLY=( $(compgen -W "--limit" -- "$cur") )
+      ;;
+    compare)
+      ;;
     knowledge)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "import pending approve keep reject add list search export rm doctor" -- "$cur") )
@@ -170,10 +214,7 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
       COMPREPLY=( $(compgen -f -- "$cur") )
       ;;
     push|pull)
-      # ssh hosts from ~/.ssh/config
-      local hosts
-      hosts="$(sed -n 's/^[Hh]ost[[:space:]]\{1,\}\(.*\)/\1/p' ~/.ssh/config 2>/dev/null | tr ' ' '\n' | grep -v '[*?]')"
-      COMPREPLY=( $(compgen -W "$hosts" -- "$cur") )
+      COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
       ;;
     snapshot)
       if [ "$COMP_CWORD" -eq 2 ]; then
@@ -194,7 +235,10 @@ pet tui sync-mempalace git-fix github doctor global status hooks integrate feedb
       ;;
     search)
       case "$prev" in
-        --project|--machine|--since|--on) return ;;
+        --project|--machine|--since) return ;;
+        --on)
+          COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
+          return ;;
         --mode) COMPREPLY=( $(compgen -W "evidence lessons recipes failures" -- "$cur") ); return ;;
         --ranking) COMPREPLY=( $(compgen -W "default bayesian" -- "$cur") ); return ;;
         agent:) COMPREPLY=( $(compgen -W "claude rho cursor codewhale codex gemini pi kiro terminal" -- "$cur") ); return ;;

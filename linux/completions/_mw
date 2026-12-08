@@ -48,6 +48,12 @@ _mw() {
     'integrate:configure client memory access, hooks, and skills'
     'feedback:record whether a memory was helpful, irrelevant, outdated, or contradicted'
     'case:create and export human-authored case files from recorded commands'
+    'compare:show what changed between two command runs'
+    'timeline:list a project'\''s events in order (read-only)'
+    'recall:list notes and warnings shown to agents and what followed'
+    'recipe:save recorded runs as a reusable recipe (never executes)'
+    'retention:read-only inventory of what the store holds'
+    'contradictions:check two memories for conflict and review flags'
   )
 
   if (( CURRENT == 2 )); then
@@ -62,6 +68,58 @@ _mw() {
   fi
 
   case ${words[2]} in
+    recipe)
+      if (( CURRENT == 3 )); then
+        local -a recipe_subcmds
+        recipe_subcmds=(
+          'save:save chosen recorded runs as a recipe'
+          'list:list saved recipes'
+          'show:show one recipe and its source runs'
+          'copy:print a recipe'\''s recorded arguments as JSON'
+        )
+        _describe -t commands 'recipe subcommand' recipe_subcmds
+      else
+        case ${words[3]} in
+          save)
+            _arguments \
+              '--run[source run ids, comma separated]:run ids:' \
+              '--description[what the recipe is for]:description:' \
+              '--cwd[working directory to record]:directory:_files -/' \
+              '--criteria[what success looks like]:criteria:'
+            ;;
+        esac
+      fi
+      ;;
+    retention)
+      if (( CURRENT == 3 )); then
+        local -a retention_subcmds
+        retention_subcmds=('report:read-only inventory of the local store')
+        _describe -t commands 'retention subcommand' retention_subcmds
+      fi
+      ;;
+    contradictions)
+      if (( CURRENT == 3 )); then
+        local -a contradiction_subcmds
+        contradiction_subcmds=(
+          'list:list contradiction flags'
+          'confirm:mark a flag confirmed (memories are untouched)'
+          'reject:mark a flag rejected (memories are untouched)'
+        )
+        _describe -t commands 'contradictions subcommand' contradiction_subcmds
+      fi
+      ;;
+    timeline)
+      _arguments \
+        '--project[scope by project]:project:' \
+        '--after[events after this date]:date:' \
+        '--before[events before this date]:date:' \
+        '--type[event type, such as command]:type:' \
+        '--limit[how many entries to show]:count:'
+      ;;
+    recall)
+      _arguments \
+        '--limit[how many entries to list]:count:'
+      ;;
     knowledge)
       if (( CURRENT == 3 )); then
         local -a knowledge_subcmds
