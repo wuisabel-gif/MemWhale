@@ -225,6 +225,9 @@ _mw() {
     pet)
       _arguments '--watch[animate the whale whose mood reflects your memory store]'
       ;;
+    tui)
+      _arguments '--pick[print the chosen command for the shell (Ctrl-X M)]'
+      ;;
     integrate)
       if [[ ${words[3]} == (rho|codex|cursor) ]] && (( ${words[(Ie)--skill]} )); then
         _arguments \

@@ -139,6 +139,9 @@ compare timeline recall recipe retention contradictions \
     pet)
       [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "--watch" -- "$cur") )
       ;;
+    tui)
+      [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "--pick" -- "$cur") )
+      ;;
     integrate)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor" -- "$cur") )

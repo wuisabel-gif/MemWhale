@@ -528,9 +528,14 @@ are not detected, not failed installs. The bounded MCP probe discovers or
 initializes the protocol and lists tools, without calling memory tools,
 running client CLIs, changing configuration, or printing tokens.
 .TP
-.B mw tui
+.B mw tui [--pick]
 Browse memory interactively, including pending agent-authored lessons
-for review.
+for review. With
+.BR --pick ,
+draw on stderr and print the selected command on stdout when Enter is pressed;
+the shell hook from
+.B mw hooks install
+binds this to Ctrl-X then M and puts the result on the command line.
 .TP
 .B mw pet [--watch]
 Show the whale whose mood reflects the store; optionally animate it. Read-only.

@@ -193,6 +193,7 @@ complete -c mw -n '__fish_seen_subcommand_from sync-mempalace' -l wing -r -d 'na
 complete -c mw -n '__fish_seen_subcommand_from sync-mempalace' -l limit -r -d 'max memories to sync'
 complete -c mw -n '__fish_seen_subcommand_from sync-mempalace' -l dry-run -d 'print the plan without contacting the server'
 complete -c mw -n '__fish_seen_subcommand_from pet' -l watch -d 'animate the whale whose mood reflects your store'
+complete -c mw -n '__fish_seen_subcommand_from tui' -l pick -d 'print the chosen command for the shell (Ctrl-X M)'
 complete -c mw -f -n '__fish_seen_subcommand_from ask' -l chat -r -a 'chatgpt claude gemini' -d 'which chat to open'
 complete -c mw -n '__fish_seen_subcommand_from ask' -l session -d 'append the tail of the current session'
 complete -c mw -n '__fish_seen_subcommand_from ask' -l no-open -d 'do not open the browser'

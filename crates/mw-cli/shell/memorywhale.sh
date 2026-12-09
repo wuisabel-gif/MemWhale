@@ -42,6 +42,30 @@ __mw_record() {
   return 0
 }
 
+# Ctrl-X then M: pick a remembered command and put it on the command line.
+# Keyboard only, so it works where there is no mouse (a Jetson over SSH).
+__mw_pick() {
+  local picked
+  __MW_IN_HOOK=1
+  # Read the terminal by its own name: inside a zle widget stdin is not the
+  # terminal, and on macOS a program cannot wait for input on /dev/tty.
+  picked="$(mw tui --pick <"${TTY:-/dev/tty}")" || picked=""
+  __MW_IN_HOOK=""
+  [ -z "$picked" ] && return 0
+  if [ -n "${ZSH_VERSION:-}" ]; then
+    BUFFER="$picked"; CURSOR=${#BUFFER}; zle reset-prompt
+  else
+    READLINE_LINE="$picked"; READLINE_POINT=${#picked}
+  fi
+  return 0
+}
+
+if [ -n "${ZSH_VERSION:-}" ]; then
+  zle -N __mw_pick 2>/dev/null && bindkey '^Xm' __mw_pick
+elif [ -n "${BASH_VERSION:-}" ] && [ "${BASH_VERSINFO[0]:-0}" -ge 4 ]; then
+  bind -x '"\C-xm": __mw_pick' 2>/dev/null
+fi
+
 if [ -n "${ZSH_VERSION:-}" ]; then
   autoload -Uz add-zsh-hook 2>/dev/null
   __mw_preexec() { __MW_LAST_CMD="$1"; __MW_START=$SECONDS; }
