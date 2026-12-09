@@ -82,7 +82,9 @@ fn run() -> Result<(), String> {
         Some("unlink") => return unlink_cmd(&raw_args[1..]),
         Some("links") => return links_cmd(&raw_args[1..]),
         Some("pet") => return pet_cmd(&raw_args[1..]),
-        Some("tui") => return memorywhale_cli::tui::run(),
+        Some("tui") => {
+            return memorywhale_cli::tui::run(raw_args.get(1).is_some_and(|a| a == "--pick"))
+        }
         Some("sync-mempalace") => return sync_mempalace(&raw_args[1..]),
         Some("git-fix") => return git_fix_cmd(&raw_args[1..]),
         Some("doctor") => {

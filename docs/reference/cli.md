@@ -62,6 +62,7 @@ mw links 1000000001                   # show a memory's linked neighbors (both d
 mw contradictions 1000000001 1000000002   # heuristic contradiction check; stores a pending flag (see docs/contradiction-flags.md)
 mw contradictions list                # review flags: then mw contradictions confirm|reject <flag-id>
 mw tui                                # interactive terminal browser (type to search, Enter to act, F1 help, Esc quit)
+mw tui --pick                         # same screen; Enter prints the chosen command for the shell (bound to Ctrl-X M by `mw hooks install`)
 mw git-fix                            # diagnose the last failed git command: what, why, the fix
 mw github context <pr>                 # fetch bounded, redacted GitHub PR context through gh
 mw mark "before the risky flash"      # bookmark the current debugging moment
@@ -315,6 +316,8 @@ mw hooks uninstall [pwsh]   # remove the managed block and the hook script
 ```
 
 The hook records each command, its folder, exit code and duration. It does not record output; use `mw --live` or `mw-run` when you need that. `install` writes the hook script into the MemoryWhale data directory and adds one block, marked `# >>> memorywhale shell hooks >>>`, to `~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or the PowerShell profile. Running it again replaces that block instead of adding a second one, and `uninstall` removes only that block. Open a new terminal afterwards. This is separate from `mw global on`, which records whole sessions.
+
+The hook also binds one key: press **Ctrl-X, then M** at the prompt to open the memory browser (`mw tui --pick`). Type to search, move with the arrow keys, and press Enter: the chosen command is placed on your command line, ready to edit or run. Esc leaves the line as it was. It needs no mouse, so it works over SSH and on a bare machine. In bash it needs bash 4 or newer.
 
 ## mw status — effective capture mode
 

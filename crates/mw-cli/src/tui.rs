@@ -4,14 +4,23 @@
 //! (or Ctrl-n/Ctrl-p) to move, Enter to reveal the replay/show command for the
 //! selected item, Esc or Ctrl-c to quit. Runs entirely in the terminal — no
 //! browser, no server.
+//!
+//! `mw tui --pick` is the same screen bound to a shell key (Ctrl-X then M,
+//! installed by `mw hooks install`): it draws on stderr, and Enter prints the
+//! selected command to stdout for the shell to put on the command line.
 
 use chrono::{DateTime, Utc};
+use ratatui::backend::CrosstermBackend;
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind, KeyModifiers};
+use ratatui::crossterm::execute;
+use ratatui::crossterm::terminal::{
+    disable_raw_mode, enable_raw_mode, EnterAlternateScreen, LeaveAlternateScreen,
+};
 use ratatui::layout::{Constraint, Direction, Layout};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph, Wrap};
-use ratatui::Frame;
+use ratatui::{Frame, Terminal};
 use rusqlite::Connection;
 
 use memorywhale_core::engine::{BuiltinEngine, MemoryEngine};
@@ -38,10 +47,14 @@ struct App {
     /// Agent-written memories awaiting approval (`approved = 0`).
     pending: Vec<crate::PendingNote>,
     review_state: ListState,
+    /// `--pick`: Enter chooses instead of revealing, and the loop ends.
+    pick: bool,
+    /// What the shell gets on stdout when picking.
+    picked: Option<String>,
 }
 
 impl App {
-    fn new(engine: BuiltinEngine, conn: Connection) -> Self {
+    fn new(engine: BuiltinEngine, conn: Connection, pick: bool) -> Self {
         let mut app = App {
             engine,
             conn,
@@ -54,6 +67,8 @@ impl App {
             review: false,
             pending: Vec::new(),
             review_state: ListState::default(),
+            pick,
+            picked: None,
         };
         app.recompute();
         app.refresh_pending();
@@ -170,6 +185,10 @@ impl App {
     fn reveal_action(&mut self) {
         if let Some(sm) = self.selected() {
             let (source, id) = decode_id(sm.memory.id);
+            if self.pick {
+                self.picked = Some(pick_text(&self.conn, source, id));
+                return;
+            }
             self.status = match source {
                 Source::Command => format!("  ⮑ replay it:  mw replay {id}"),
                 Source::Session => format!("  ⮑ open it:  mw show {id}"),
@@ -177,6 +196,44 @@ impl App {
                 other => format!("  ⮑ {} #{id}", other.tag()),
             };
         }
+    }
+}
+
+/// What goes on the command line for a picked memory: the command itself for
+/// a command run (its stored argv, words with spaces or quotes single-quoted),
+/// the `mw` command that opens anything else.
+fn pick_text(conn: &Connection, source: Source, id: i64) -> String {
+    let argv: Option<Vec<String>> = match source {
+        Source::Command => conn
+            .query_row(
+                "SELECT argv_json FROM command_runs WHERE id = ?1",
+                [id],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+            .and_then(|json| serde_json::from_str(&json).ok()),
+        _ => None,
+    };
+    let line = argv
+        .unwrap_or_default()
+        .iter()
+        .map(|word| {
+            if word.is_empty()
+                || word
+                    .chars()
+                    .any(|c| c.is_whitespace() || matches!(c, '\'' | '"' | '$' | '`' | '\\'))
+            {
+                format!("'{}'", word.replace('\'', "'\\''"))
+            } else {
+                word.clone()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    if line.is_empty() {
+        format!("mw show {id}")
+    } else {
+        line
     }
 }
 
@@ -519,7 +576,10 @@ fn render_help(f: &mut Frame) {
     f.render_widget(popup, area);
 }
 
-fn event_loop(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<(), String> {
+fn event_loop<W: std::io::Write>(
+    terminal: &mut Terminal<CrosstermBackend<W>>,
+    app: &mut App,
+) -> Result<(), String> {
     loop {
         terminal
             .draw(|f| render(app, f))
@@ -577,7 +637,12 @@ fn event_loop(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<
             KeyCode::Up => app.move_sel(-1),
             KeyCode::Char('n') if ctrl => app.move_sel(1),
             KeyCode::Char('p') if ctrl => app.move_sel(-1),
-            KeyCode::Enter => app.reveal_action(),
+            KeyCode::Enter => {
+                app.reveal_action();
+                if app.picked.is_some() {
+                    return Ok(());
+                }
+            }
             KeyCode::Backspace => {
                 app.query.pop();
                 app.recompute();
@@ -592,8 +657,8 @@ fn event_loop(terminal: &mut ratatui::DefaultTerminal, app: &mut App) -> Result<
     }
 }
 
-/// Entry point for `mw tui`.
-pub fn run() -> Result<(), String> {
+/// Entry point for `mw tui` and `mw tui --pick`.
+pub fn run(pick: bool) -> Result<(), String> {
     let conn = Connection::open(crate::database_path()?)
         .map_err(|e| format!("failed to open memory db: {e}"))?;
     let _ = crate::migrate(&conn);
@@ -601,7 +666,24 @@ pub fn run() -> Result<(), String> {
     if mems.is_empty() {
         return Err("no memories yet — run some commands with `mw` first".to_string());
     }
-    let mut app = App::new(BuiltinEngine::new(mems), conn);
+    let mut app = App::new(BuiltinEngine::new(mems), conn, pick);
+
+    if pick {
+        // Stdout is for the pick alone: the shell captures it. Draw on stderr.
+        enable_raw_mode().map_err(|e| format!("raw mode failed: {e}"))?;
+        let mut err = std::io::stderr();
+        execute!(err, EnterAlternateScreen).map_err(|e| format!("terminal failed: {e}"))?;
+        let mut terminal = Terminal::new(CrosstermBackend::new(err))
+            .map_err(|e| format!("terminal failed: {e}"))?;
+        let result = event_loop(&mut terminal, &mut app);
+        let _ = disable_raw_mode();
+        let _ = execute!(std::io::stderr(), LeaveAlternateScreen);
+        result?;
+        if let Some(picked) = app.picked {
+            println!("{picked}");
+        }
+        return Ok(());
+    }
 
     // ratatui::init() enters raw mode + the alternate screen and installs a
     // panic hook that restores the terminal; restore() undoes it on exit.
@@ -632,6 +714,35 @@ mod tests {
         }
     }
 
+    #[test]
+    fn pick_text_is_the_command_itself_or_an_mw_command() {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::storage::initialize(&conn).unwrap();
+        let insert = |command: &str, argv: &[&str]| {
+            conn.execute(
+                "INSERT INTO command_runs (command, argv_json, created_at) VALUES (?1, ?2, '2026-01-01T00:00:00Z')",
+                rusqlite::params![command, serde_json::to_string(argv).unwrap()],
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        };
+        let plain = insert("cargo", &["cargo", "build", "--release"]);
+        let spaced = insert("git", &["git", "commit", "-m", "fix it's edge", ""]);
+        assert_eq!(
+            pick_text(&conn, Source::Command, plain),
+            "cargo build --release"
+        );
+        assert_eq!(
+            pick_text(&conn, Source::Command, spaced),
+            "git commit -m 'fix it'\\''s edge' ''"
+        );
+        assert_eq!(
+            pick_text(&conn, Source::Command, spaced + 99),
+            format!("mw show {}", spaced + 99)
+        );
+        assert_eq!(pick_text(&conn, Source::Session, 7), "mw show 7");
+    }
+
     /// An in-memory DB with the bookmarks schema migrated in. Optional pending
     /// rows are inserted as unapproved agent notes for the review-pane tests.
     fn conn_with_pending(pending: &[(&str, &str)]) -> Connection {
@@ -650,7 +761,7 @@ mod tests {
 
     fn app_with(texts: &[(i64, &str)]) -> App {
         let mems = texts.iter().map(|(id, t)| mem(*id, t)).collect();
-        App::new(BuiltinEngine::new(mems), conn_with_pending(&[]))
+        App::new(BuiltinEngine::new(mems), conn_with_pending(&[]), false)
     }
 
     #[test]
@@ -700,7 +811,7 @@ mod tests {
         rho_memory.agent = Some("rho".to_string());
         memories.push(rho_memory);
 
-        let mut app = App::new(BuiltinEngine::new(memories), conn_with_pending(&[]));
+        let mut app = App::new(BuiltinEngine::new(memories), conn_with_pending(&[]), false);
         app.query = "agent:rho".to_string();
         app.recompute();
 
@@ -759,7 +870,7 @@ mod tests {
             ("cache the tokenizer", "Claude Code"),
             ("retry on 429", "Codex"),
         ]);
-        let mut app = App::new(BuiltinEngine::new(vec![mem(1, "seed")]), conn);
+        let mut app = App::new(BuiltinEngine::new(vec![mem(1, "seed")]), conn, false);
         app.review = true;
         app.refresh_pending();
         assert_eq!(app.pending.len(), 2);
@@ -799,7 +910,7 @@ mod tests {
     #[test]
     fn approve_and_reject_drain_the_queue() {
         let conn = conn_with_pending(&[("keep me", "Claude Code"), ("drop me", "Codex")]);
-        let mut app = App::new(BuiltinEngine::new(vec![mem(1, "seed")]), conn);
+        let mut app = App::new(BuiltinEngine::new(vec![mem(1, "seed")]), conn, false);
         app.review = true;
         app.refresh_pending();
         assert_eq!(app.pending.len(), 2);
