@@ -588,7 +588,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// a sentence the person wrote that opens by stating a preference, a fact
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
-// ponytail: fixed English, Simplified Chinese, and Japanese phrases. It favors a
+// ponytail: fixed English, Simplified Chinese, Japanese, and Korean phrases. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -733,11 +733,67 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
             ],
         ),
     ];
+    // Korean puts the verb last too: endings matched anywhere, few openers.
+    const ANYWHERE_KO: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "저는 항상",
+                "나는 항상",
+                "저는 절대",
+                "나는 절대",
+                "선호합니다",
+                "선호해요",
+                "앞으로는",
+            ],
+        ),
+        (
+            "profile",
+            &[
+                "제 이름은",
+                "내 이름은",
+                "에서 일하고 있습니다",
+                "에서 일합니다",
+                "에 살고 있습니다",
+                "전공하고 있습니다",
+            ],
+        ),
+        (
+            "decision",
+            &[
+                "기로 했습니다",
+                "기로 했어요",
+                "기로 결정했",
+                "합의했습니다",
+            ],
+        ),
+        (
+            "workflow",
+            &[
+                "기억해 주세요",
+                "기억해주세요",
+                "잊지 마세요",
+                "잊지 말아 주세요",
+            ],
+        ),
+    ];
+    const OPENING_KO: [(&str, &[&str]); 2] = [
+        ("preference", &["항상 ", "반드시 ", "기본적으로"]),
+        (
+            "project",
+            &[
+                "이 프로젝트에서는",
+                "이 저장소에서는",
+                "이 리포지토리에서는",
+                "우리 기술 스택은",
+            ],
+        ),
+    ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 3] = [&OPENING, &OPENING_ZH, &OPENING_JA];
-    const ANYWHERES: [Phrases; 3] = [&ANYWHERE, &ANYWHERE_ZH, &ANYWHERE_JA];
+    const OPENINGS: [Phrases; 4] = [&OPENING, &OPENING_ZH, &OPENING_JA, &OPENING_KO];
+    const ANYWHERES: [Phrases; 4] = [&ANYWHERE, &ANYWHERE_ZH, &ANYWHERE_JA, &ANYWHERE_KO];
     // Words people put in front of the statement itself.
-    const LEAD: [&str; 25] = [
+    const LEAD: [&str; 30] = [
         "and ",
         "but ",
         "so ",
@@ -763,6 +819,11 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         "ただ",
         "なので",
         "はい",
+        "그리고 ",
+        "그런데 ",
+        "하지만 ",
+        "또한 ",
+        "네 ",
     ];
     let mut out = Vec::new();
     // A long message is a pasted document or a summary, not a statement.
@@ -790,10 +851,10 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     for sentence in sentences {
         let sentence = sentence.trim().trim_start_matches(['-', '*', '"', ' ']);
         let length = sentence.chars().count();
-        // Chinese and Japanese convey more meaning per character, so their
+        // Chinese, Japanese, and Korean convey more per character, so their
         // short-statement floor is lower; the upper bound stays the same.
         let min_length = if sentence.chars().any(
-            |c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'),
+            |c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{ac00}'..='\u{d7a3}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'),
         )
         {
             10
@@ -809,10 +870,22 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         if text[end..].starts_with(['?', '？']) {
             continue;
         }
-        // A Japanese question often ends in a particle and a plain `。`.
-        if ["か", "かな", "かね", "でしょう"]
-            .iter()
-            .any(|particle| sentence.ends_with(particle))
+        // A Japanese or Korean question often ends in a particle or a verb
+        // ending and a plain full stop.
+        if [
+            "か",
+            "かな",
+            "かね",
+            "でしょう",
+            "까요",
+            "나요",
+            "습니까",
+            "입니까",
+            "합니까",
+            "인가요",
+        ]
+        .iter()
+        .any(|particle| sentence.ends_with(particle))
         {
             continue;
         }
@@ -1933,6 +2006,45 @@ mod tests {
         // Too short, and too long.
         assert!(candidates("必ずテスト。").is_empty());
         let long = format!("{}ことにしました。", "確認".repeat(130));
+        assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn korean_statements_are_split_and_classified() {
+        let found = candidates(
+            "저는 항상 탭을 사용합니다. 서울의 로봇 연구소에서 일하고 있습니다. 병합 전에 모든 테스트를 실행하기로 했습니다. 푸시하기 전에 테스트를 실행하는 것을 기억해 주세요. 이 프로젝트에서는 Rust와 SQLite를 사용합니다. 그리고 반드시 작은 풀 리퀘스트로 나누세요.",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "저는 항상 탭을 사용합니다"),
+                ("profile", "서울의 로봇 연구소에서 일하고 있습니다"),
+                ("decision", "병합 전에 모든 테스트를 실행하기로 했습니다"),
+                (
+                    "workflow",
+                    "푸시하기 전에 테스트를 실행하는 것을 기억해 주세요"
+                ),
+                ("project", "이 프로젝트에서는 Rust와 SQLite를 사용합니다"),
+                ("preference", "그리고 반드시 작은 풀 리퀘스트로 나누세요"),
+            ]
+        );
+    }
+
+    #[test]
+    fn korean_questions_requests_short_and_long_text_are_skipped() {
+        // Questions: with a mark, and with only the ending.
+        assert!(candidates("SQLite를 사용하기로 했습니까?").is_empty());
+        assert!(candidates("앞으로는 SQLite를 사용하는 것이 좋을까요.").is_empty());
+        // A one-off request and plain debugging talk.
+        assert!(candidates("이 파일의 오류를 수정해 주세요.").is_empty());
+        assert!(candidates("절대 캐시 문제가 아닙니다, 이미 지웠습니다.").is_empty());
+        // Too short, and too long.
+        assert!(candidates("반드시 테스트.").is_empty());
+        let long = format!("{}기로 했습니다.", "확인".repeat(130));
         assert!(candidates(&long).is_empty());
     }
 
