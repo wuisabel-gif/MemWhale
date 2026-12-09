@@ -588,8 +588,8 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// a sentence the person wrote that opens by stating a preference, a fact
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
-// ponytail: fixed phrases in English, Simplified Chinese, Japanese, Korean, and
-// Spanish. It favors a
+// ponytail: fixed phrases in English, Simplified and Traditional Chinese,
+// Japanese, Korean, and Spanish. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -844,17 +844,61 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["vamos a usar", "usaremos ", "vamos con "]),
     ];
+    // Traditional Chinese: the Simplified phrases in Traditional characters,
+    // plus the Taiwan words for project, repository, and default.
+    const ANYWHERE_ZH_HANT: [(&str, &[&str]); 4] = [
+        ("preference", &["我更喜歡", "我總是", "我從不", "從今以後"]),
+        ("profile", &["我是一個", "我就職於", "我從事"]),
+        ("decision", &["我們決定", "我決定", "我們同意"]),
+        ("workflow", &["以後每次", "記住這個原則", "請始終記得"]),
+    ];
+    const OPENING_ZH_HANT: [(&str, &[&str]); 3] = [
+        (
+            "preference",
+            &[
+                "總是使用",
+                "始終使用",
+                "永遠不要",
+                "絕不要",
+                "絕不能",
+                "預設使用",
+                "默認使用",
+            ],
+        ),
+        (
+            "project",
+            &[
+                "這個專案使用",
+                "本專案使用",
+                "這個項目使用",
+                "本項目使用",
+                "這個儲存庫使用",
+                "本儲存庫使用",
+                "我們的技術棧是",
+                "我們的技術堆疊是",
+            ],
+        ),
+        ("decision", &["我們選擇", "我們將使用", "我們會使用"]),
+    ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 5] = [&OPENING, &OPENING_ZH, &OPENING_JA, &OPENING_KO, &OPENING_ES];
-    const ANYWHERES: [Phrases; 5] = [
+    const OPENINGS: [Phrases; 6] = [
+        &OPENING,
+        &OPENING_ZH,
+        &OPENING_JA,
+        &OPENING_KO,
+        &OPENING_ES,
+        &OPENING_ZH_HANT,
+    ];
+    const ANYWHERES: [Phrases; 6] = [
         &ANYWHERE,
         &ANYWHERE_ZH,
         &ANYWHERE_JA,
         &ANYWHERE_KO,
         &ANYWHERE_ES,
+        &ANYWHERE_ZH_HANT,
     ];
     // Words people put in front of the statement itself.
-    const LEAD: [&str; 37] = [
+    const LEAD: [&str; 40] = [
         "and ",
         "but ",
         "so ",
@@ -892,6 +936,9 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         "vale ",
         "sí ",
         "bueno ",
+        "還有",
+        "不過",
+        "請",
     ];
     let mut out = Vec::new();
     // A long message is a pasted document or a summary, not a statement.
@@ -2164,6 +2211,38 @@ mod tests {
         // Too short, and too long.
         assert!(candidates("Prefiero tabs.").is_empty());
         let long = format!("Decidimos {}.", "revisar ".repeat(40));
+        assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn traditional_chinese_statements_are_split_and_classified() {
+        let found = candidates(
+            "我更喜歡簡短的提交訊息。我是一個後端工程師，主要維護編譯工具。我們決定在合併前執行全部測試。以後每次推送前都要執行測試。這個專案使用 Rust 和 SQLite。請永遠不要直接推送主分支。",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "我更喜歡簡短的提交訊息"),
+                ("profile", "我是一個後端工程師，主要維護編譯工具"),
+                ("decision", "我們決定在合併前執行全部測試"),
+                ("workflow", "以後每次推送前都要執行測試"),
+                ("project", "這個專案使用 Rust 和 SQLite"),
+                ("preference", "請永遠不要直接推送主分支"),
+            ]
+        );
+    }
+
+    #[test]
+    fn traditional_chinese_questions_requests_short_and_long_text_are_skipped() {
+        assert!(candidates("我們決定使用 SQLite 了嗎？").is_empty());
+        assert!(candidates("請記住剛才的錯誤日誌，稍後還要繼續排查。").is_empty());
+        assert!(candidates("我更喜歡空格。").is_empty());
+        assert!(candidates("絕不是快取的問題，我已經清過了。").is_empty());
+        let long = format!("我決定{}。", "審查".repeat(130));
         assert!(candidates(&long).is_empty());
     }
 
