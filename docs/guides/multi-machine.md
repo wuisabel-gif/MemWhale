@@ -81,9 +81,33 @@ Both machines should run the same version of MemoryWhale.
 commands, sessions, notes, retrieval feedback, and `mw link` edges). Because they move
 the whole store, review what is recorded before pushing to a shared machine.
 
-Knowledge memory (`mw knowledge`) and recipes are not moved by `push`, `pull`,
-or `import` yet. Keep your own backups of the local data directory if you
-rely on them across machines.
+Recipes are not moved by `push`, `pull`, or `import` yet. Keep your own
+backups of the local data directory if you rely on them across machines.
+
+## Knowledge memory travels as you decided it
+
+`push`, `pull`, and `import` also carry knowledge memory (`mw knowledge`),
+but only the statements you have made a decision about, and each arrives in
+the state you put it in:
+
+- a statement you **approved** arrives approved, so you do not review it twice
+- a statement you **rejected** arrives rejected, so it is not proposed again
+  on the other machine
+
+Three kinds stay where they are: statements still waiting for review,
+statements you kept **private** with `mw knowledge keep` or `add --private`
+(the other machine may be shared), and anything that still looks like a
+secret after masking. If both machines already hold the same statement, the
+receiving machine's decision stands.
+
+```text
+mw: knowledge: 2 statement(s) arrived as decided there (1 approved, 1 rejected, 0 archived); 1 already here and left as they are. Private and undecided statements were not copied.
+```
+
+The snapshot that `push` and `pull` copy is the whole store file, so a
+private statement is inside it while it is in transit; it is not merged, and
+the copy is deleted afterward. A machine running MemoryWhale 0.37.0
+or older ignores knowledge memory when it receives a push.
 
 ## Search or view without copying
 

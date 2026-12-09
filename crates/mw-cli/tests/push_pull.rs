@@ -7,6 +7,10 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+/// The other machine's snapshot is named to the second and lands in the one
+/// `/tmp` these tests share, so tests that pull take turns.
+static PULLING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct Machines {
     root: PathBuf,
 }
@@ -174,6 +178,7 @@ fn push_refuses_a_host_that_looks_like_an_option_before_starting_ssh() {
 
 #[test]
 fn pull_copies_a_snapshot_the_other_machine_made_and_cleans_up() {
+    let _one_pull = PULLING.lock().unwrap_or_else(|e| e.into_inner());
     let m = Machines::new("pull", None);
     m.record("there", "PULLED_MARKER");
     let (ok, out) = m.mw("here", &["pull", "other"]);
@@ -317,4 +322,86 @@ fn search_on_an_unreachable_machine_says_ssh_failed() {
         "{out}"
     );
     assert!(!m.root.join("here/memorywhale.sqlite3").exists());
+}
+
+#[test]
+fn pull_brings_decided_knowledge_and_leaves_private_and_undecided_behind() {
+    let _one_pull = PULLING.lock().unwrap_or_else(|e| e.into_inner());
+    let m = Machines::new("knowledge", None);
+    let add = |machine: &str, args: &[&str]| {
+        let (ok, out) = m.mw(machine, &[&["knowledge", "add"], args].concat());
+        assert!(ok, "{out}");
+    };
+    // There: one approved, one kept private, two rejected, one undecided.
+    add("there", &["I prefer small pull requests"]);
+    add("there", &["My desk is on the fourth floor", "--private"]);
+    add("there", &["I prefer tabs in Makefiles"]);
+    add("there", &["I always deploy on Fridays"]);
+    let (ok, out) = m.mw("there", &["knowledge", "reject", "3", "4"]);
+    assert!(ok, "{out}");
+    let transcript = m.root.join("there-chat.jsonl");
+    std::fs::write(
+        &transcript,
+        r#"{"type":"user","sessionId":"s1","cwd":"/w/alpha","message":{"role":"user","content":"I prefer short commit messages."}}"#,
+    )
+    .unwrap();
+    let (ok, out) = m.mw(
+        "there",
+        &["knowledge", "import", transcript.to_str().unwrap()],
+    );
+    assert!(ok && out.contains("1 new statement(s)"), "{out}");
+    // Here: the person approved something the other machine rejected.
+    add("here", &["I prefer tabs in Makefiles"]);
+
+    let (ok, out) = m.mw("here", &["pull", "other"]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("2 statement(s) arrived as decided there (1 approved, 1 rejected, 0 archived); 1 already here"),
+        "{out}"
+    );
+
+    // Approved there is usable here; the decision made here still stands.
+    let (_, shown) = m.mw("here", &["knowledge", "search", "--private"]);
+    assert!(shown.contains("small pull requests"), "{shown}");
+    assert!(shown.contains("tabs in Makefiles"), "{shown}");
+    // Rejected there is not usable here, private never came, undecided never came.
+    assert!(!shown.contains("Fridays"), "{shown}");
+    assert!(!shown.contains("fourth floor"), "{shown}");
+    let (_, pending) = m.mw("here", &["knowledge", "pending"]);
+    assert!(!pending.contains("short commit messages"), "{pending}");
+    let (_, doctor) = m.mw("here", &["knowledge", "doctor"]);
+    assert!(
+        doctor.contains("2 approved") && doctor.contains("1 rejected"),
+        "{doctor}"
+    );
+
+    // A rejection that arrived keeps the statement from being proposed here.
+    let again = m.root.join("here-chat.jsonl");
+    std::fs::write(
+        &again,
+        r#"{"type":"user","sessionId":"s2","cwd":"/w/alpha","message":{"role":"user","content":"I always deploy on Fridays."}}"#,
+    )
+    .unwrap();
+    let (_, out) = m.mw("here", &["knowledge", "import", again.to_str().unwrap()]);
+    assert!(out.contains("0 new statement(s)"), "{out}");
+
+    // Pulling again changes nothing.
+    let (ok, out) = m.mw("here", &["pull", "other"]);
+    assert!(ok && out.contains("0 statement(s) arrived"), "{out}");
+    let (_, doctor) = m.mw("here", &["knowledge", "doctor"]);
+    assert!(
+        doctor.contains("2 approved") && doctor.contains("1 rejected"),
+        "{doctor}"
+    );
+}
+
+#[test]
+fn pull_from_a_store_without_knowledge_creates_no_knowledge_tables() {
+    let _one_pull = PULLING.lock().unwrap_or_else(|e| e.into_inner());
+    let m = Machines::new("plain", None);
+    m.record("there", "PLAIN_MARKER");
+    let (ok, out) = m.mw("here", &["pull", "other"]);
+    assert!(ok && !out.contains("statement(s) arrived"), "{out}");
+    let store = std::fs::read(m.root.join("here/memorywhale.sqlite3")).unwrap();
+    assert!(!String::from_utf8_lossy(&store).contains("knowledge_memories"));
 }
