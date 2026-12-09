@@ -37,8 +37,8 @@ mw: read 2 conversation file(s) holding 2 message(s) you wrote.
 ```
 
 Every extracted sentence lands as **proposed**: stored, counted, shown to
-you, and shown to no agent. Extraction matches a fixed list of English,
-Simplified Chinese, and Japanese sentence patterns, so it favors a short review queue over finding
+you, and shown to no agent. Extraction matches a fixed list of sentence patterns in English,
+Simplified Chinese, Japanese, and Korean, so it favors a short review queue over finding
 everything: statements phrased another way are missed, and anything
 important can be typed in by hand later.
 
