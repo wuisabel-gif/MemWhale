@@ -47,7 +47,7 @@ __mw_record() {
 __mw_pick() {
   local picked
   __MW_IN_HOOK=1
-  picked="$(mw tui --pick </dev/tty)" || picked=""
+  picked="$(mw tui --pick)" || picked=""
   __MW_IN_HOOK=""
   [ -z "$picked" ] && return 0
   if [ -n "${ZSH_VERSION:-}" ]; then
