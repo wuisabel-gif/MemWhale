@@ -3,6 +3,25 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.37.0] — Say It in Chinese — December 8, 2026
+
+Product `0.37.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.37.0.md).
+
+### Added
+
+- `mw knowledge import` recognizes statements written in Simplified Chinese, split on `。`, `！`, and `？`. Thanks @NginxL. (#707)
+- Fish completion for `mw-run`, `mw-remember`, `mw-serve`, `mw-view`, `mw-screenshot`, and `mw-recover`. Thanks @Ryuto-dev. (#703)
+- `mw memory` completes all nine actions in bash and zsh. Thanks @jay23606. (#699)
+- `mw-remember` completes all eight `--from-hook` clients and `--before-hook`. Thanks @Ryuto-dev. (#705)
+- CI checks: every `mw --help` command is in all three completion files, fish files pass a syntax check, and the Homebrew formula test checks the man page and completions. Thanks @Ryuto-dev. (#700, #701, #702)
+
+### Fixed
+
+- `mw-remember.1` and the usage text list all eight clients `--from-hook` accepts. Thanks @NginxL. (#698)
+- Knowledge sentence splitting handles a sentence mark longer than one byte. (#707)
+
 ## [0.36.2] — Homebrew Brings the Manual — December 7, 2026
 
 Product `0.36.2`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).

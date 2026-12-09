@@ -36,7 +36,7 @@
         "inLanguage": "en",
         "description": "Persistent local debugging memory for developers and coding agents. Captures terminal evidence into local SQLite and serves it over MCP.",
         "url": "https://wuisabel-gif.github.io/MemWhale/",
-        "softwareVersion": "0.36.2",
+        "softwareVersion": "0.37.0",
         "datePublished": "2026-10-26",
         "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
         "license": "https://github.com/wuisabel-gif/MemWhale/blob/main/LICENSE"
@@ -890,7 +890,7 @@
         <section id="overview" class="hero" aria-labelledby="hero-brand">
           <canvas class="ocean-canvas" aria-hidden="true"></canvas>
           <div class="hero-copy">
-            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.36.2/docs/releases/0.36.2.md" data-i18n="hero.releaseBadge">v0.36.2 is here</a>
+            <a class="release-badge" href="https://github.com/wuisabel-gif/MemWhale/blob/v0.37.0/docs/releases/0.37.0.md" data-i18n="hero.releaseBadge">v0.37.0 is here</a>
             <h1 id="hero-brand">MemoryWhale</h1>
             <p class="hero-headline" data-i18n="hero.title">Make your terminal <span class="hero-accent">remember</span>.</p>
             <p class="lead" data-i18n="hero.lead">
@@ -966,21 +966,21 @@
         </section>
 
         <section id="release" class="section">
-          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.36.2</p>
-          <h2 data-i18n="release.title">Homebrew brings the manual.</h2>
-          <p class="section-copy" data-i18n="release.copy">Product 0.36.2 spans the CLI, web UI, and desktop app; the Rust core stays at 0.14.1 and stores stay on SQLite schema 17. A small release: Homebrew now installs the man pages and tab completion, completion covers eight more commands, the environment variable reference is complete, and the JSON library is updated past two security advisories.. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.36.2/docs/releases/0.36.2.md">release notes</a>.</p>
+          <p class="eyebrow" data-i18n="release.eyebrow">New in 0.37.0</p>
+          <h2 data-i18n="release.title">Knowledge import reads Chinese.</h2>
+          <p class="section-copy" data-i18n="release.copy">Product 0.37.0 spans the CLI, web UI, and desktop app; the Rust core stays at 0.14.1 and stores stay on SQLite schema 17. Knowledge import now recognizes statements written in Simplified Chinese, fish completes the six helper programs, and bash and zsh completion fill their last gaps.. See the <a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.37.0/docs/releases/0.37.0.md">release notes</a>.</p>
           <div class="grid">
             <article class="card">
-              <strong data-i18n="release.connectTitle">Man pages and completion from Homebrew</strong>
-              <p data-i18n="release.connectBody"><code>brew install memorywhale</code> now installs all eight man pages and the bash, zsh, and new fish completions, as the Debian package already did.</p>
+              <strong data-i18n="release.connectTitle">Statements in Simplified Chinese</strong>
+              <p data-i18n="release.connectBody"><code>mw knowledge import</code> now proposes preferences, facts about you, decisions, project facts, and standing instructions written in Simplified Chinese. Nothing is used until you approve it.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.provenanceTitle">Tab completes the rest</strong>
-              <p data-i18n="release.provenanceBody"><code>mw</code> completes compare, timeline, recall, recipe, retention, contradictions, feedback, and case. In bash, <code>mw search --on</code> offers the hosts in your SSH config.</p>
+              <strong data-i18n="release.provenanceTitle">Fish completes the helpers</strong>
+              <p data-i18n="release.provenanceBody"><code>mw-run</code>, <code>mw-remember</code>, <code>mw-serve</code>, <code>mw-view</code>, <code>mw-screenshot</code>, and <code>mw-recover</code> complete their options in fish.</p>
             </article>
             <article class="card">
-              <strong data-i18n="release.interfaceTitle">A patched JSON library</strong>
-              <p data-i18n="release.interfaceBody"><code>serde_json</code> moves to 1.0.157 after two advisories were published against the version 0.36.1 shipped.</p>
+              <strong data-i18n="release.interfaceTitle">Completion without gaps</strong>
+              <p data-i18n="release.interfaceBody"><code>mw memory</code> offers all nine actions, and <code>mw-remember</code> completes all eight hook clients. A new check fails when a command is missing from a completion file.</p>
             </article>
           </div>
         </section>
@@ -1224,10 +1224,10 @@
             </p>
             <div class="stat-list">
               <div class="stat"><span data-i18n="run.tryLabel">Try first</span><strong data-i18n="run.tryValue"><code>mw demo</code>: writes sample data to the selected store</strong></div>
-              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.36.2/docs/releases/0.36.2.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
+              <div class="stat"><span data-i18n="run.prebuiltLabel">Prebuilt install</span><strong data-i18n="run.prebuiltValue"><a href="https://github.com/wuisabel-gif/MemWhale/blob/v0.37.0/docs/releases/0.37.0.md#install-or-upgrade">Pinned, checksum-verified installer instructions</a></strong></div>
               <div class="stat">
                 <span data-i18n="run.cargoLabel">Cargo</span>
-                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.36.2 --locked</code></strong>
+                <strong data-i18n="run.cargoValue"><code>cargo install memorywhale-cli --version 0.37.0 --locked</code></strong>
               </div>
               <div class="stat">
                 <span data-i18n="run.debianLabel">Debian / Jetson</span>
