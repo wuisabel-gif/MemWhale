@@ -588,7 +588,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// a sentence the person wrote that opens by stating a preference, a fact
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
-// ponytail: fixed English and Simplified Chinese sentence openers. It favors a
+// ponytail: fixed English, Simplified Chinese, and Japanese phrases. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -683,10 +683,86 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["我们选择", "我们将使用", "我们会使用"]),
     ];
+    // Japanese puts the verb last, so most of its phrases are sentence
+    // endings matched anywhere, and few are openers.
+    const ANYWHERE_JA: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "私はいつも",
+                "私は常に",
+                "私は決して",
+                "のほうが好きです",
+                "の方が好きです",
+                "今後は",
+                "これからは",
+            ],
+        ),
+        (
+            "profile",
+            &[
+                "私の名前は",
+                "に勤めています",
+                "で働いています",
+                "に住んでいます",
+                "を専攻しています",
+            ],
+        ),
+        (
+            "decision",
+            &[
+                "ことにしました",
+                "に決めました",
+                "と決めました",
+                "合意しました",
+            ],
+        ),
+        ("workflow", &["覚えておいてください", "忘れないでください"]),
+    ];
+    const OPENING_JA: [(&str, &[&str]); 2] = [
+        (
+            "preference",
+            &["常に", "必ず", "絶対に", "決して", "デフォルトでは"],
+        ),
+        (
+            "project",
+            &[
+                "このプロジェクトでは",
+                "このリポジトリでは",
+                "私たちの技術スタックは",
+            ],
+        ),
+    ];
+    type Phrases = &'static [(&'static str, &'static [&'static str])];
+    const OPENINGS: [Phrases; 3] = [&OPENING, &OPENING_ZH, &OPENING_JA];
+    const ANYWHERES: [Phrases; 3] = [&ANYWHERE, &ANYWHERE_ZH, &ANYWHERE_JA];
     // Words people put in front of the statement itself.
-    const LEAD: [&str; 18] = [
-        "and ", "but ", "so ", "also ", "please ", "ok ", "okay ", "no ", "yes ", "well ", "另外",
-        "还有", "所以", "但是", "不过", "请", "好的", "嗯",
+    const LEAD: [&str; 25] = [
+        "and ",
+        "but ",
+        "so ",
+        "also ",
+        "please ",
+        "ok ",
+        "okay ",
+        "no ",
+        "yes ",
+        "well ",
+        "另外",
+        "还有",
+        "所以",
+        "但是",
+        "不过",
+        "请",
+        "好的",
+        "嗯",
+        "また",
+        "それと",
+        "あと",
+        "でも",
+        "ただ",
+        "なので",
+        "はい",
     ];
     let mut out = Vec::new();
     // A long message is a pasted document or a summary, not a statement.
@@ -714,11 +790,11 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     for sentence in sentences {
         let sentence = sentence.trim().trim_start_matches(['-', '*', '"', ' ']);
         let length = sentence.chars().count();
-        // Chinese conveys more meaning per character, so its short-statement
-        // floor is lower; the upper bound stays the same as English.
-        let min_length = if sentence
-            .chars()
-            .any(|c| matches!(c, '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'))
+        // Chinese and Japanese convey more meaning per character, so their
+        // short-statement floor is lower; the upper bound stays the same.
+        let min_length = if sentence.chars().any(
+            |c| matches!(c, '\u{3040}'..='\u{30ff}' | '\u{3400}'..='\u{4dbf}' | '\u{4e00}'..='\u{9fff}'),
+        )
         {
             10
         } else {
@@ -733,27 +809,26 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         if text[end..].starts_with(['?', '？']) {
             continue;
         }
-        let lower = sentence.to_lowercase().replace([',', '，'], "");
+        // A Japanese question often ends in a particle and a plain `。`.
+        if ["か", "かな", "かね", "でしょう"]
+            .iter()
+            .any(|particle| sentence.ends_with(particle))
+        {
+            continue;
+        }
+        let lower = sentence.to_lowercase().replace([',', '，', '、'], "");
         let mut opener = lower.as_str();
         while let Some(rest) = LEAD.iter().find_map(|lead| opener.strip_prefix(lead)) {
             opener = rest;
         }
-        let kind = OPENING
+        let kind = OPENINGS
             .iter()
+            .flat_map(|phrases| phrases.iter())
             .find(|(_, phrases)| phrases.iter().any(|phrase| opener.starts_with(phrase)))
             .or_else(|| {
-                OPENING_ZH
+                ANYWHERES
                     .iter()
-                    .find(|(_, phrases)| phrases.iter().any(|phrase| opener.starts_with(phrase)))
-            })
-            .or_else(|| {
-                ANYWHERE
-                    .iter()
-                    .find(|(_, phrases)| phrases.iter().any(|phrase| lower.contains(phrase)))
-            })
-            .or_else(|| {
-                ANYWHERE_ZH
-                    .iter()
+                    .flat_map(|phrases| phrases.iter())
                     .find(|(_, phrases)| phrases.iter().any(|phrase| lower.contains(phrase)))
             });
         if let Some((kind, _)) = kind {
@@ -1813,6 +1888,51 @@ mod tests {
             [("preference", "绝不要在主分支上直接提交代码".to_string())]
         );
         let long = format!("我决定{}。", "审查".repeat(130));
+        assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn japanese_statements_are_split_and_classified() {
+        let found = candidates(
+            "私はいつもタブを使います。東京のロボット研究所で働いています。マージ前に全テストを実行することにしました。プッシュ前にテストを実行することを覚えておいてください。このプロジェクトでは Rust と SQLite を使っています。また、必ず小さなプルリクエストに分けてください。",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "私はいつもタブを使います"),
+                ("profile", "東京のロボット研究所で働いています"),
+                ("decision", "マージ前に全テストを実行することにしました"),
+                (
+                    "workflow",
+                    "プッシュ前にテストを実行することを覚えておいてください"
+                ),
+                (
+                    "project",
+                    "このプロジェクトでは Rust と SQLite を使っています"
+                ),
+                (
+                    "preference",
+                    "また、必ず小さなプルリクエストに分けてください"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn japanese_questions_requests_short_and_long_text_are_skipped() {
+        // Questions: with a mark, and with only the particle.
+        assert!(candidates("SQLite を使うことにしましたか？").is_empty());
+        assert!(candidates("本当に SQLite を使うことにしましたか。").is_empty());
+        // A one-off request and plain debugging talk.
+        assert!(candidates("このファイルのエラーを修正してください。").is_empty());
+        assert!(candidates("キャッシュの問題ではないと思います、もう消しました。").is_empty());
+        // Too short, and too long.
+        assert!(candidates("必ずテスト。").is_empty());
+        let long = format!("{}ことにしました。", "確認".repeat(130));
         assert!(candidates(&long).is_empty());
     }
 
