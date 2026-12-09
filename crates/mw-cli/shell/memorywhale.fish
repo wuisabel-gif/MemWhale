@@ -9,7 +9,10 @@ set -g __mw_hook_loaded 1
 
 # Ctrl-X then M: pick a remembered command and put it on the command line.
 function __mw_pick
-    set -l picked (mw tui --pick)
+    # Read the terminal by its own name: on macOS a program cannot wait for
+    # input on /dev/tty.
+    set -l tty (tty 2>/dev/null); test -c "$tty"; or set tty /dev/tty
+    set -l picked (mw tui --pick <$tty)
     test -n "$picked"; and commandline -r -- "$picked"
     commandline -f repaint
 end

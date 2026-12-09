@@ -47,7 +47,9 @@ __mw_record() {
 __mw_pick() {
   local picked
   __MW_IN_HOOK=1
-  picked="$(mw tui --pick)" || picked=""
+  # Read the terminal by its own name: inside a zle widget stdin is not the
+  # terminal, and on macOS a program cannot wait for input on /dev/tty.
+  picked="$(mw tui --pick <"${TTY:-/dev/tty}")" || picked=""
   __MW_IN_HOOK=""
   [ -z "$picked" ] && return 0
   if [ -n "${ZSH_VERSION:-}" ]; then
