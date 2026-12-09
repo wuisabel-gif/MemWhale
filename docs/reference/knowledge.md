@@ -50,6 +50,16 @@ English minimum remains 20 characters. The extractor favors a short review queue
 over finding everything, and it will miss statements phrased another way. The
 curated Claude Code memory files are the richest source.
 
+## Between machines
+
+`mw push`, `mw pull`, and `mw import` carry decided statements: approved
+ones arrive approved, rejected and archived ones arrive as they were.
+Statements waiting for review and statements kept private are not copied,
+and a statement the receiving store already holds keeps the decision made
+there. The other machine's audit trail is not copied; each arrival is
+recorded once as `imported`. See the
+[multi-machine guide](../guides/multi-machine.md).
+
 ## Review
 
 ```bash

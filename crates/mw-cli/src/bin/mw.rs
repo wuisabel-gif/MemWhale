@@ -3213,9 +3213,9 @@ fn import_shell_history(file: &std::path::Path, limit: usize) -> Result<(), Stri
     Ok(())
 }
 
-/// Attach a source SQLite database and merge its command runs, sessions, and
-/// bookmarks into the local database (skipping duplicates). Shared by
-/// `mw import` and `mw pull`.
+/// Attach a source SQLite database and merge its command runs, sessions,
+/// bookmarks, and decided knowledge statements into the local database
+/// (skipping duplicates). Shared by `mw import` and `mw pull`.
 fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
     let src_str = src
         .to_str()
@@ -3698,8 +3698,25 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
         }
     }
 
+    // Knowledge memory: decided statements only, in the state they were decided.
+    let knowledge = if src_has("knowledge_memories") && src_has("knowledge_sources") {
+        memorywhale_cli::knowledge::merge_from(&conn)?
+    } else {
+        Default::default()
+    };
+
     conn.execute("DETACH DATABASE src", [])
         .map_err(|err| format!("failed to detach source: {err}"))?;
+    if knowledge.arrived() > 0 || knowledge.known > 0 {
+        eprintln!(
+            "mw: knowledge: {} statement(s) arrived as decided there ({} approved, {} rejected, {} archived); {} already here and left as they are. Private and undecided statements were not copied.",
+            knowledge.arrived(),
+            knowledge.approved,
+            knowledge.rejected,
+            knowledge.archived,
+            knowledge.known
+        );
+    }
     if feedback_imported > 0 || feedback_skipped > 0 {
         eprintln!(
             "mw: imported {feedback_imported} retrieval feedback record(s), skipped {feedback_skipped} (target memory absent)"

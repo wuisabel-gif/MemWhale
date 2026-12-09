@@ -301,6 +301,137 @@ pub fn delete(conn: &Connection, id: i64) -> Result<(), String> {
     audit(conn, id, "deleted", "user")
 }
 
+/// What `merge_from` brought over.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Merged {
+    pub approved: usize,
+    pub rejected: usize,
+    pub archived: usize,
+    /// Statements this store already held, in any state. They are left as
+    /// they are: a decision made here is not overturned by the other machine.
+    pub known: usize,
+}
+
+impl Merged {
+    pub fn arrived(&self) -> usize {
+        self.approved + self.rejected + self.archived
+    }
+}
+
+/// Bring decided statements over from another store, attached as `src`
+/// (`mw import`, `mw pull`, and the receiving end of `mw push`).
+///
+/// A statement arrives in the state a person put it in on the other machine,
+/// so nothing becomes usable here without a decision somebody made. Three
+/// kinds stay behind: undecided ones (review them where they were proposed),
+/// kept-private ones (the other machine may be shared), and anything that
+/// still looks secret-shaped after masking. The other machine's audit trail
+/// stays there too; each arrival gets one `imported` row here.
+pub fn merge_from(conn: &Connection) -> Result<Merged, String> {
+    type Row = (i64, String, String, String, Option<String>, String, String);
+    let read = |e| format!("failed to read knowledge from the other store: {e}");
+    let rows: Vec<Row> = {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id, canonical_text, kind, scope, project, status, created_at
+                 FROM src.knowledge_memories
+                 WHERE status = 'rejected'
+                    OR (status IN ('approved', 'archived') AND sensitivity = 'internal')
+                 ORDER BY id",
+            )
+            .map_err(read)?;
+        let mapped = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get(0)?,
+                    r.get(1)?,
+                    r.get(2)?,
+                    r.get(3)?,
+                    r.get(4)?,
+                    r.get(5)?,
+                    r.get(6)?,
+                ))
+            })
+            .map_err(read)?;
+        mapped.collect::<Result<_, _>>().map_err(read)?
+    };
+    let mut merged = Merged::default();
+    if rows.is_empty() {
+        // A store that never used knowledge memory gets no knowledge tables.
+        return Ok(merged);
+    }
+    ensure(conn)?;
+    let now = Utc::now().to_rfc3339();
+    for (src_id, text, kind, scope, project, status, created_at) in rows {
+        // The file may come from anywhere: mask it again and trust none of
+        // its labels beyond the ones this binary writes.
+        let text = sanitize_capture(text.trim());
+        let kinds = ["preference", "profile", "project", "decision", "workflow"];
+        if text.is_empty() || text.contains(REDACTED) || !kinds.contains(&kind.as_str()) {
+            continue;
+        }
+        let text_hash = hash(&normalized(&text));
+        let here: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM knowledge_memories WHERE text_hash = ?1",
+                [&text_hash],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("failed to look up knowledge: {e}"))?;
+        if here.is_some() {
+            merged.known += 1;
+            continue;
+        }
+        let sensitivity = if status == "rejected" {
+            "sensitive"
+        } else {
+            "internal"
+        };
+        conn.execute(
+            "INSERT INTO knowledge_memories
+                (uid, canonical_text, text_hash, kind, scope, project, sensitivity, status,
+                 created_at, updated_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+            params![
+                hash(&format!("{text_hash}{now}")),
+                text,
+                text_hash,
+                kind,
+                if scope == "project" && project.is_some() {
+                    "project"
+                } else {
+                    "global"
+                },
+                if scope == "project" { project } else { None },
+                sensitivity,
+                status,
+                created_at,
+                now
+            ],
+        )
+        .map_err(|e| format!("failed to merge knowledge: {e}"))?;
+        let id = conn.last_insert_rowid();
+        conn.execute(
+            "INSERT OR IGNORE INTO knowledge_sources
+                (memory_id, platform, ingestion_method, captured_at, source_hash,
+                 source_excerpt, conversation_ref)
+             SELECT ?1, platform, ingestion_method, captured_at, source_hash, NULL,
+                    conversation_ref
+             FROM src.knowledge_sources WHERE memory_id = ?2",
+            params![id, src_id],
+        )
+        .map_err(|e| format!("failed to merge knowledge sources: {e}"))?;
+        audit(conn, id, "imported", "import")?;
+        match status.as_str() {
+            "approved" => merged.approved += 1,
+            "rejected" => merged.rejected += 1,
+            _ => merged.archived += 1,
+        }
+    }
+    Ok(merged)
+}
+
 const SELECT: &str = "SELECT m.id, m.canonical_text, m.kind, m.scope, m.project, m.sensitivity,
         m.status, m.created_at,
         COALESCE((SELECT platform FROM knowledge_sources s WHERE s.memory_id = m.id
