@@ -588,7 +588,8 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// a sentence the person wrote that opens by stating a preference, a fact
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
-// ponytail: fixed English, Simplified Chinese, Japanese, and Korean phrases. It favors a
+// ponytail: fixed phrases in English, Simplified Chinese, Japanese, Korean, and
+// Spanish. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -789,11 +790,71 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
             ],
         ),
     ];
+    // Spanish, like English: first-person statements anywhere, standing
+    // instructions as openers. Accents are kept; people type them.
+    const ANYWHERE_ES: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "prefiero ",
+                "yo prefiero",
+                "siempre uso",
+                "yo siempre",
+                "yo nunca",
+                "de ahora en adelante",
+                "a partir de ahora",
+            ],
+        ),
+        (
+            "profile",
+            &[
+                "soy un ",
+                "soy una ",
+                "me llamo ",
+                "mi nombre es",
+                "trabajo en ",
+                "trabajo como",
+                "estudio ",
+                "vivo en ",
+            ],
+        ),
+        (
+            "decision",
+            &["decidimos ", "hemos decidido", "decidí ", "acordamos "],
+        ),
+        (
+            "workflow",
+            &["recuerda que", "recuerda siempre", "no olvides"],
+        ),
+    ];
+    const OPENING_ES: [(&str, &[&str]); 3] = [
+        (
+            "preference",
+            &["siempre ", "nunca ", "jamás ", "por defecto"],
+        ),
+        (
+            "project",
+            &[
+                "este proyecto usa",
+                "este proyecto utiliza",
+                "este repositorio usa",
+                "este repo usa",
+                "nuestro stack es",
+            ],
+        ),
+        ("decision", &["vamos a usar", "usaremos ", "vamos con "]),
+    ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 4] = [&OPENING, &OPENING_ZH, &OPENING_JA, &OPENING_KO];
-    const ANYWHERES: [Phrases; 4] = [&ANYWHERE, &ANYWHERE_ZH, &ANYWHERE_JA, &ANYWHERE_KO];
+    const OPENINGS: [Phrases; 5] = [&OPENING, &OPENING_ZH, &OPENING_JA, &OPENING_KO, &OPENING_ES];
+    const ANYWHERES: [Phrases; 5] = [
+        &ANYWHERE,
+        &ANYWHERE_ZH,
+        &ANYWHERE_JA,
+        &ANYWHERE_KO,
+        &ANYWHERE_ES,
+    ];
     // Words people put in front of the statement itself.
-    const LEAD: [&str; 30] = [
+    const LEAD: [&str; 37] = [
         "and ",
         "but ",
         "so ",
@@ -824,6 +885,13 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         "하지만 ",
         "또한 ",
         "네 ",
+        "y ",
+        "pero ",
+        "también ",
+        "por favor ",
+        "vale ",
+        "sí ",
+        "bueno ",
     ];
     let mut out = Vec::new();
     // A long message is a pasted document or a summary, not a statement.
@@ -849,7 +917,9 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     }
     sentences.push(&text[start..]);
     for sentence in sentences {
-        let sentence = sentence.trim().trim_start_matches(['-', '*', '"', ' ']);
+        let sentence = sentence
+            .trim()
+            .trim_start_matches(['-', '*', '"', ' ', '¿', '¡']);
         let length = sentence.chars().count();
         // Chinese, Japanese, and Korean convey more per character, so their
         // short-statement floor is lower; the upper bound stays the same.
@@ -2045,6 +2115,55 @@ mod tests {
         // Too short, and too long.
         assert!(candidates("반드시 테스트.").is_empty());
         let long = format!("{}기로 했습니다.", "확인".repeat(130));
+        assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn spanish_statements_are_split_and_classified() {
+        let found = candidates(
+            "Prefiero los mensajes de commit cortos. Soy una ingeniera de backend en un laboratorio de robótica. Decidimos ejecutar todas las pruebas antes de fusionar. Recuerda que hay que ejecutar las pruebas antes de cada push. Este proyecto usa Rust y SQLite. Y por favor, nunca hagas push directamente a main.",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "Prefiero los mensajes de commit cortos"),
+                (
+                    "profile",
+                    "Soy una ingeniera de backend en un laboratorio de robótica"
+                ),
+                (
+                    "decision",
+                    "Decidimos ejecutar todas las pruebas antes de fusionar"
+                ),
+                (
+                    "workflow",
+                    "Recuerda que hay que ejecutar las pruebas antes de cada push"
+                ),
+                ("project", "Este proyecto usa Rust y SQLite"),
+                (
+                    "preference",
+                    "Y por favor, nunca hagas push directamente a main"
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn spanish_questions_requests_short_and_long_text_are_skipped() {
+        // Questions, with the closing and the opening mark.
+        assert!(candidates("¿Decidimos usar SQLite al final?").is_empty());
+        assert!(candidates("Decidimos usar SQLite, ¿verdad?").is_empty());
+        // A one-off request and plain debugging talk. Like English "never",
+        // "nunca" counts only as the sentence's opening word.
+        assert!(candidates("Corrige el error de este archivo, por favor.").is_empty());
+        assert!(candidates("No llega nunca a esa línea, el fallo está antes.").is_empty());
+        // Too short, and too long.
+        assert!(candidates("Prefiero tabs.").is_empty());
+        let long = format!("Decidimos {}.", "revisar ".repeat(40));
         assert!(candidates(&long).is_empty());
     }
 
