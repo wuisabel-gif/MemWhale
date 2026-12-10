@@ -37,7 +37,28 @@ _mw_remember_complete() {
 complete -F _mw_remember_complete mw-remember
 
 _mw_view_complete() {
-  [ "$COMP_CWORD" -eq 1 ] && COMPREPLY=( $(compgen -W "session command --no-open" -- "${COMP_WORDS[COMP_CWORD]}") )
+  local cur="${COMP_WORDS[COMP_CWORD]}" prev="${COMP_WORDS[COMP_CWORD-1]}"
+  local choices="--no-open --output -o --help -h"
+  COMPREPLY=()
+  case "$prev" in
+    --output|-o)
+      local path native_filenames=0
+      if compopt -o filenames 2>/dev/null; then
+        native_filenames=1
+      fi
+      while IFS= read -r path; do
+        if [ "$native_filenames" -eq 0 ]; then
+          printf -v path '%q' "$path"
+        fi
+        COMPREPLY+=("$path")
+      done < <(compgen -f -- "$cur")
+      return
+      ;;
+  esac
+  if [ "$COMP_CWORD" -eq 1 ]; then
+    choices="session command $choices"
+  fi
+  COMPREPLY=( $(compgen -W "$choices" -- "$cur") )
 }
 complete -F _mw_view_complete mw-view
 

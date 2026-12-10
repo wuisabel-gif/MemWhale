@@ -114,6 +114,14 @@ for client in claude codex kiro pi; do has "$client"; done
 lacks rho
 complete_words _mw_remember_complete mw-remember ''
 for flag in --cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --before-hook --help --; do has "$flag"; done
+complete_words _mw_view_complete mw-view ''
+for flag in session command --no-open --output -o --help -h; do has "$flag"; done
+complete_words _mw_view_complete mw-view session 1 --out
+has --output
+for option in --output -o; do
+  complete_words _mw_view_complete mw-view command 1 "$option" linux/man/mw-rem
+  has linux/man/mw-remember.1
+done
 complete_words _mw_screenshot_complete mw-screenshot ''
 for flag in --command-run-id --run-id --notes --cwd --output -o --help -h; do has "$flag"; done
 complete_words _mw_screenshot_complete mw-screenshot --output linux/man/mw-rem
