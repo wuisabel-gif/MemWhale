@@ -7,12 +7,18 @@ mw-view \- render a single MemoryWhale memory as a local web page
 .B mw-view
 .I id
 .RB [ --no-open ]
+.RB [ -o
+.IR file ]
 .br
 .B mw-view session
 .I id
+.RB [ -o
+.IR file ]
 .br
 .B mw-view command
 .I id
+.RB [ -o
+.IR file ]
 .SH DESCRIPTION
 .B mw-view
 reads the local SQLite store and writes a self-contained HTML page for one
@@ -22,6 +28,17 @@ arguments it lists the memories you can open. Local only; nothing is uploaded.
 .TP
 .B --no-open
 Write the HTML file but do not launch a browser.
+.TP
+.BI "-o " file ", --output " file
+Write the rendered HTML to
+.I file
+instead of the default views directory.
+Use
+.B --no-open
+to save the file without opening it.
+.TP
+.BR -h ", " --help
+Show command help.
 .SH COMMANDS
 .TP
 .BI "mw-view " id

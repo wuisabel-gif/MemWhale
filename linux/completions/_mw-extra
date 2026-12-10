@@ -36,7 +36,9 @@ _mw_extra() {
     mw-view)
       _arguments \
         '1:kind:(session command)' \
-        '--no-open[write HTML without opening a browser]'
+        '--no-open[write HTML without opening a browser]' \
+        '(-o --output)'{-o,--output}'[write HTML to this file]:file:_files' \
+        '(-h --help)'{-h,--help}'[show help]'
       ;;
     mw-screenshot)
       _arguments \
