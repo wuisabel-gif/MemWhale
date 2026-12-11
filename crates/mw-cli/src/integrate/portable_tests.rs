@@ -10,8 +10,21 @@ impl TestRoot {
             u128::from_ne_bytes(random)
         ));
         fs::create_dir(&path).unwrap();
-        Self(fs::canonicalize(path).unwrap())
+        Self(strip_verbatim(fs::canonicalize(path).unwrap()))
     }
+}
+
+// Windows canonicalize returns a verbatim `\\?\C:\...` path, which is not the
+// form users or installers pass; keep the ordinary drive path instead.
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    if cfg!(windows) {
+        if let Some(rest) = path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+            if !rest.starts_with("UNC\\") {
+                return PathBuf::from(rest);
+            }
+        }
+    }
+    path
 }
 impl Drop for TestRoot {
     fn drop(&mut self) {
@@ -96,4 +109,17 @@ fn removal_rechecks_changed_ownership_and_leaves_both_files() {
     assert!(super::super::skill_files::remove(&root.0, original).is_err());
     assert_eq!(fs::read_to_string(&target).unwrap(), original);
     assert!(marker.exists());
+}
+
+/// `fs::canonicalize` on Windows returns `\\?\C:\...`; the bare verbatim
+/// prefix must not make an ordinary skill path uninspectable.
+#[cfg(windows)]
+#[test]
+fn verbatim_windows_paths_are_inspected_from_their_root() {
+    let dir = std::env::temp_dir().join(format!("mw-safe-path-{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let verbatim = fs::canonicalize(&dir).unwrap();
+    assert!(verbatim.to_string_lossy().starts_with(r"\\?\"));
+    assert_eq!(safe_path(&verbatim).unwrap(), verbatim);
+    let _ = fs::remove_dir_all(&dir);
 }

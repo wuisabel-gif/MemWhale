@@ -49,12 +49,17 @@ fn second_file_write_or_sync_failure_cleans_stage_and_allows_retry() {
 
 #[test]
 fn publication_preserves_existing_empty_directory() {
-    use std::os::unix::fs::MetadataExt;
     let temp = Temp::new();
     fs::create_dir(temp.dir()).unwrap();
-    let inode = fs::metadata(temp.dir()).unwrap().ino();
+    #[cfg(unix)]
+    let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(temp.dir()).unwrap());
     assert!(install(&temp.dir(), TEXT).is_err());
-    assert_eq!(fs::metadata(temp.dir()).unwrap().ino(), inode);
+    #[cfg(unix)]
+    assert_eq!(
+        std::os::unix::fs::MetadataExt::ino(&fs::metadata(temp.dir()).unwrap()),
+        inode
+    );
+    assert!(fs::metadata(temp.dir()).unwrap().is_dir());
     assert_eq!(fs::read_dir(temp.dir()).unwrap().count(), 0);
     assert!(temp.stages().is_empty());
 }
@@ -161,7 +166,14 @@ fn staged_validation_rejects_symlinks_directories_oversize_and_non_utf8() {
             0 => {
                 let outside = temp.0.join("outside");
                 fs::write(&outside, TEXT).unwrap();
+                #[cfg(unix)]
                 std::os::unix::fs::symlink(outside, &target).unwrap();
+                // Creating symlinks on Windows needs Developer Mode or admin
+                // rights; skip this variant when the OS refuses.
+                #[cfg(windows)]
+                if std::os::windows::fs::symlink_file(outside, &target).is_err() {
+                    continue;
+                }
             }
             1 => fs::create_dir(&target).unwrap(),
             2 => fs::write(&target, vec![b'a'; LIMIT as usize + 1]).unwrap(),
@@ -182,6 +194,7 @@ fn staged_validation_rejects_symlinks_directories_oversize_and_non_utf8() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn staged_permissions_are_private() {
     use std::os::unix::fs::PermissionsExt;
