@@ -1628,7 +1628,7 @@ fn import_path_with<F: FnMut(&Path) -> String>(
 
 /// This user's home folder, where [`discover`] looks.
 pub fn home() -> Option<PathBuf> {
-    dirs::home_dir()
+    crate::home_dir()
 }
 
 /// Every conversation source on this machine, under `home`: Claude Code

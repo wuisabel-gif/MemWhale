@@ -16,7 +16,7 @@ pub fn install() -> Result<PathBuf, String> {
     let hermes_home = if let Some(path) = env::var_os("HERMES_HOME") {
         PathBuf::from(path)
     } else {
-        dirs::home_dir()
+        crate::home_dir()
             .ok_or_else(|| "could not resolve the home directory".to_string())?
             .join(".hermes")
     };

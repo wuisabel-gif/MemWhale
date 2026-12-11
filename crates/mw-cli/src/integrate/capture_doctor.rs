@@ -16,7 +16,7 @@ pub(crate) fn doctor_report(
     config_dir: &str,
     mcp_stdio_ok: bool,
 ) -> IntegrationReport {
-    let home = std::env::var_os("HOME").map(std::path::PathBuf::from);
+    let home = crate::home_dir();
     let detected =
         command_on_path(client) || home.is_some_and(|home| home.join(config_dir).exists());
     if !detected {

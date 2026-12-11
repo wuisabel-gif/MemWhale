@@ -241,7 +241,16 @@ fn case_file_cmd(args: &[String]) -> Result<(), String> {
     }
 }
 
+/// Native Windows has no `script` and no `$SHELL` to record, so a session
+/// can't start there; say so before anything is announced or created.
+const WINDOWS_NO_SESSIONS: &str = "session recording isn't available on native Windows; \
+     run mw inside WSL for that, or capture single commands with \
+     `mw hooks install powershell` or `mw-run <command>`";
+
 fn record_session(notes: String, live: bool) -> Result<(), String> {
+    if cfg!(windows) {
+        return Err(WINDOWS_NO_SESSIONS.to_string());
+    }
     let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
     let cwd = env::current_dir()
         .ok()
@@ -1897,6 +1906,17 @@ fn replay_command(args: &[String]) -> Result<(), String> {
         .ok_or_else(|| "usage: mw replay <command-run-id>".to_string())?
         .parse()
         .map_err(|_| "command-run-id must be a number".to_string())?;
+    // Accept the namespaced id `mw search` prints (#1000000007) as well.
+    let id = match memorywhale_core::sqlite::decode_id(id) {
+        (memorywhale_core::sqlite::Source::Command, real_id) => real_id,
+        (memorywhale_core::sqlite::Source::Document, _) => id,
+        (other, _) => {
+            return Err(format!(
+                "#{id} is a {} memory, not a command run; only command runs can be replayed",
+                other.tag()
+            ))
+        }
+    };
     let conn = open_session_db()?;
     let (argv_json, cwd): (String, Option<String>) = conn
         .query_row(
@@ -2162,14 +2182,25 @@ const HOOK_PS1: &str = include_str!("../../shell/memorywhale.ps1");
 const HOOK_BEGIN: &str = "# >>> memorywhale shell hooks >>>";
 const HOOK_END: &str = "# <<< memorywhale shell hooks <<<";
 
-/// The PowerShell profile (`$PROFILE`, current-user/current-host). Windows
-/// keeps it under Documents/PowerShell; PowerShell Core on Unix under
-/// ~/.config/powershell. `#` starts a comment in PowerShell too, so the shared
-/// HOOK_BEGIN/HOOK_END markers work as-is.
-fn powershell_profile(home: &Path) -> PathBuf {
+/// The PowerShell profile (`$PROFILE`, current-user/current-host). `#` starts a
+/// comment in PowerShell too, so the shared HOOK_BEGIN/HOOK_END markers work
+/// as-is.
+///
+/// On Windows the two shells keep separate profiles under the Documents folder
+/// (which is often redirected to OneDrive): `pwsh` (PowerShell 7) reads
+/// `Documents\PowerShell`, the built-in `powershell` (Windows PowerShell 5.1)
+/// reads `Documents\WindowsPowerShell`. PowerShell on Unix uses
+/// ~/.config/powershell.
+fn powershell_profile(home: &Path, windows_powershell: bool) -> PathBuf {
     let file = "Microsoft.PowerShell_profile.ps1";
     if cfg!(windows) {
-        home.join("Documents").join("PowerShell").join(file)
+        let documents = memorywhale_cli::documents_dir().unwrap_or_else(|| home.join("Documents"));
+        let folder = if windows_powershell {
+            "WindowsPowerShell"
+        } else {
+            "PowerShell"
+        };
+        documents.join(folder).join(file)
     } else {
         home.join(".config").join("powershell").join(file)
     }
@@ -2182,19 +2213,28 @@ fn powershell_profile(home: &Path) -> PathBuf {
 fn hook_target(
     explicit: Option<&str>,
 ) -> Result<(&'static str, PathBuf, PathBuf, &'static str), String> {
-    let home = dirs::home_dir().ok_or_else(|| "could not resolve home directory".to_string())?;
+    let home = memorywhale_cli::home_dir()
+        .ok_or_else(|| "could not resolve home directory".to_string())?;
     let hooks_dir = memorywhale_dir()?;
     let name = match explicit {
-        Some(arg) => arg.to_string(),
+        Some(arg) => arg.to_lowercase(),
         None => {
             let shell = env::var("SHELL").unwrap_or_default();
-            shell.rsplit('/').next().unwrap_or_default().to_string()
+            let name = shell.rsplit('/').next().unwrap_or_default().to_string();
+            // Native Windows terminals set no $SHELL (Git Bash does); the shell
+            // there is the built-in Windows PowerShell.
+            if name.is_empty() && cfg!(windows) {
+                "powershell".to_string()
+            } else {
+                name
+            }
         }
     };
     if name.contains("pwsh") || name.contains("powershell") {
+        let windows_powershell = !name.contains("pwsh");
         Ok((
             "powershell",
-            powershell_profile(&home),
+            powershell_profile(&home, windows_powershell),
             hooks_dir.join("memorywhale.ps1"),
             HOOK_PS1,
         ))
@@ -2214,7 +2254,7 @@ fn hook_target(
         ))
     } else if explicit.is_some_and(|a| !a.contains("bash")) {
         Err(format!(
-            "unknown shell {name:?}; supported: bash, zsh, fish, pwsh/powershell"
+            "unknown shell {name:?}; supported: bash, zsh, fish, pwsh (PowerShell 7), powershell (Windows PowerShell 5.1)"
         ))
     } else {
         Ok((
@@ -2265,9 +2305,9 @@ fn hooks_cmd(args: &[String]) -> Result<(), String> {
         Some("install") => hooks_install(shell_arg),
         Some("uninstall") | Some("remove") => hooks_uninstall(shell_arg),
         Some(other) => Err(format!(
-            "unknown subcommand {other:?}; usage: mw hooks [install|uninstall] [pwsh]"
+            "unknown subcommand {other:?}; usage: mw hooks [install|uninstall] [pwsh|powershell]"
         )),
-        None => Err("usage: mw hooks [install|uninstall] [pwsh]".to_string()),
+        None => Err("usage: mw hooks [install|uninstall] [pwsh|powershell]".to_string()),
     }
 }
 
@@ -2331,7 +2371,8 @@ fn hooks_uninstall(shell_arg: Option<&str>) -> Result<(), String> {
 
 /// Shell startup file to wire the hook into, chosen from $SHELL (zsh vs bash).
 fn shell_rc_path() -> Result<PathBuf, String> {
-    let home = dirs::home_dir().ok_or_else(|| "could not resolve home directory".to_string())?;
+    let home = memorywhale_cli::home_dir()
+        .ok_or_else(|| "could not resolve home directory".to_string())?;
     let shell = env::var("SHELL").unwrap_or_default();
     let is_zsh = shell
         .rsplit('/')
@@ -2942,7 +2983,7 @@ fn import_memory(args: &[String]) -> Result<(), String> {
             }
         }
         let file = file.or_else(default_shell_history).ok_or_else(|| {
-            "no shell history found (~/.zsh_history or ~/.bash_history); pass the file to import"
+            "no shell history found (zsh, bash or PowerShell PSReadLine); pass the file to import"
                 .to_string()
         })?;
         return import_shell_history(&file, limit);
@@ -3018,7 +3059,7 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
     };
     match args.first().map(String::as_str) {
         Some("import") => {
-            let home = dirs::home_dir().ok_or("could not resolve home directory")?;
+            let home = memorywhale_cli::home_dir().ok_or("could not resolve home directory")?;
             let paths: Vec<PathBuf> = if words.is_empty() {
                 knowledge::discover(&home)
             } else {
@@ -3167,7 +3208,7 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
 /// This user's shell history file: `$HISTFILE` when exported, else the file
 /// of the login shell, else whichever of zsh's and bash's exists.
 fn default_shell_history() -> Option<PathBuf> {
-    let home = dirs::home_dir()?;
+    let home = memorywhale_cli::home_dir()?;
     let (zsh, bash) = (home.join(".zsh_history"), home.join(".bash_history"));
     let by_shell = if env::var("SHELL").is_ok_and(|shell| shell.ends_with("bash")) {
         [bash, zsh]
@@ -3178,7 +3219,27 @@ fn default_shell_history() -> Option<PathBuf> {
         .map(PathBuf::from)
         .into_iter()
         .chain(by_shell)
+        .chain(powershell_history())
         .find(|path| path.is_file())
+}
+
+/// PSReadLine's history file, which both Windows PowerShell and PowerShell 7
+/// on Windows write: %APPDATA%\Microsoft\Windows\PowerShell\PSReadLine.
+/// Unix PowerShell keeps it under ~/.local/share/powershell/PSReadLine.
+fn powershell_history() -> Option<PathBuf> {
+    let base = if cfg!(windows) {
+        env::var_os("APPDATA")
+            .map(PathBuf::from)?
+            .join("Microsoft")
+            .join("Windows")
+            .join("PowerShell")
+    } else {
+        memorywhale_cli::home_dir()?
+            .join(".local")
+            .join("share")
+            .join("powershell")
+    };
+    Some(base.join("PSReadLine").join("ConsoleHost_history.txt"))
 }
 
 /// `mw import --shell-history`: add the newest `limit` commands of `file` to
@@ -4796,11 +4857,26 @@ fn agent_cmd(args: &[String]) -> Result<(), String> {
 /// if none is available (caller prints the payload instead).
 fn copy_to_clipboard(text: &str) -> bool {
     use std::io::Write as _;
-    for (cmd, args) in [
-        ("pbcopy", &[][..]),
-        ("xclip", &["-selection", "clipboard"][..]),
-        ("wl-copy", &[][..]),
-    ] {
+    // Windows: clip.exe decodes stdin differently across Windows versions (the
+    // console code page on some, UTF-8 plus a stray byte-order mark on others),
+    // so PowerShell's Set-Clipboard, reading stdin as UTF-8, goes first and
+    // clip.exe is only the fallback.
+    const SET_CLIPBOARD: &str = "[Console]::InputEncoding = [Text.Encoding]::UTF8; \
+                                 Set-Clipboard -Value ([Console]::In.ReadToEnd())";
+    let windows: &[(&str, &[&str])] = &[
+        (
+            "powershell",
+            &["-NoProfile", "-NonInteractive", "-Command", SET_CLIPBOARD],
+        ),
+        ("clip", &[]),
+    ];
+    let unix: &[(&str, &[&str])] = &[
+        ("pbcopy", &[]),
+        ("xclip", &["-selection", "clipboard"]),
+        ("wl-copy", &[]),
+    ];
+    let payload = text.as_bytes();
+    for &(cmd, args) in if cfg!(windows) { windows } else { unix } {
         let child = Command::new(cmd)
             .args(args)
             .stdin(std::process::Stdio::piped())
@@ -4809,7 +4885,8 @@ fn copy_to_clipboard(text: &str) -> bool {
             .spawn();
         if let Ok(mut child) = child {
             if let Some(stdin) = child.stdin.as_mut() {
-                if stdin.write_all(text.as_bytes()).is_ok() {
+                if stdin.write_all(payload).is_ok() {
+                    drop(child.stdin.take());
                     if matches!(child.wait(), Ok(s) if s.success()) {
                         return true;
                     }
@@ -4838,16 +4915,28 @@ fn resolve_chat_url(spec: &str) -> String {
 }
 
 fn open_url(url: &str) {
-    let opener = if cfg!(target_os = "macos") {
+    // explorer.exe hands a URL to the default browser without a shell, so a
+    // URL with `&` can't be cut short the way `cmd /c start` would. It exits
+    // 1 even on success, so only a failure to launch counts.
+    let opener = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
         "open"
     } else {
         "xdg-open"
     };
-    let _ = Command::new(opener)
+    let result = Command::new(opener)
         .arg(url)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status();
+    let opened = match result {
+        Ok(status) => cfg!(windows) || status.success(),
+        Err(_) => false,
+    };
+    if !opened {
+        eprintln!("mw: could not open a browser ({opener}); open this link yourself: {url}");
+    }
 }
 
 /// Package the most recent failure — exact error, similar past failures, saved
@@ -5154,13 +5243,20 @@ fn ask_cmd(args: &[String]) -> Result<(), String> {
         }
     );
     if copy_to_clipboard(&p) {
-        eprintln!("mw: ~{approx_tokens} tokens copied to clipboard — paste at {chat_url} (Cmd-V)");
+        let paste = if cfg!(target_os = "macos") {
+            "Cmd-V"
+        } else {
+            "Ctrl-V"
+        };
+        eprintln!(
+            "mw: ~{approx_tokens} tokens copied to clipboard — paste at {chat_url} ({paste})"
+        );
         if !no_open {
             eprintln!("mw: opening {chat_url} …");
             open_url(&chat_url);
         }
     } else {
-        eprintln!("mw: no clipboard tool found (pbcopy/xclip/wl-copy) — printing instead:\n");
+        eprintln!("mw: no clipboard tool found (clip/pbcopy/xclip/wl-copy) — printing instead:\n");
         println!("{p}");
     }
     Ok(())
@@ -5887,12 +5983,17 @@ fn doctor() -> Result<(), String> {
     }
 
     // `script` is required for `mw` session recording.
-    match Command::new("script").arg("--version").output() {
-        Ok(_) => ok("recording", "`script` is available".to_string()),
-        Err(_) => warn(
-            "recording",
-            "`script` not found — session recording needs util-linux/bsdutils `script`".to_string(),
-        ),
+    if cfg!(windows) {
+        warn("recording", WINDOWS_NO_SESSIONS.to_string());
+    } else {
+        match Command::new("script").arg("--version").output() {
+            Ok(_) => ok("recording", "`script` is available".to_string()),
+            Err(_) => warn(
+                "recording",
+                "`script` not found — session recording needs util-linux/bsdutils `script`"
+                    .to_string(),
+            ),
+        }
     }
 
     // Global hook status.

@@ -63,6 +63,23 @@ fn run() -> Result<(), String> {
     let id: i64 = positional[0]
         .parse()
         .map_err(|_| format!("invalid id {:?}; run mw-view --help", positional[0]))?;
+    // `mw search` prints namespaced ids (#1000000007 is command run 7,
+    // #4000000002 is session 2); accept them as well as plain row ids.
+    let (id, kind) = match (memorywhale_core::sqlite::decode_id(id), kind) {
+        ((memorywhale_core::sqlite::Source::Command, real), Kind::Auto | Kind::CommandRun) => {
+            (real, Kind::CommandRun)
+        }
+        ((memorywhale_core::sqlite::Source::Session, real), Kind::Auto | Kind::Session) => {
+            (real, Kind::Session)
+        }
+        ((memorywhale_core::sqlite::Source::Document, _), kind) => (id, kind),
+        ((other, _), _) => {
+            return Err(format!(
+                "#{id} is a {} memory; mw-view opens sessions and command runs",
+                other.tag()
+            ))
+        }
+    };
 
     let conn = open_db()?;
     let html = match kind {
