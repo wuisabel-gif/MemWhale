@@ -215,6 +215,17 @@ no checkout or Python runtime is required.
 .B claude-code
 is an alias. Revert removes the integration without deleting memory.
 .TP
+.B mw integrate claude --on \fIhost\fR [--revert]
+Give Claude Code the memory of another machine: reach
+.I host
+over ssh with a key, find
+.B mw-mcp
+there, and register it as a second user-scoped MCP server named
+.BR memorywhale- \fIhost\fR
+with the command
+.BR "ssh " \fIhost\fR " /path/to/mw-mcp" .
+Nothing is copied or installed on either machine. Revert unregisters it.
+.TP
 .BI "mw integrate rho [--revert] [--http [" url "]] [--token " secret ]
 Install Rho MCP registration, capture hook, and skill. Stdio is the default;
 .B --http

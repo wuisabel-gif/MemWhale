@@ -96,6 +96,7 @@ mw memory supersede <old> <new>       # replace an old lesson with a newer one
 mw memory compact [--apply]           # preview/apply conservative evidence compaction
 mw audit                              # inspect capture policy and retained volume
 mw integrate claude [--revert]           # install or remove Claude Code hook, skill, and MCP server
+mw integrate claude --on <host> [--revert]  # add another machine's memory as a second MCP server, over ssh
 mw integrate rho [--revert] [--http [url]] [--token secret]  # Rho hook, skill, and MCP (stdio default; --http for mw-serve POST /mcp)
 mw integrate hermes                   # register mw-mcp in Hermes Agent's config
 mw integrate delphin                  # check Delphin, print `delphin --memorywhale -- claude`

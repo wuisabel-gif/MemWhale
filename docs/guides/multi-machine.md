@@ -134,15 +134,23 @@ on one computer from another (Claude Code Remote Control, an SSH session, a
 robot you work on from your laptop), the memory on the machine in front of
 you is out of its reach.
 
-MCP servers talk over stdin and stdout, so the fix is one line: register the
-other machine's `mw-mcp` through `ssh` as a second server. From the machine
-where the agent runs, with an SSH key already set up for `laptop`:
+MCP servers talk over stdin and stdout, so the fix is to register the other
+machine's `mw-mcp` through `ssh` as a second server. From the machine where
+the agent runs, with an SSH key already set up for `laptop`:
+
+```bash
+mw integrate claude --on laptop
+```
+
+It reaches `laptop` with the key, finds `mw-mcp` there, and registers
+`memorywhale-laptop` with the command `ssh laptop /home/you/.local/bin/mw-mcp`.
+Run it again and nothing changes; `--revert` unregisters it. The same by hand,
+or for a client that takes JSON:
 
 ```bash
 claude mcp add memorywhale-laptop -- ssh laptop ~/.local/bin/mw-mcp
 ```
 
-Or, for a client that takes JSON:
 
 ```json
 {"mcpServers": {"memorywhale-laptop": {"command": "ssh", "args": ["laptop", "~/.local/bin/mw-mcp"]}}}

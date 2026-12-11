@@ -1,6 +1,7 @@
 //! Claude Code integration: capture hook, skill, and MCP registration.
 
 mod inspect;
+mod remote;
 
 pub(crate) use inspect::doctor_report;
 
@@ -20,8 +21,11 @@ use crate::agent_hook::Agent;
 const MCP_ADD: &str = "claude mcp add --scope user --transport stdio memorywhale -- mw-mcp";
 const MCP_REMOVE: &str = "claude mcp remove --scope user memorywhale";
 
-/// `mw integrate claude [--revert]`
+/// `mw integrate claude [--revert]` or `mw integrate claude --on <host> [--revert]`
 pub fn cli(args: &[String]) -> Result<(), String> {
+    if args.iter().any(|arg| arg == "--on") {
+        return remote::cli(args);
+    }
     if parse_revert(args, "usage: mw integrate claude [--revert]")? {
         report_revert(uninstall()?);
     } else {
@@ -46,7 +50,7 @@ struct RevertResult {
     mcp: McpOutcome,
 }
 
-enum McpOutcome {
+pub(super) enum McpOutcome {
     /// `claude mcp add`/`remove` succeeded.
     Changed,
     /// Already in the desired state.
@@ -365,7 +369,7 @@ fn user_scoped_mcp_registered(server_name: &str) -> bool {
     user_scoped_mcp_entry(server_name).is_some_and(|entry| mcp_server_entry_matches(&entry))
 }
 
-fn user_scoped_mcp_entry(server_name: &str) -> Option<Value> {
+pub(super) fn user_scoped_mcp_entry(server_name: &str) -> Option<Value> {
     let path = user_scoped_mcp_config_path()?;
     let content = std::fs::read_to_string(&path).ok()?;
     user_scoped_mcp_entry_in_config(&content, server_name)

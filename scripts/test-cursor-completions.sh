@@ -33,6 +33,9 @@ lacks() {
 
 complete_words _mw_complete mw integrate ''
 for client in claude claude-code rho hermes codex cursor; do has "$client"; done
+complete_words _mw_complete mw integrate claude ''
+has --on
+has --revert
 complete_words _mw_complete mw integrate cursor ''
 for flag in --config --capture --skill --dry-run --check --revert; do has "$flag"; done
 complete_words _mw_complete mw integrate cursor --capture ''
@@ -91,6 +94,9 @@ done
 complete_words _mw_complete mw search --on j
 has jetson
 lacks lab-box
+complete_words _mw_complete mw integrate claude --on ''
+has jetson
+has lab-box
 rm "$HOME/.ssh/config"
 complete_words _mw_complete mw search --on ''
 [ "${#COMPREPLY[@]}" -eq 0 ] || { printf 'Unexpected completions after --on without an ssh config\n' >&2; exit 1; }
