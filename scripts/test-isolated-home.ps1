@@ -65,10 +65,15 @@ if ($leaked.Count -gt 0) {
 }
 Remove-Item -LiteralPath $fakeHome -Recurse -Force -ErrorAction SilentlyContinue
 
-$changed = @(Compare-Object -ReferenceObject $before -DifferenceObject (Get-Snapshot))
+# A function returning an empty array yields $null (a clean CI runner has none
+# of the watched paths), which Compare-Object refuses, so diff as sets instead.
+$after = @(Get-Snapshot)
+$before = @($before)
+$changed = @($before | Where-Object { $after -notcontains $_ }) +
+    @($after | Where-Object { $before -notcontains $_ })
 if ($changed.Count -gt 0) {
     Write-Host 'error: tests changed the real profile:'
-    $changed | ForEach-Object { ($_.InputObject -split '\|')[0] } | Sort-Object -Unique |
+    $changed | ForEach-Object { ($_ -split '\|')[0] } | Sort-Object -Unique |
         ForEach-Object { Write-Host "  $_" }
     $failed = $true
 }
