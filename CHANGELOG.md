@@ -3,6 +3,23 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.38.0] — Memory Travels — December 11, 2026
+
+Product `0.38.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.38.0.md).
+
+### Added
+
+- `mw push`, `mw pull`, and `mw import` carry decided knowledge statements: approved arrives approved, rejected arrives rejected; private and undecided statements stay behind. (#716)
+- `mw knowledge import` recognizes statements written in Japanese, Korean, Spanish, and Traditional Chinese. (#717, #718, #719, #720)
+- Ctrl-X then M at the prompt opens the memory browser and puts the chosen command on the command line, bound by `mw hooks install` in bash, zsh, and fish; `mw tui --pick` behind it. (#721)
+- `man mw-view` and the completions cover `--output` and `--help`. Thanks @hyinorbit-code. (#726)
+
+### Changed
+
+- ureq 3.6.0, lucide-react 1.88.0, the Vite React plugin 6.3.1, and the pullfrog action 0.1.168. (#723, #724, #725)
+
 ## [0.37.0] — Say It in Chinese — December 8, 2026
 
 Product `0.37.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
