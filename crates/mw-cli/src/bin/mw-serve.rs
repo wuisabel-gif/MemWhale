@@ -327,6 +327,32 @@ Referrer-Policy: no-referrer\r\n\
 Cache-Control: no-store\r\n\
 Content-Security-Policy: default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\n";
 
+/// Security headers for `/graph`: the same strict policy plus `script-src
+/// 'self'`, so the page's one same-origin script (`/graph.js`) can run. The
+/// graph data travels in a `<script type="application/json">` block, which is
+/// never executed, so no inline script is allowed on any page.
+const GRAPH_SECURITY_HEADERS: &str = "X-Content-Type-Options: nosniff\r\n\
+Referrer-Policy: no-referrer\r\n\
+Cache-Control: no-store\r\n\
+Content-Security-Policy: default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'\r\n";
+
+/// Build the response head for a page route. `/graph` gets the policy that
+/// allows its same-origin script, `/graph.js` is served as JavaScript, and
+/// every other page keeps the default policy with no script source.
+fn page_response(raw_path: &str, status: &str, body: &str, extra_headers: &str) -> String {
+    match raw_path.split('?').next().unwrap_or("/") {
+        "/graph" => format!(
+            "HTTP/1.1 {status}\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: {}\r\n{GRAPH_SECURITY_HEADERS}{extra_headers}Connection: close\r\n\r\n",
+            body.len()
+        ),
+        "/graph.js" => format!(
+            "HTTP/1.1 {status}\r\nContent-Type: text/javascript; charset=utf-8\r\nContent-Length: {}\r\n{SECURITY_HEADERS}{extra_headers}Connection: close\r\n\r\n",
+            body.len()
+        ),
+        _ => response(status, body, extra_headers),
+    }
+}
+
 /// Build a full HTTP response with the security headers applied.
 fn response(status: &str, body: &str, extra_headers: &str) -> String {
     format!(
@@ -1093,7 +1119,7 @@ fn serve_dashboard<R: BufRead>(
         return;
     }
     let (status, body) = route(&raw_path);
-    let response = response(status, &body, &cookie_header);
+    let response = page_response(&raw_path, status, &body, &cookie_header);
     let _ = stream.write_all(response.as_bytes());
     if !is_head {
         let _ = stream.write_all(body.as_bytes());
@@ -1184,6 +1210,9 @@ fn route(raw_path: &str) -> (&'static str, String) {
     }
     if path == "/graph" {
         return ("200 OK", graph_page());
+    }
+    if path == "/graph.js" {
+        return ("200 OK", graph_script());
     }
     if path == "/recall" {
         return ("200 OK", recall_page());
@@ -2810,22 +2839,38 @@ fn recall_page_body(conn: &Connection) -> String {
 }
 
 fn graph_page() -> String {
-    let data = match graph_json() {
-        Ok(d) => d.replace("</", "<\\/"), // keep an arg value of "</script>" from breaking the page
-        Err(e) => return page("Graph", &format!("<p>{}</p>", esc(&e))),
-    };
+    match graph_json() {
+        Ok(data) => graph_page_with(&data),
+        Err(e) => page("Graph", &format!("<p>{}</p>", esc(&e))),
+    }
+}
+
+fn graph_page_with(data: &str) -> String {
+    // Keep an arg value of "</script>" (or "<!--") from closing or confusing
+    // the data block. `<` only occurs inside JSON strings, where `\u003c` is
+    // an equivalent escape, so the script's JSON.parse reads it back intact.
+    let data = data.replace('<', "\\u003c");
     let mut body = String::new();
     body.push_str("<a class=\"back\" href=\"/\">← all memory</a>\n");
     body.push_str("<div class=\"eyebrow\">knowledge graph</div>\n<h1>Command graph</h1>\n");
     body.push_str("<p class=\"sub\">Commands sized by how often you ran them, linked to their arguments. Orange arguments are shared by two or more commands (bridges). Click a command to see its runs.</p>\n");
     body.push_str("<div class=\"legend\"><span class=\"dot run\"></span>command<span class=\"dot arg\"></span>argument<span class=\"dot bridge\"></span>shared</div>\n");
     body.push_str("<canvas id=\"g\" width=\"920\" height=\"560\"></canvas>\n");
-    body.push_str("<script>\nconst DATA = ");
+    // A JSON data block is never executed, so the strict CSP permits it; the
+    // drawing code loads from the same-origin `/graph.js` (`script-src 'self'`).
+    body.push_str("<script type=\"application/json\" id=\"graph-data\">");
     body.push_str(&data);
-    body.push_str(";\n");
-    body.push_str(GRAPH_JS);
-    body.push_str("\n</script>\n");
+    body.push_str("</script>\n");
+    body.push_str("<script src=\"/graph.js\"></script>\n");
     page("Command graph · MemoryWhale", &body)
+}
+
+/// The `/graph` drawing code, served as a same-origin script. It reads the
+/// graph from the page's JSON data block instead of an inline `const DATA`.
+fn graph_script() -> String {
+    format!(
+        "const DATA = JSON.parse(document.getElementById(\"graph-data\").textContent);\n{GRAPH_JS}"
+    )
 }
 
 const GRAPH_JS: &str = include_str!("mw-serve/graph.js");
@@ -3571,6 +3616,55 @@ mod tests {
         // Set-Cookie extras are still appended for normal routes.
         let r2 = response("200 OK", "x", "Set-Cookie: mw_tz=utc\r\n");
         assert!(r2.contains("Set-Cookie: mw_tz=utc"));
+    }
+
+    #[test]
+    fn graph_csp_allows_only_its_same_origin_script() {
+        // /graph's policy allows same-origin scripts and nothing inline.
+        let head = page_response("/graph?x=1", "200 OK", "x", "");
+        assert!(head.contains("Content-Security-Policy: default-src 'none'; script-src 'self';"));
+        assert!(!head.contains("script-src 'unsafe-inline'"));
+        assert!(!head.contains("'nonce-"));
+
+        // The page loads its drawing code from /graph.js; its data sits in a
+        // non-executed JSON block, escaped so it cannot close the block.
+        let body = graph_page_with(
+            r#"{"nodes":[{"name":"</script><script>alert(1)</script><!--"}],"links":[]}"#,
+        );
+        assert!(body.contains("<script src=\"/graph.js\"></script>"));
+        assert!(body.contains("<script type=\"application/json\" id=\"graph-data\">"));
+        assert!(!body.contains("<script>"));
+        assert!(!body.contains("const DATA"));
+        assert!(!body.contains("<!--"));
+        assert!(body.contains("\\u003c/script>\\u003cscript>alert(1)"));
+        assert_eq!(body.matches("</script>").count(), 2);
+
+        // /graph.js is served as JavaScript and reads the JSON data block.
+        let (status, js) = route("/graph.js");
+        assert_eq!(status, "200 OK");
+        assert!(js.starts_with("const DATA = JSON.parse(document.getElementById(\"graph-data\")"));
+        assert!(js.ends_with(GRAPH_JS));
+        let js_head = page_response("/graph.js", status, &js, "");
+        assert!(js_head.contains("Content-Type: text/javascript; charset=utf-8"));
+        assert!(js_head.contains(&format!("Content-Length: {}\r\n", js.len())));
+
+        // Every other page keeps the strict policy with no script source.
+        for path in [
+            "/",
+            "/recall",
+            "/runs/git",
+            "/graph/x",
+            "/graph.json",
+            "/x?p=/graph",
+        ] {
+            let head = page_response(path, "200 OK", "x", "");
+            assert!(head.contains("Content-Security-Policy: default-src 'none'; style-src"));
+            assert!(
+                !head.contains("script-src"),
+                "{path} must not allow scripts"
+            );
+            assert!(head.contains("Content-Type: text/html"));
+        }
     }
 
     #[test]
