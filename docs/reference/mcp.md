@@ -127,6 +127,8 @@ To give the agent the memory of another machine as well, register that
 machine's `mw-mcp` through `ssh` as a second server:
 
 ```bash
+mw integrate claude --on laptop
+# the same by hand:
 claude mcp add memorywhale-laptop -- ssh laptop ~/.local/bin/mw-mcp
 ```
 

@@ -169,7 +169,11 @@ compare timeline recall recipe retention contradictions \
         esac
         case "${COMP_WORDS[2]}" in
           claude|claude-code)
-            [ "$COMP_CWORD" -eq 3 ] && COMPREPLY=( $(compgen -W "--revert" -- "$cur") )
+            if [ "$prev" = --on ]; then
+              COMPREPLY=( $(compgen -W "$(_mw_ssh_hosts)" -- "$cur" || true) )
+            else
+              COMPREPLY=( $(compgen -W "--revert --on" -- "$cur") )
+            fi
             ;;
           rho)
             [ "$prev" = --token ] && return

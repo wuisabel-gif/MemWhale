@@ -176,6 +176,7 @@ complete -c mw -f -n '__fish_seen_subcommand_from integrate; and __mw_no_sub_of 
 complete -c mw -f -n '__fish_seen_subcommand_from integrate; and __mw_no_sub_of claude claude-code rho codex cursor gemini hermes delphin' -a hermes -d 'register mw-mcp in Hermes Agent'
 complete -c mw -f -n '__fish_seen_subcommand_from integrate; and __mw_no_sub_of claude claude-code rho codex cursor gemini hermes delphin' -a delphin -d 'check Delphin and print its recording command'
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from claude claude-code' -l revert -d 'remove the integration without deleting memory'
+complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from claude claude-code' -l on -r -a '(__fish_print_hostnames)' -d 'add another machine'"'"'s memory as a second MCP server over ssh'
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho' -l revert -d 'remove the integration without deleting memory'
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho' -l http -r -d 'use mw-serve POST /mcp instead of stdio'
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho' -l token -r -d 'HTTP MCP token; requires --http'

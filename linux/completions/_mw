@@ -241,9 +241,9 @@ _mw() {
       case ${words[3]:-} in
         --revert) ;;
         claude|claude-code)
-          if (( CURRENT == 4 )); then
-            _values 'option' --revert
-          fi
+          _arguments \
+            '--revert[remove the integration without deleting memory]' \
+            '--on[add another machine'"'"'s memory as a second MCP server]:ssh host:_hosts'
           ;;
         rho)
           _arguments \
