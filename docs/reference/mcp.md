@@ -123,6 +123,16 @@ your agent's equivalent) pointing at the installed binary:
 No arguments, no API key. If `mw-mcp` isn't on your PATH, use its absolute path
 as `"command"`.
 
+To give the agent the memory of another machine as well, register that
+machine's `mw-mcp` through `ssh` as a second server:
+
+```bash
+claude mcp add memorywhale-laptop -- ssh laptop ~/.local/bin/mw-mcp
+```
+
+The [multi-machine guide](../guides/multi-machine.md#give-an-agent-another-machines-memory)
+covers the path, the key, and what stays where.
+
 ## Tools
 
 All six take a JSON object and return text (JSON-RPC `result.content[].text`).

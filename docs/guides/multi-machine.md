@@ -127,6 +127,49 @@ with a bearer token:
 mw-serve --lan --token YOUR_SECRET_TOKEN
 ```
 
+## Give an agent another machine's memory
+
+An agent uses the memory of the machine it runs on. When you drive a session
+on one computer from another (Claude Code Remote Control, an SSH session, a
+robot you work on from your laptop), the memory on the machine in front of
+you is out of its reach.
+
+MCP servers talk over stdin and stdout, so the fix is one line: register the
+other machine's `mw-mcp` through `ssh` as a second server. From the machine
+where the agent runs, with an SSH key already set up for `laptop`:
+
+```bash
+claude mcp add memorywhale-laptop -- ssh laptop ~/.local/bin/mw-mcp
+```
+
+Or, for a client that takes JSON:
+
+```json
+{"mcpServers": {"memorywhale-laptop": {"command": "ssh", "args": ["laptop", "~/.local/bin/mw-mcp"]}}}
+```
+
+The agent now has two memory servers, each named for its machine, and the
+same six tools on each. `search_memory` on `memorywhale-laptop` answers from
+the laptop's store, and `remember` on it writes a note there.
+
+Four things to know:
+
+- **Spell out the path.** A non-interactive `ssh` command does not read your
+  shell startup files, so `~/.local/bin` is often not on `PATH` there. Use
+  `~/.local/bin/mw-mcp`, or the path `command -v mw-mcp` prints on that
+  machine when installed another way.
+- **It needs a key, not a password.** The agent cannot type one. Check with
+  `ssh -o BatchMode=yes laptop true` first.
+- **Capture stays local.** Commands the agent runs are still recorded on the
+  machine it runs on. To bring them home later, `mw pull` from the other
+  side, or `mw push` to it.
+- **Nothing is copied.** The store stays on the other machine; results are
+  what you would see with `mw search --on laptop`, which does the same over
+  SSH for a person at a prompt.
+
+To bring the two stores together instead, use `mw pull` or `mw push`
+(above); the agent then needs no second server.
+
 See the [CLI reference](../reference/cli.md) for all flags on `mw`, `mw-serve`,
 and remote search, and the [storage reference](../reference/storage.md) for data
 file locations.
