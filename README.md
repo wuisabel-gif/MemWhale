@@ -133,9 +133,9 @@ scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
 scoop install memorywhale
 ```
 
-Whole-session recording needs
-[WSL](https://learn.microsoft.com/windows/wsl/) on Windows; single commands are
-captured natively. See the
+On Windows 10 (1809 or later) and 11, `mw` records PowerShell or cmd sessions
+natively through the Windows pseudo-console; you can also run MemoryWhale
+inside [WSL](https://learn.microsoft.com/windows/wsl/). See the
 [getting-started guide](docs/guides/getting-started.md) for package installs,
 PATH setup, and platform notes.
 

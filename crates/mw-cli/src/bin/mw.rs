@@ -111,18 +111,25 @@ fn run() -> Result<(), String> {
 
     let mut notes = String::new();
     let mut live = false;
+    let mut shell = None;
     let mut iter = raw_args.into_iter();
     while let Some(arg) = iter.next() {
         match arg.as_str() {
             "--notes" => notes = iter.next().unwrap_or_default(),
             "--live" | "--autosave" => live = true,
+            "--shell" => {
+                shell = Some(
+                    iter.next()
+                        .ok_or("--shell needs a shell, e.g. --shell cmd")?,
+                )
+            }
             value if value.starts_with("--") => {
                 return Err(format!("unknown option {value:?}; run mw --help"));
             }
             value => return Err(format!("unexpected argument {value:?}; run mw --help")),
         }
     }
-    record_session(append_environment_tags(notes), live)
+    record_session(append_environment_tags(notes), live, shell)
 }
 
 fn compare_command_runs(args: &[String]) -> Result<(), String> {
@@ -241,17 +248,31 @@ fn case_file_cmd(args: &[String]) -> Result<(), String> {
     }
 }
 
-/// Native Windows has no `script` and no `$SHELL` to record, so a session
-/// can't start there; say so before anything is announced or created.
-const WINDOWS_NO_SESSIONS: &str = "session recording isn't available on native Windows; \
-     run mw inside WSL for that, or capture every PowerShell command with \
-     `mw global on`, cmd commands with `mw hooks install cmd` (with Clink), or one command with its output with `mw-run <command>`";
+/// How to end a recorded shell: Ctrl-D does nothing in PowerShell or cmd.
+const EXIT_HINT: &str = if cfg!(windows) {
+    "`exit`"
+} else {
+    "`exit` (or Ctrl-D)"
+};
 
-fn record_session(notes: String, live: bool) -> Result<(), String> {
-    if cfg!(windows) {
-        return Err(WINDOWS_NO_SESSIONS.to_string());
+/// The shell a session records: `$SHELL` on Unix (run by `script`); on
+/// Windows `--shell`, else the shell `mw` was started from, else pwsh or
+/// Windows PowerShell (run in a pseudo-console).
+#[cfg(windows)]
+fn session_shell(requested: Option<String>) -> Result<String, String> {
+    Ok(requested.unwrap_or_else(memorywhale_cli::conpty::default_shell))
+}
+
+#[cfg(not(windows))]
+fn session_shell(requested: Option<String>) -> Result<String, String> {
+    if requested.is_some() {
+        return Err("--shell is only used on Windows; on this system mw records $SHELL".into());
     }
-    let shell = env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
+    Ok(env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string()))
+}
+
+fn record_session(notes: String, live: bool, shell: Option<String>) -> Result<(), String> {
+    let shell = session_shell(shell)?;
     let cwd = env::current_dir()
         .ok()
         .and_then(|path| path.to_str().map(ToOwned::to_owned));
@@ -296,7 +317,7 @@ fn record_session(notes: String, live: bool) -> Result<(), String> {
             "mw: live autosave is on; the dashboard/SQLite row updates every {LIVE_SYNC_INTERVAL_SECS}s."
         );
     }
-    eprintln!("mw: type `exit` (or Ctrl-D) to stop recording.\n");
+    eprintln!("mw: type {EXIT_HINT} to stop recording.\n");
 
     let live_session = if live {
         let id = insert_live_session(&SessionDraft {
@@ -329,29 +350,29 @@ fn record_session(notes: String, live: bool) -> Result<(), String> {
                 );
             });
         }
+        // Windows: closing the console window (or logging off) finalizes the
+        // row the same way; the shell itself dies with mw's job object.
+        #[cfg(windows)]
+        {
+            let close_path = transcript_path.clone();
+            memorywhale_cli::conpty::guard_interruption(move || {
+                let ended_at = Utc::now().to_rfc3339();
+                let _ = update_session_from_transcript(
+                    id,
+                    &close_path,
+                    &ended_at,
+                    "interrupted",
+                    store_output,
+                );
+            });
+        }
         let sync = start_live_sync(id, transcript_path.clone(), store_output);
         Some((id, sync))
     } else {
         None
     };
 
-    // `script -q <file>` runs $SHELL interactively and records all I/O to <file>
-    // on both macOS (BSD script) and Linux (util-linux script). MW_RECORDING is
-    // set so the recorded shell's global-recording hook sees the guard and does
-    // not start a nested recording, however this session was launched.
-    let mut script = Command::new("script");
-    script.arg("-q");
-    if live && env::consts::OS == "linux" {
-        script.arg("-f");
-    }
-    let status = script
-        .arg(&transcript_path)
-        .env("MW_RECORDING", "1")
-        // Let `mw discard`, run inside the recorded shell, find and remove this
-        // transcript so the session is thrown away on exit.
-        .env("MW_TRANSCRIPT", &transcript_str)
-        .status()
-        .map_err(|err| format!("failed to launch `script` (is it installed?): {err}"))?;
+    let exit_code = run_recorder(&shell, &transcript_path, &transcript_str, live)?;
 
     let ended_at = Utc::now().to_rfc3339();
     let live_session = if let Some((id, sync)) = live_session {
@@ -414,7 +435,7 @@ fn record_session(notes: String, live: bool) -> Result<(), String> {
         let _ = fs::remove_file(&transcript_path);
     }
 
-    let exit_note = match status.code() {
+    let exit_note = match exit_code {
         Some(code) => format!("shell exited with code {code}"),
         None => "shell terminated by signal".to_string(),
     };
@@ -422,9 +443,56 @@ fn record_session(notes: String, live: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// Run `shell` interactively and record its terminal stream to
+/// `transcript_path`; returns the shell's exit code (None: killed by a signal).
+/// MW_RECORDING is set so the recorded shell's global-recording hook sees the
+/// guard and does not start a nested recording, however this session was
+/// launched; MW_TRANSCRIPT lets `mw discard`, run inside the recorded shell,
+/// find and remove this transcript so the session is thrown away on exit.
+#[cfg(not(windows))]
+fn run_recorder(
+    _shell: &str,
+    transcript_path: &Path,
+    transcript_str: &str,
+    live: bool,
+) -> Result<Option<i32>, String> {
+    // `script -q <file>` runs $SHELL interactively and records all I/O to <file>
+    // on both macOS (BSD script) and Linux (util-linux script).
+    let mut script = Command::new("script");
+    script.arg("-q");
+    if live && env::consts::OS == "linux" {
+        script.arg("-f");
+    }
+    let status = script
+        .arg(transcript_path)
+        .env("MW_RECORDING", "1")
+        .env("MW_TRANSCRIPT", transcript_str)
+        .status()
+        .map_err(|err| format!("failed to launch `script` (is it installed?): {err}"))?;
+    Ok(status.code())
+}
+
+/// Windows: the shell runs in a pseudo-console (ConPTY) that `mw` relays and
+/// copies to the transcript, which is written unbuffered, so `--live` needs
+/// nothing extra. The shell inherits MW_RECORDING/MW_TRANSCRIPT from us.
+#[cfg(windows)]
+fn run_recorder(
+    shell: &str,
+    transcript_path: &Path,
+    transcript_str: &str,
+    _live: bool,
+) -> Result<Option<i32>, String> {
+    env::set_var("MW_RECORDING", "1");
+    env::set_var("MW_TRANSCRIPT", transcript_str);
+    let args = memorywhale_cli::conpty::shell_args(shell);
+    let code = memorywhale_cli::conpty::record(shell, &args, transcript_path)?;
+    Ok(Some(code as i32))
+}
+
 fn print_help() {
     println!(
         "mw [--notes <text>]      record a whole shell session until you exit\n\
+         mw --shell pwsh|powershell|cmd|<path>  Windows: the shell to record (default: the one you ran mw from)\n\
          mw --live [--notes <text>]  autosave the session to SQLite while it is still running\n\
          mw --version | -V          print the current MemoryWhale version\n\
          mw list [--project X] [--machine Y] [--since 7d]  list recorded sessions\n\
@@ -554,8 +622,8 @@ fn integrate_cmd(args: &[String]) -> Result<(), String> {
 /// Shown only on a genuine cold start: no hook wired and nothing recorded yet.
 /// Explains `mw` and offers to enable auto-recording; on "no" it falls through
 /// to recording this one session so bare `mw` still works as documented.
-/// On native Windows it offers always-on PowerShell capture instead, and
-/// exits either way, since there is no session to fall through to.
+/// On native Windows it offers always-on PowerShell capture instead; on "no"
+/// it likewise records this one session (through ConPTY).
 fn first_run_welcome() -> Result<(), String> {
     use std::io::{IsTerminal, Write};
 
@@ -631,16 +699,12 @@ fn first_run_welcome() -> Result<(), String> {
         }
         println!();
     }
-    if !sessions {
-        if ask("Turn on always-on capture in PowerShell now?")? {
-            global_on()?;
-        } else {
-            println!("\nNo problem. Run `mw global on` later, or `mw-run <command>` to capture");
-            println!("one command with its output. `mw --help` shows everything.");
-        }
-        std::process::exit(0);
-    }
-    if ask("Enable auto-recording in every new terminal now?")? {
+    let question = if sessions {
+        "Enable auto-recording in every new terminal now?"
+    } else {
+        "Turn on always-on capture in PowerShell now?"
+    };
+    if ask(question)? {
         global_on()?;
         std::process::exit(0);
     }
@@ -667,7 +731,10 @@ struct SessionDraft<'a> {
 /// usable shell behind — it just records nothing, anywhere.
 fn run_unrecorded_shell(shell: &str, source: &str) -> Result<(), String> {
     eprintln!("mw: capture is OFF for this directory ({source}) — nothing will be recorded.");
-    Command::new(shell)
+    let mut command = Command::new(shell);
+    #[cfg(windows)]
+    command.args(memorywhale_cli::conpty::shell_args(shell));
+    command
         .env("MW_RECORDING", "1")
         .status()
         .map_err(|err| format!("failed to launch {shell}: {err}"))?;
@@ -912,7 +979,7 @@ fn discard_cmd() -> Result<(), String> {
     })?;
     fs::write(format!("{path}.discarded"), b"1")
         .map_err(|e| format!("failed to mark session for discard: {e}"))?;
-    println!("mw: this session will NOT be saved. Type `exit` (or Ctrl-D) to close the shell.");
+    println!("mw: this session will NOT be saved. Type {EXIT_HINT} to close the shell.");
     Ok(())
 }
 
@@ -2536,10 +2603,10 @@ fn global_status() -> Result<(), String> {
 }
 
 /// What `mw global` turns on for every new terminal. Unix wires a whole
-/// recorded session into the shell startup file. Native Windows has no session
-/// recorder, so there it wires per-command PowerShell capture (the `mw hooks`
-/// block). A Windows session recorder would be offered by choosing `Sessions`
-/// here (or asking), without changing either branch.
+/// recorded session into the shell startup file. On native Windows it wires
+/// per-command PowerShell capture (the `mw hooks` block); `mw` records a
+/// session there on request (ConPTY), but wiring every new PowerShell window
+/// to start inside one is not offered yet. That would be `Sessions` here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum GlobalCapture {
     Sessions,
@@ -3037,7 +3104,8 @@ fn clean_transcript(input: &str) -> String {
     // Carriage returns (script logs are full of them) and stray control chars.
     let ctrl = Regex::new(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]").unwrap();
 
-    let s = osc.replace_all(input, "");
+    let input = memorywhale_cli::pty_line_moves(input);
+    let s = osc.replace_all(&input, "");
     let s = csi.replace_all(&s, "");
     let s = s.replace('\r', "");
     let cleaned = ctrl.replace_all(&s, "").into_owned();
@@ -6303,9 +6371,19 @@ fn doctor() -> Result<(), String> {
         Err(err) => warn("database", err),
     }
 
-    // `script` is required for `mw` session recording.
+    // `script` is required for `mw` session recording; on Windows, ConPTY.
     if cfg!(windows) {
-        warn("recording", WINDOWS_NO_SESSIONS.to_string());
+        #[cfg(windows)]
+        match memorywhale_cli::conpty::check() {
+            Ok(()) => ok(
+                "recording",
+                format!(
+                    "pseudo-console available; `mw` records {} (change with --shell)",
+                    memorywhale_cli::conpty::default_shell()
+                ),
+            ),
+            Err(err) => warn("recording", err),
+        }
     } else {
         match Command::new("script").arg("--version").output() {
             Ok(_) => ok("recording", "`script` is available".to_string()),

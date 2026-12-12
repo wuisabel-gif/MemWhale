@@ -42,9 +42,17 @@ you're working from a source checkout instead, prefix any command with
 
 ## mw — record sessions
 
+On Linux and macOS `mw` records `$SHELL` with `script`. On Windows 10 1809+
+it starts the shell in a pseudo-console (ConPTY) and writes the same raw
+terminal transcript, with the same capture gate, redaction, `mw discard` and
+`MW_RECORDING` guard. Closing the terminal (or killing the process that started
+`mw --live`) marks the session `interrupted`, and the recorded shell is ended
+with it.
+
 ```bash
 mw --notes "Jetson build debugging"   # record a whole shell session until exit
 mw --live --notes "project:demo"      # autosave to SQLite every few seconds
+mw --shell cmd                        # Windows: record cmd (default: the shell mw was started from, else pwsh, else powershell)
 mw --version                           # print the installed MemoryWhale version
 mw list                               # list recorded sessions
 mw timeline --project demo             # read-only chronological project events
