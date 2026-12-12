@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
+<!-- README-SOURCE-SHA256: a390560c2325f255b412a343aaa723f83fc37a5ee5e93781ac9cdb88c496a827 -->
 
 <div dir="rtl">
 
@@ -39,10 +39,10 @@
 > و**96%** منها مع الذاكرة. هذه مهام اصطناعية توضّح آلية العمل، وليست دراسة ميدانية؛
 > راجع [كيف أُجري القياس](../../benchmarks/README.md).
 
-**MemoryWhale 0.39.0: At Home on Windows · December 11, 2026.**
-تشترك واجهة سطر الأوامر وواجهة الويب وتطبيق سطح المكتب في إصدار المنتج 0.39.0،
+**MemoryWhale 0.39.1: One Window at a Time · 11 ديسمبر 2026.**
+تشترك واجهة سطر الأوامر وواجهة الويب وتطبيق سطح المكتب في إصدار المنتج 0.39.1،
 أما نواة Rust القابلة لإعادة الاستخدام فإصدارها 0.14.1. راجع
-[ملاحظات الإصدار](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.0/docs/releases/0.39.0.md)
+[ملاحظات الإصدار](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.1/docs/releases/0.39.1.md)
 للاطلاع على دليل الترقية. وعند فتح مخزن البيانات يُرحَّل مخططه من الإصدار 10 إلى 17.
 
 **ذاكرة المعرفة، اختيارية.** يجلب `mw knowledge import` ما سبق أن قلته لـ Claude Code و Codex و ChatGPT و Claude، ويقترح عبارات لتوافق عليها. راجع [ذاكرة المعرفة](../../docs/reference/knowledge.md).

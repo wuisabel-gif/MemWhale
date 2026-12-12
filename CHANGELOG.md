@@ -3,6 +3,16 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.1] — One Window at a Time — December 11, 2026
+
+Product `0.39.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.39.1.md).
+
+### Fixed
+
+- Opening the desktop app while it is already running brings back the running window instead of starting a second copy; a `--hidden` launch, as Start at Login uses, stays hidden. (#759, #760)
+
 ## [0.39.0] — At Home on Windows — December 11, 2026
 
 Product `0.39.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
