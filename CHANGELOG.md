@@ -3,6 +3,29 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.39.0] — At Home on Windows — December 11, 2026
+
+Product `0.39.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
+
+See [release notes](docs/releases/0.39.0.md).
+
+### Added
+
+- `mw` records whole PowerShell and cmd sessions natively on Windows through the pseudo-console (ConPTY), with `--shell` to pick the shell; `mw doctor` checks it. (#742)
+- On Windows, `mw global on|off|status` and first-run onboarding manage always-on PowerShell capture in the Windows PowerShell and PowerShell 7 profiles. (#743)
+- The PowerShell hook stores the errors a failed command raised as its stderr, so `mw search` and `mw context --last-error` find PowerShell failures. (#746)
+- `mw hooks install|uninstall|status cmd` captures cmd.exe commands through Clink, chaining and restoring the HKCU `AutoRun` value; `mw hooks status` works for every shell; `mw-remember --command-from-env`. (#747)
+- A Windows x64 CLI zip in every release, and a Scoop bucket in the repository for per-user installs. (#745)
+- The desktop app builds and ships on Windows as an NSIS installer; the tray gains opt-in Start at Login, and Ctrl+Alt+Shift+M opens the window. (#748)
+- `mw integrate claude --on <host>` adds another machine's memory as a second MCP server over ssh. (#728, #731)
+- CI runs formatting, clippy, and the tests on Windows, failing if a test touches the real profile. (#744)
+
+### Fixed
+
+- Native Windows: `HOME` is honored, the `/graph` page renders under its security policy, each PowerShell gets its own profile folder, PSReadLine history imports (with or without a byte-order mark), `mw replay` and `mw-view` accept search IDs, `mw ask` copies exact UTF-8, the agent skill installs, and `mw-mcp` accepts a leading byte-order mark. (#732–#740)
+- The PowerShell hook no longer garbles every record on Windows, and no longer reuses a stale exit code from an earlier native program. (#746)
+- The release smoke test runs on Windows. (#745)
+
 ## [0.38.0] — Memory Travels — December 11, 2026
 
 Product `0.38.0`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
