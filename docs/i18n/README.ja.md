@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 928084e2df82c194c52aa8a91c6d09616208e05bab947f2bce198f61e64ab7f2 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -106,10 +106,18 @@ mw --version
 mw doctor
 ```
 
-Windows をお使いの場合は、[WSL](https://learn.microsoft.com/windows/wsl/) 上で MemoryWhale を実行できます。
+Windows では、[Scoop](https://scoop.sh) でネイティブのヘルパーをユーザー単位でインストール（管理者権限不要）するか、リリースページから
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` をダウンロードします。
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+Windows 10（1809 以降）と 11 では、`mw` が Windows 擬似コンソールを通じて PowerShell や cmd のセッションをネイティブに記録します。[WSL](https://learn.microsoft.com/windows/wsl/) 上で MemoryWhale を実行することもできます。
 パッケージでのインストール、PATH の設定、プラットフォームごとの注意点については[入門ガイド](../../docs/guides/getting-started.md)をご覧ください。
 
-**デスクトップアプリ。** ターミナルではなくウィンドウで見たいなら、MemoryWhale アプリが、エージェントに何が伝えられたか、その裏のコマンドと出力、そしてあなたの教訓を表示し、メニューバーに常駐して新しい通知をそのつど知らせます。0.23 以降の各リリースに付属します。詳しくは[デスクトップガイド](../../docs/guides/desktop.md)をご覧ください。
+**デスクトップアプリ。** ターミナルではなくウィンドウで見たいなら、MemoryWhale アプリが、エージェントに何が伝えられたか、その裏のコマンドと出力、そしてあなたの教訓を表示し、メニューバーまたは Windows のトレイに常駐して新しい通知をそのつど知らせます。macOS と Linux 向けには 0.23 以降の各リリースに、Windows インストーラー（`MemoryWhale-<version>-x64-setup.exe`、未署名のため SmartScreen が一度確認します）は 0.39.0 以降に付属します。詳しくは[デスクトップガイド](../../docs/guides/desktop.md)をご覧ください。
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="MemoryWhale デスクトップアプリのホームページ。コマンド、失敗、教訓の件数が表示されています。" width="820" />

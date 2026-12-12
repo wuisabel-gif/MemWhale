@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 928084e2df82c194c52aa8a91c6d09616208e05bab947f2bce198f61e64ab7f2 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 로고" width="160" />
@@ -107,10 +107,18 @@ mw --version
 mw doctor
 ```
 
-Windows에서는 [WSL](https://learn.microsoft.com/windows/wsl/)에서 MemoryWhale을 실행하면 됩니다.
+Windows에서는 [Scoop](https://scoop.sh)으로 네이티브 도구를 사용자 단위로 설치하거나(관리자 권한 불필요), 릴리스 페이지에서
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip`을 내려받으세요.
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+Windows 10(1809 이상)과 11에서는 `mw`가 Windows 가상 콘솔을 통해 PowerShell이나 cmd 세션을 네이티브로 기록합니다. [WSL](https://learn.microsoft.com/windows/wsl/)에서 MemoryWhale을 실행할 수도 있습니다.
 패키지 설치, PATH 설정, 플랫폼별 참고 사항은 [시작 가이드](../../docs/guides/getting-started.md)에 정리되어 있습니다.
 
-**데스크톱 앱.** 터미널 대신 창을 원한다면, MemoryWhale 앱이 에이전트가 무엇을 전달받았는지, 그 뒤의 명령과 출력, 그리고 여러분의 교훈을 보여 주고, 메뉴 막대에 머물며 새 알림마다 알려 줍니다. 0.23부터 모든 릴리스와 함께 나옵니다. [데스크톱 가이드](../../docs/guides/desktop.md)를 참고하세요.
+**데스크톱 앱.** 터미널 대신 창을 원한다면, MemoryWhale 앱이 에이전트가 무엇을 전달받았는지, 그 뒤의 명령과 출력, 그리고 여러분의 교훈을 보여 주고, 메뉴 막대나 Windows 트레이에 머물며 새 알림마다 알려 줍니다. macOS와 Linux용은 0.23부터 모든 릴리스와 함께 나오고, Windows 설치 프로그램(`MemoryWhale-<version>-x64-setup.exe`, 서명되지 않아 SmartScreen이 한 번 묻습니다)은 0.39.0부터 함께 나옵니다. [데스크톱 가이드](../../docs/guides/desktop.md)를 참고하세요.
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="MemoryWhale 데스크톱 앱의 홈 페이지. 명령, 실패, 교훈의 수가 보입니다." width="820" />

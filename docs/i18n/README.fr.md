@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 928084e2df82c194c52aa8a91c6d09616208e05bab947f2bce198f61e64ab7f2 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo MemoryWhale" width="160" />
@@ -131,12 +131,22 @@ mw --version
 mw doctor
 ```
 
-Sous Windows, vous pouvez utiliser MemoryWhale dans
-[WSL](https://learn.microsoft.com/windows/wsl/). Le
+Sous Windows, installez les outils natifs pour votre compte avec
+[Scoop](https://scoop.sh) (sans droits d’administrateur), ou téléchargez
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` depuis la page de la version :
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+Sous Windows 10 (1809 ou plus récent) et 11, `mw` enregistre les sessions
+PowerShell ou cmd nativement via la pseudo-console Windows ; vous pouvez aussi
+utiliser MemoryWhale dans [WSL](https://learn.microsoft.com/windows/wsl/). Le
 [guide de démarrage](../../docs/guides/getting-started.md) détaille l’installation des
 paquets, la configuration du PATH et les particularités de chaque plateforme.
 
-**Application de bureau.** Pour une fenêtre plutôt qu’un terminal, l’application MemoryWhale montre ce qu’on a dit à vos agents, les commandes et sorties derrière, et vos leçons, et reste dans la barre des menus pour annoncer chaque nouveau message. Elle est fournie avec chaque version à partir de 0.23 ; voir le [guide de l’application de bureau](../../docs/guides/desktop.md).
+**Application de bureau.** Pour une fenêtre plutôt qu’un terminal, l’application MemoryWhale montre ce qu’on a dit à vos agents, les commandes et sorties derrière, et vos leçons, et reste dans la barre des menus ou la zone de notification de Windows pour annoncer chaque nouveau message. Elle est fournie pour macOS et Linux avec chaque version à partir de 0.23, et comme installateur Windows (`MemoryWhale-<version>-x64-setup.exe`, non signé, donc SmartScreen demande une fois) à partir de 0.39.0 ; voir le [guide de l’application de bureau](../../docs/guides/desktop.md).
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="La page d'accueil de l'application de bureau MemoryWhale, avec le nombre de commandes, d'échecs et de leçons." width="820" />

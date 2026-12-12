@@ -124,8 +124,7 @@ mw doctor
 ```
 
 On Windows, install the native helpers per user with
-[Scoop](https://scoop.sh) (no admin rights; available from the first release
-that ships a Windows zip), or download
+[Scoop](https://scoop.sh) (no admin rights), or download
 `memorywhale-<version>-x86_64-pc-windows-msvc.zip` from the release page:
 
 ```powershell
@@ -144,7 +143,7 @@ what your agents were told, the commands and output behind it, and your
 lessons, and stays in the menu bar or the Windows tray to announce each new
 note. It ships for macOS and Linux with each release from 0.23 on, and as a
 Windows installer (`MemoryWhale-<version>-x64-setup.exe`, unsigned, so
-SmartScreen asks once) from the next release; see the
+SmartScreen asks once) from 0.39.0 on; see the
 [desktop guide](docs/guides/desktop.md).
 
 <p align="center">

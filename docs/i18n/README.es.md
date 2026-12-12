@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 928084e2df82c194c52aa8a91c6d09616208e05bab947f2bce198f61e64ab7f2 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logotipo de MemoryWhale" width="160" />
@@ -125,12 +125,22 @@ mw --version
 mw doctor
 ```
 
-En Windows, puedes usar MemoryWhale dentro de
-[WSL](https://learn.microsoft.com/windows/wsl/). Consulta la
+En Windows, instala las herramientas nativas para tu usuario con
+[Scoop](https://scoop.sh) (sin permisos de administrador), o descarga
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` desde la página de la versión:
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+En Windows 10 (1809 o posterior) y 11, `mw` graba sesiones de PowerShell o cmd
+de forma nativa mediante la pseudoconsola de Windows; también puedes usar
+MemoryWhale dentro de [WSL](https://learn.microsoft.com/windows/wsl/). Consulta la
 [guía de inicio](../../docs/guides/getting-started.md) para la instalación con paquetes,
 la configuración del PATH y las notas de cada plataforma.
 
-**App de escritorio.** Si prefieres una ventana a una terminal, la app de MemoryWhale muestra lo que se les dijo a tus agentes, los comandos y la salida detrás, y tus lecciones, y se queda en la barra de menús para anunciar cada aviso nuevo. Se publica con cada versión desde la 0.23; consulta la [guía de escritorio](../../docs/guides/desktop.md).
+**App de escritorio.** Si prefieres una ventana a una terminal, la app de MemoryWhale muestra lo que se les dijo a tus agentes, los comandos y la salida detrás, y tus lecciones, y se queda en la barra de menús o en la bandeja de Windows para anunciar cada aviso nuevo. Se publica para macOS y Linux con cada versión desde la 0.23, y como instalador de Windows (`MemoryWhale-<version>-x64-setup.exe`, sin firmar, así que SmartScreen pregunta una vez) desde la 0.39.0; consulta la [guía de escritorio](../../docs/guides/desktop.md).
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="La página de inicio de la aplicación de escritorio MemoryWhale, con el número de comandos, fallos y lecciones." width="820" />

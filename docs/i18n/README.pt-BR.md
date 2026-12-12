@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 928084e2df82c194c52aa8a91c6d09616208e05bab947f2bce198f61e64ab7f2 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo do MemoryWhale" width="160" />
@@ -126,12 +126,22 @@ mw --version
 mw doctor
 ```
 
-No Windows, você pode usar o MemoryWhale dentro do
-[WSL](https://learn.microsoft.com/windows/wsl/). Veja o
+No Windows, instale os utilitários nativos para o seu usuário com o
+[Scoop](https://scoop.sh) (sem direitos de administrador), ou baixe
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` na página da versão:
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+No Windows 10 (1809 ou mais recente) e 11, o `mw` grava sessões do PowerShell
+ou do cmd nativamente pelo pseudoconsole do Windows; você também pode usar o
+MemoryWhale dentro do [WSL](https://learn.microsoft.com/windows/wsl/). Veja o
 [guia de primeiros passos](../../docs/guides/getting-started.md) para instalação por
 pacotes, configuração do PATH e observações sobre cada plataforma.
 
-**App desktop.** Se você prefere uma janela a um terminal, o app do MemoryWhale mostra o que foi dito aos seus agentes, os comandos e a saída por trás, e as suas lições, e fica na barra de menus para anunciar cada aviso novo. Ele sai com cada versão a partir da 0.23; veja o [guia do app desktop](../../docs/guides/desktop.md).
+**App desktop.** Se você prefere uma janela a um terminal, o app do MemoryWhale mostra o que foi dito aos seus agentes, os comandos e a saída por trás, e as suas lições, e fica na barra de menus ou na bandeja do Windows para anunciar cada aviso novo. Ele sai para macOS e Linux com cada versão a partir da 0.23, e como instalador do Windows (`MemoryWhale-<version>-x64-setup.exe`, sem assinatura, então o SmartScreen pergunta uma vez) a partir da 0.39.0; veja o [guia do app desktop](../../docs/guides/desktop.md).
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="A página inicial do aplicativo de desktop MemoryWhale, com a contagem de comandos, falhas e lições." width="820" />

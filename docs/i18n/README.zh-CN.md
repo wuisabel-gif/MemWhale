@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 928084e2df82c194c52aa8a91c6d09616208e05bab947f2bce198f61e64ab7f2 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 标志" width="160" />
@@ -106,10 +106,18 @@ mw --version
 mw doctor
 ```
 
-Windows 用户可以在 [WSL](https://learn.microsoft.com/windows/wsl/) 中运行 MemoryWhale。
+在 Windows 上，用 [Scoop](https://scoop.sh) 为当前用户安装原生工具（无需管理员权限），或从发布页下载
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip`：
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+在 Windows 10（1809 及以上）和 11 上，`mw` 通过 Windows 伪控制台原生记录 PowerShell 或 cmd 会话；也可以在 [WSL](https://learn.microsoft.com/windows/wsl/) 中运行 MemoryWhale。
 包管理器安装、PATH 设置和各平台注意事项见[入门指南](../../docs/guides/getting-started.md)。
 
-**桌面应用。** 想用窗口而不是终端的话，MemoryWhale 应用会显示智能体被告知了什么、背后的命令和输出，以及你的经验，并常驻菜单栏，告诉你每一条新提示。从 0.23 起随每个版本发布；见[桌面应用指南](../../docs/guides/desktop.md)。
+**桌面应用。** 想用窗口而不是终端的话，MemoryWhale 应用会显示智能体被告知了什么、背后的命令和输出，以及你的经验，并常驻菜单栏或 Windows 托盘，告诉你每一条新提示。macOS 和 Linux 版从 0.23 起随每个版本发布，Windows 安装程序（`MemoryWhale-<version>-x64-setup.exe`，未签名，因此 SmartScreen 会询问一次）从 0.39.0 起发布；见[桌面应用指南](../../docs/guides/desktop.md)。
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="MemoryWhale 桌面应用的主页，显示命令、失败和经验的数量。" width="820" />
