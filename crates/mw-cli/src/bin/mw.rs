@@ -28,6 +28,9 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
+#[path = "mw/insights.rs"]
+mod insights;
+
 const LIVE_SYNC_INTERVAL_SECS: u64 = 2;
 
 fn main() {
@@ -44,6 +47,7 @@ fn run() -> Result<(), String> {
             println!("mw {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("recap" | "health" | "preview" | "onboard") => return insights::run(&raw_args),
         Some("show") => return show_session(&raw_args[1..]),
         Some("case") => return case_file_cmd(&raw_args[1..]),
         Some("list") => return list_sessions(&raw_args[1..]),
@@ -496,6 +500,10 @@ fn print_help() {
          mw --live [--notes <text>]  autosave the session to SQLite while it is still running\n\
          mw --version | -V          print the current MemoryWhale version\n\
          mw list [--project X] [--machine Y] [--since 7d]  list recorded sessions\n\
+         mw recap                 summarize local activity today across terminals and agents\n\
+         mw health                review aging, duplicate and conflicting memories\n\
+         mw onboard               detect agent clients and suggest setup commands\n\
+         mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\
          mw show <id>             print the full faithful transcript of a session\n\
          mw case create --title T --command-ids 1,2 [--observations X] [--conclusion X] [--unresolved X] [--status open|resolved|closed]\n\

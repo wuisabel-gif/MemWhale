@@ -21,6 +21,10 @@ complete -c mw -s h -l help -d 'show help'
 complete -c mw -s V -l version -d 'print the installed version'
 
 # ---- top-level commands ----
+complete -c mw -f -n '__fish_use_subcommand' -a recap -d 'summarize today’s local activity'
+complete -c mw -f -n '__fish_use_subcommand' -a health -d 'review stale, duplicate and conflicting memories'
+complete -c mw -f -n '__fish_use_subcommand' -a preview -d 'inspect an MCP response locally'
+complete -c mw -f -n '__fish_use_subcommand' -a onboard -d 'detect agents and show setup commands'
 complete -c mw -f -n '__fish_use_subcommand' -a list -d 'list recorded sessions'
 complete -c mw -f -n '__fish_use_subcommand' -a timeline -d 'read-only project event timeline'
 complete -c mw -f -n '__fish_use_subcommand' -a show -d 'print the full transcript of a session'

@@ -9,6 +9,10 @@
 _mw() {
   local -a subcmds
   subcmds=(
+    'recap:summarize today’s local activity'
+    'health:review stale, duplicate and conflicting memories'
+    'preview:inspect an MCP response locally'
+    'onboard:detect agents and show setup commands'
     'list:list recorded sessions'
     'show:print the full transcript of a session'
     'mark:bookmark the current debugging moment'
