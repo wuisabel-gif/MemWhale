@@ -18,7 +18,7 @@ _mw_complete() {
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
-compare timeline recall recipe retention contradictions \
+compare timeline recall recipe retention contradictions recap health preview onboard \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi

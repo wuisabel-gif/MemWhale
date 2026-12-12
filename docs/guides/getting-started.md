@@ -70,6 +70,12 @@ Open a new PowerShell window, type `mw sea`, and press Tab to complete
 
 ## 5. Connect an agent
 
+Run `mw onboard` to see which clients MemoryWhale detects. Run `mw preview`
+to inspect the local context an agent could request before you choose an
+integration. Neither command connects an agent. See the
+[daily review and setup commands](../reference/cli.md#daily-review-and-agent-setup)
+for scoped previews, `mw recap` and `mw health`.
+
 Follow the [agent-memory guide](agent-memory.md) and select a verified client
 from the [integration matrix](../../integrations/README.md). To give the
 agents you already use a shared set of your preferences and decisions, see
