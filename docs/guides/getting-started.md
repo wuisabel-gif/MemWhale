@@ -43,7 +43,9 @@ mw global on
 mw doctor
 ```
 
-Open a new shell after enabling the hook. Review the
+Open a new shell after enabling the hook. On native Windows, `mw global on`
+turns on per-command capture in PowerShell (Windows PowerShell, and PowerShell 7
+when installed); open a new PowerShell window afterwards. Review the
 [terminal-capture guide](terminal-capture.md) before enabling capture in
 sensitive environments.
 

@@ -115,7 +115,7 @@ mw import --shell-history [FILE]      # add your shell history, so a new store h
 mw push <ssh-host>                    # send this machine's memory to another (scp + remote import)
 mw pull <ssh-host> [path]             # the reverse: copy another machine's memory here and merge it
 mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
-mw global on|off|status               # auto-record every new terminal
+mw global on|off|status               # auto-record every new terminal (Windows: every PowerShell command)
 ```
 
 See [the knowledge guide](knowledge.md) for how `mw knowledge` import, review, and export work.
@@ -321,9 +321,33 @@ mw hooks uninstall [pwsh|powershell]   # remove the managed block and the hook s
 
 On Windows, `pwsh` writes `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` and `powershell` writes `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`, in your real Documents folder even when it is redirected to OneDrive. With no shell named and no `$SHELL` set, as in a plain Windows terminal, `mw hooks install` targets Windows PowerShell.
 
-The hook records each command, its folder, exit code and duration. It does not record output; use `mw --live` or `mw-run` when you need that. The PowerShell hook also keeps the text of the PowerShell errors a failed command raised (message, category and error id, up to 4,000 characters, redacted like other captured output) as its stderr, so `mw search` and `mw context --last-error` find PowerShell failures. A native program's own stderr is not visible to the hook; run it under `mw-run` to keep that. `install` writes the hook script into the MemoryWhale data directory and adds one block, marked `# >>> memorywhale shell hooks >>>`, to `~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or the PowerShell profile. Running it again replaces that block instead of adding a second one, and `uninstall` removes only that block. Open a new terminal afterwards. This is separate from `mw global on`, which records whole sessions.
+The hook records each command, its folder, exit code and duration. It does not record output; use `mw --live` or `mw-run` when you need that. The PowerShell hook also keeps the text of the PowerShell errors a failed command raised (message, category and error id, up to 4,000 characters, redacted like other captured output) as its stderr, so `mw search` and `mw context --last-error` find PowerShell failures. A native program's own stderr is not visible to the hook; run it under `mw-run` to keep that. `install` writes the hook script into the MemoryWhale data directory and adds one block, marked `# >>> memorywhale shell hooks >>>`, to `~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or the PowerShell profile. Running it again replaces that block instead of adding a second one, and `uninstall` removes only that block. Open a new terminal afterwards. This is separate from `mw global on`, which records whole sessions, except on native Windows, where `mw global on` installs this same PowerShell block.
 
 The hook also binds one key: press **Ctrl-X, then M** at the prompt to open the memory browser (`mw tui --pick`). Type to search, move with the arrow keys, and press Enter: the chosen command is placed on your command line, ready to edit or run. Esc leaves the line as it was. It needs no mouse, so it works over SSH and on a bare machine. In bash it needs bash 4 or newer.
+
+## mw global — capture every new terminal
+
+```bash
+mw global on       # turn it on for every new terminal
+mw global off      # turn it off again
+mw global status   # what is wired where (same as `mw status`)
+```
+
+On Linux and macOS, `on` adds one line, marked `# memorywhale-global`, to `~/.zshrc` or `~/.bashrc` (chosen from `$SHELL`). Every new interactive terminal then starts a recorded `mw` session. `off` removes the enabled flag, so new terminals stop recording, and leaves the line in place for a later `on`.
+
+On native Windows there is no session recording, so `mw global` manages always-on per-command capture in PowerShell instead. `on` installs the same block as `mw hooks install powershell` into the Windows PowerShell 5.1 profile (`Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`), and also into the PowerShell 7 profile (`Documents\PowerShell\Microsoft.PowerShell_profile.ps1`) when `pwsh` is on `PATH`. If you install PowerShell 7 later, run `mw global on` again. Each command, its folder, exit code and duration are recorded, without output; use `mw-run <command>` when you need the output. Running `on` twice leaves one block per profile. `off` removes the managed block from both profiles, leaves the rest of each profile as it was, and deletes the hook script. `status` prints:
+
+```text
+always-on PowerShell capture: ON
+Windows PowerShell 5.1 profile C:\Users\you\Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1: wired
+PowerShell 7 profile C:\Users\you\Documents\PowerShell\Microsoft.PowerShell_profile.ps1: not wired (pwsh not found on PATH)
+hook script: C:\Users\you\AppData\Local\MemoryWhale\memorywhale.ps1
+
+capture mode here (C:\Users\you\project): full
+  rule: default (no .mwignore or [capture.paths] match)
+```
+
+Running bare `mw` for the first time in an interactive terminal, with nothing recorded yet, offers to turn this on: the `.bashrc`/`.zshrc` session hook on Linux and macOS, PowerShell capture on Windows. Git Bash on Windows sets `$SHELL` and can use `mw hooks install` for bash.
 
 ## mw status — effective capture mode
 
@@ -343,7 +367,7 @@ capture mode here (/home/you/project): full
   rule: default (no .mwignore or [capture.paths] match)
 ```
 
-The capture mode is `full`, `commands-only` or `off`. It comes from a `.mwignore` file or a `[capture.paths]` match, and is `full` when neither applies. `mw status` is the same as `mw global status`.
+The capture mode is `full`, `commands-only` or `off`. It comes from a `.mwignore` file or a `[capture.paths]` match, and is `full` when neither applies. `mw status` is the same as `mw global status`; on Windows the first lines report the PowerShell profiles instead (see [mw global](#mw-global--capture-every-new-terminal)).
 
 ## mw-remember — save output you already have
 
