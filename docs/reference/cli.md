@@ -162,8 +162,10 @@ mw recipe copy 1
 
 A new store is empty, so there is nothing to search or recall.
 `mw import --shell-history` fills it from the shell history you already have
-(`$HISTFILE`, else `~/.zsh_history` or `~/.bash_history`; pass another file to
-use it, and `--limit N` to take only the newest N, default 5000). The first
+(`$HISTFILE`, else `~/.zsh_history` or `~/.bash_history`, else PowerShell's
+PSReadLine history, which on Windows is
+`%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt`;
+pass another file to use it, and `--limit N` to take only the newest N, default 5000). The first
 `mw` on a new machine offers the same import. History holds no output and no
 exit codes, so each imported row is a command and its time, marked
 `source:shell-history`. Secrets are masked as they are for recorded commands,
@@ -312,9 +314,12 @@ mw case export 1 --format markdown    # the same as a Markdown document (md also
 
 ```bash
 mw hooks install            # wire the hook into the rc file for your $SHELL (bash, zsh or fish)
-mw hooks install pwsh       # PowerShell is never in $SHELL, so name it
-mw hooks uninstall [pwsh]   # remove the managed block and the hook script
+mw hooks install pwsh       # PowerShell 7 is never in $SHELL, so name it
+mw hooks install powershell # Windows PowerShell 5.1, the shell built into Windows
+mw hooks uninstall [pwsh|powershell]   # remove the managed block and the hook script
 ```
+
+On Windows, `pwsh` writes `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` and `powershell` writes `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`, in your real Documents folder even when it is redirected to OneDrive. With no shell named and no `$SHELL` set, as in a plain Windows terminal, `mw hooks install` targets Windows PowerShell.
 
 The hook records each command, its folder, exit code and duration. It does not record output; use `mw --live` or `mw-run` when you need that. `install` writes the hook script into the MemoryWhale data directory and adds one block, marked `# >>> memorywhale shell hooks >>>`, to `~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or the PowerShell profile. Running it again replaces that block instead of adding a second one, and `uninstall` removes only that block. Open a new terminal afterwards. This is separate from `mw global on`, which records whole sessions.
 

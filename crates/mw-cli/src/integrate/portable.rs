@@ -115,6 +115,12 @@ fn safe_path(path: &Path) -> Result<PathBuf, String> {
     let mut current = PathBuf::new();
     for part in path.components() {
         current.push(part);
+        // A drive or `\\?\C:` prefix on its own is not a file to inspect (and
+        // `symlink_metadata` fails on the bare verbatim prefix); start checking
+        // from the root that follows it.
+        if matches!(part, Component::Prefix(_)) {
+            continue;
+        }
         match fs::symlink_metadata(&current) {
             Ok(meta) if meta.file_type().is_symlink() => {
                 return Err("symlinks are not allowed in skill paths".into())
@@ -227,7 +233,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
     let root = safe_path(&match root {
         Some(root) => root,
         None => {
-            let home = dirs::home_dir().ok_or("cannot resolve home directory")?;
+            let home = crate::home_dir().ok_or("cannot resolve home directory")?;
             match client {
                 "rho" => {
                     let default_home = home.join(".rho");

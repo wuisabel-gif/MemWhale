@@ -8,12 +8,18 @@ use std::{
     process::{Command, Output, Stdio},
 };
 
+// A Unix cwd is not absolute on Windows; use a platform-absolute fixture.
+#[cfg(not(windows))]
+const FIXTURE_CWD: &str = "/fixture/project";
+#[cfg(windows)]
+const FIXTURE_CWD: &str = r"C:\fixture\project";
+
 fn event() -> Value {
     json!({"schema_version":1,"event":"tool_call_after","tool_name":"bash",
         "session_id":"synthetic-session","tool_call_id":"synthetic-call",
         "session_id_truncated":false,"tool_call_id_truncated":false,"tool_name_truncated":false,
         "execution_receipt":{"schema_version":1,"command":"printf MW_CODEWHALE_CAPTURE",
-        "cwd":"/fixture/project","command_truncated":false,"cwd_truncated":false,
+        "cwd":FIXTURE_CWD,"command_truncated":false,"cwd_truncated":false,
         "execution":"started","completion":"completed","exit_code":0,
         "stdout":"MW_CODEWHALE_CAPTURE\n","stderr":"","stdout_truncated":false,
         "stderr_truncated":false,"output_mode":"separate"}})
@@ -83,7 +89,7 @@ fn receipt_identity_is_authoritative_and_exit_codes_are_not_synthesized() {
             v["workspace"] = json!("/not-the-execution-cwd");
             let r = parse(&v).unwrap();
             assert_eq!(r.command_parts, vec!["printf MW_CODEWHALE_CAPTURE"]);
-            assert_eq!(r.cwd.as_deref(), Some("/fixture/project"));
+            assert_eq!(r.cwd.as_deref(), Some(FIXTURE_CWD));
             assert_eq!(r.exit_code, exit.as_i64());
             assert_eq!(r.agent.as_deref(), Some("codewhale"));
         }

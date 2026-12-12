@@ -330,17 +330,15 @@ pub(super) fn usable_executable(path: &Path) -> bool {
     let Ok(metadata) = fs::metadata(path) else {
         return false;
     };
-    if !path.is_absolute() || !metadata.is_file() {
-        return false;
-    }
+    // Unix also needs an execute bit; Windows has none to check.
     #[cfg(unix)]
-    {
+    let executable = {
         use std::os::unix::fs::PermissionsExt;
-        if metadata.permissions().mode() & 0o111 == 0 {
-            return false;
-        }
-    }
-    true
+        metadata.permissions().mode() & 0o111 != 0
+    };
+    #[cfg(not(unix))]
+    let executable = true;
+    path.is_absolute() && metadata.is_file() && executable
 }
 
 const REINSTALL: &str = "Owned MCP setup is stale or differs from the current executable/data-directory settings. Run mw integrate <client> --revert with the same --config selection, then reinstall with the intended MEMORYWHALE_DATA_DIR and reload the client; no files changed";

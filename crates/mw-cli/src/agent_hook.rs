@@ -971,7 +971,9 @@ mod tests {
         let mut event = gemini_event("make", "Output: ok");
         event["tool_input"]["dir_path"] = json!("sub");
         let sub = record_from_value(&event, Agent::Gemini).unwrap();
-        assert_eq!(sub.cwd.as_deref(), Some("/repo/sub"));
+        // The product joins with the platform separator ("/repo\sub" on Windows).
+        let expected_sub = std::path::Path::new("/repo").join("sub");
+        assert_eq!(sub.cwd.as_deref(), expected_sub.to_str());
 
         let mut other = gemini_event("x", "Output: ok");
         other["tool_name"] = json!("read_file");

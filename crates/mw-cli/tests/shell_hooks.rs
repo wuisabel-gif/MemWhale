@@ -2,6 +2,8 @@
 //!
 //! Installs hooks into a sandbox HOME, runs a real `bash -i`, and asserts what
 //! landed (and what didn't) in the sandbox database.
+// The bash helpers are only used by the Unix-only live tests.
+#![cfg_attr(not(unix), allow(dead_code, unused_imports))]
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -107,6 +109,8 @@ fn settle() {
     std::thread::sleep(std::time::Duration::from_secs(3));
 }
 
+// The live tests drive a real interactive bash and `sh`, so they are Unix-only.
+#[cfg(unix)]
 #[test]
 fn hook_records_command_cwd_and_exit_code() {
     let home = sandbox("basic");
@@ -148,6 +152,7 @@ fn hook_records_command_cwd_and_exit_code() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn wrapper_session_suppresses_hook_rows() {
     let home = sandbox("guard");
@@ -168,8 +173,12 @@ fn wrapper_session_suppresses_hook_rows() {
 
 /// Run `mw hooks <sub> pwsh` against a sandbox HOME. Returns command output.
 fn mw_hooks_pwsh(home: &Path, sub: &str) -> std::process::Output {
+    mw_hooks_shell(home, sub, "pwsh")
+}
+
+fn mw_hooks_shell(home: &Path, sub: &str, shell: &str) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_mw"))
-        .args(["hooks", sub, "pwsh"])
+        .args(["hooks", sub, shell])
         .env("HOME", home)
         // $SHELL is bash here — proves the explicit `pwsh` arg is what selects
         // PowerShell, independent of $SHELL detection.
@@ -184,11 +193,14 @@ fn mw_hooks_pwsh(home: &Path, sub: &str) -> std::process::Output {
 #[test]
 fn powershell_hook_block_install_is_idempotent() {
     let home = sandbox("pwsh");
-    // On Unix the profile lives under ~/.config/powershell.
-    let profile = home
-        .join(".config")
-        .join("powershell")
-        .join("Microsoft.PowerShell_profile.ps1");
+    // On Unix the profile lives under ~/.config/powershell; on Windows under
+    // Documents\PowerShell (the sandbox HOME stands in for the real home).
+    let profile = if cfg!(windows) {
+        home.join("Documents").join("PowerShell")
+    } else {
+        home.join(".config").join("powershell")
+    }
+    .join("Microsoft.PowerShell_profile.ps1");
     let hook = home.join("data").join("memorywhale.ps1");
     let expected_block = format!(
         "# >>> memorywhale shell hooks >>>\n\
@@ -228,6 +240,34 @@ fn powershell_hook_block_install_is_idempotent() {
     assert!(!hook.exists(), "hook script left behind after uninstall");
 }
 
+/// `powershell` is Windows PowerShell 5.1, which reads its own profile folder.
+#[cfg(windows)]
+#[test]
+fn windows_powershell_uses_its_own_profile_folder() {
+    let home = sandbox("winps");
+    let documents = home.join("Documents");
+    assert!(mw_hooks_shell(&home, "install", "powershell")
+        .status
+        .success());
+    let profile = documents
+        .join("WindowsPowerShell")
+        .join("Microsoft.PowerShell_profile.ps1");
+    assert!(fs::read_to_string(&profile)
+        .unwrap()
+        .contains("memorywhale shell hooks"));
+    assert!(
+        !documents.join("PowerShell").exists(),
+        "pwsh profile touched"
+    );
+    assert!(mw_hooks_shell(&home, "uninstall", "powershell")
+        .status
+        .success());
+    assert!(!fs::read_to_string(&profile)
+        .unwrap()
+        .contains("memorywhale shell hooks"));
+}
+
+#[cfg(unix)]
 #[test]
 fn off_gated_directory_records_nothing() {
     let home = sandbox("gate");

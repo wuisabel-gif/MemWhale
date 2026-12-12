@@ -92,10 +92,14 @@ pub fn serve_stdio<R: BufRead, W: Write>(input: R, mut output: W) {
     };
     for line in input.lines() {
         let Ok(line) = line else { break };
+        // Windows PowerShell 5.1 prefixes piped stdin with a UTF-8 BOM (twice,
+        // when $OutputEncoding carries a preamble); a BOM is never valid JSON,
+        // so dropping leading ones is harmless on every line.
+        let line = line.trim_start_matches('\u{feff}');
         if line.trim().is_empty() {
             continue;
         }
-        let msg: Value = match serde_json::from_str(&line) {
+        let msg: Value = match serde_json::from_str(line) {
             Ok(v) => v,
             Err(_) => {
                 write_error(
@@ -490,6 +494,31 @@ mod tests {
             .as_str()
             .unwrap()
             .contains("clientCapabilities"));
+    }
+
+    #[test]
+    fn leading_utf8_bom_does_not_break_initialize() {
+        // PowerShell 5.1 can emit the BOM twice.
+        let input = concat!(
+            "\u{feff}\u{feff}",
+            r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            "\n",
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}"#,
+            "\n"
+        );
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert_eq!(responses.len(), 2);
+        assert!(responses[0].get("error").is_none(), "{}", responses[0]);
+        assert!(responses[0]["result"]["protocolVersion"].is_string());
+        assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 6);
     }
 
     #[test]

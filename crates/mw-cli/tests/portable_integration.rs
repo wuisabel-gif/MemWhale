@@ -15,7 +15,15 @@ impl Sandbox {
             std::thread::current().name().unwrap()
         ));
         fs::create_dir(&path).unwrap();
-        Self(fs::canonicalize(path).unwrap())
+        let path = fs::canonicalize(path).unwrap();
+        // canonicalize returns a verbatim `\\?\C:\...` path on Windows; use
+        // the ordinary drive path a user would type.
+        #[cfg(windows)]
+        let path = match path.to_str().and_then(|p| p.strip_prefix(r"\\?\")) {
+            Some(plain) if !plain.starts_with("UNC\\") => PathBuf::from(plain),
+            _ => path,
+        };
+        Self(path)
     }
     fn run(&self, client: &str, flags: &[&str]) -> Output {
         Command::new(env!("CARGO_BIN_EXE_mw"))
