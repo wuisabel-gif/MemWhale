@@ -15,8 +15,13 @@ mw doctor
 ```
 
 Cargo and Homebrew installation commands are available in the root README.
-Windows users should install inside WSL; native Windows session recording is
-not currently supported.
+On Windows, `scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale`
+then `scoop install memorywhale` installs the native helpers for your user, with
+no admin rights and `mw` on PATH. Without Scoop, unzip
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` from the release page and add
+its `bin` folder to your user PATH. The store lives in
+`%LOCALAPPDATA%\MemoryWhale`. Native Windows session recording is not supported
+yet; use WSL for whole sessions.
 
 ## 2. Capture one command
 
