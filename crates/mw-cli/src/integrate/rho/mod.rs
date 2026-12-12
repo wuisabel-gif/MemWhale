@@ -279,7 +279,7 @@ fn rho_home() -> Result<PathBuf, String> {
             return Ok(PathBuf::from(path));
         }
     }
-    dirs::home_dir()
+    crate::home_dir()
         .ok_or_else(|| "could not resolve the home directory".to_string())
         .map(|home| home.join(".rho"))
 }
@@ -483,7 +483,7 @@ fn report_install(result: InstallResult) {
     println!("  settings: {}", result.config_path.display());
     println!("  skill:    {}", result.skill_path.display());
     println!("  mcp:      {}", result.mcp_summary);
-    if dirs::home_dir().is_none_or(|home| result.config_dir != home.join(".rho")) {
+    if crate::home_dir().is_none_or(|home| result.config_dir != home.join(".rho")) {
         println!("  warning: custom RHO_HOME skill files are not discovered by Rho 2.10.0; use the documented project .agents/skills path and verify skill loading. No automatic redirection to HOME or .agents/skills was performed.");
     }
     if let Some(path) = result.mcp_auth_export {

@@ -185,7 +185,15 @@ fn relative_data_override_is_persisted_against_installer_cwd() {
                 .to_owned()
         };
         assert!(Path::new(&persisted).is_absolute());
-        assert_eq!(PathBuf::from(persisted), s.0.join("relative-data"));
+        // The sandbox root is canonicalized, which on Windows yields a verbatim
+        // `\\?\C:\...` path; the installer persists the ordinary `C:\...` form.
+        let expected = s.0.join("relative-data");
+        let expected = expected
+            .to_str()
+            .and_then(|p| p.strip_prefix(r"\\?\"))
+            .filter(|p| cfg!(windows) && !p.starts_with("UNC\\"))
+            .map_or_else(|| expected.clone(), PathBuf::from);
+        assert_eq!(PathBuf::from(persisted), expected);
     }
 }
 #[test]

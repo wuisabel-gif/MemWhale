@@ -90,7 +90,10 @@ mod tests {
         let path = std::env::temp_dir().join(format!(
             "mw-rho-doctor-{name}-{}-{}",
             std::process::id(),
-            std::thread::current().name().unwrap_or("test")
+            std::thread::current()
+                .name()
+                .unwrap_or("test")
+                .replace("::", "_")
         ));
         let _ = std::fs::remove_dir_all(&path);
         std::fs::create_dir_all(&path).unwrap();

@@ -1,7 +1,19 @@
 use super::*;
 
+// The shared fixture records a Unix cwd, which is not absolute on Windows;
+// substitute a platform-absolute one so cwd validation still applies.
+#[cfg(not(windows))]
+const FIXTURE_CWD: &str = "/fixture/project";
+#[cfg(windows)]
+const FIXTURE_CWD: &str = r"C:\fixture\project";
+
 fn fixtures() -> Vec<Value> {
-    serde_json::from_str(include_str!("../../tests/fixtures/cursor/hooks.json")).unwrap()
+    let mut cases: Vec<Value> =
+        serde_json::from_str(include_str!("../../tests/fixtures/cursor/hooks.json")).unwrap();
+    for case in &mut cases {
+        case["event"]["cwd"] = json!(FIXTURE_CWD);
+    }
+    cases
 }
 fn event() -> Value {
     fixtures()[0]["event"].clone()
@@ -28,7 +40,7 @@ fn documented_outcome_pair_preserves_known_and_unknown_statuses() {
         let record = parse(&fixture["event"]).unwrap().unwrap();
         assert_eq!(record.exit_code, exit, "{}", fixture["case"]);
         assert_eq!(record.agent.as_deref(), Some("cursor"));
-        assert_eq!(record.cwd.as_deref(), Some("/fixture/project"));
+        assert_eq!(record.cwd.as_deref(), Some(FIXTURE_CWD));
         assert_eq!(
             record.command_parts,
             vec![fixture["event"]["tool_input"]["command"].as_str().unwrap()]

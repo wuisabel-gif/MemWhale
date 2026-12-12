@@ -95,6 +95,10 @@ jobs:
           - os: macos-15
             target: aarch64-apple-darwin
             deb: false
+          # Windows ships a zip of the .exe helpers; Scoop installs it per user.
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            deb: false
     steps:
       - uses: actions/checkout@v7
         with:
@@ -108,6 +112,7 @@ jobs:
         run: cargo build --locked --release -p memorywhale-cli --bins --target ${{ matrix.target }}
 
       - name: Package tarball
+        if: runner.os != 'Windows'
         id: package
         shell: bash
         env:
@@ -126,6 +131,7 @@ jobs:
           echo "asset=$name.tar.gz" >> "$GITHUB_OUTPUT"
 
       - name: Smoke-test packaged artifact
+        if: runner.os != 'Windows'
         shell: bash
         env:
           VERSION: ${{ needs.preflight.outputs.version }}
@@ -148,11 +154,21 @@ jobs:
           python3 scripts/smoke-release.py "$RUNNER_TEMP/unpacked/$root/bin" "$VERSION"
 
       - name: Checksum tarball
+        if: runner.os != 'Windows'
         shell: bash
         run: |
           asset="${{ steps.package.outputs.asset }}"
           shasum -a 256 "$asset" > "$asset.sha256"
           cat "$asset.sha256"
+
+      - name: Package, smoke-test, and checksum zip (Windows)
+        if: runner.os == 'Windows'
+        id: package_windows
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.preflight.outputs.version }}
+          TARGET: ${{ matrix.target }}
+        run: ./scripts/package-windows-release.ps1 -Version $env:VERSION -Target $env:TARGET
 
       - name: Build .deb
         if: matrix.deb
@@ -171,8 +187,8 @@ jobs:
           name: memorywhale-${{ matrix.target }}
           overwrite: true
           path: |
-            ${{ steps.package.outputs.asset }}
-            ${{ steps.package.outputs.asset }}.sha256
+            ${{ steps.package.outputs.asset || steps.package_windows.outputs.asset }}
+            ${{ steps.package.outputs.asset || steps.package_windows.outputs.asset }}.sha256
             *.deb
             *.deb.sha256
 
@@ -182,8 +198,8 @@ jobs:
         with:
           draft: true
           files: |
-            ${{ steps.package.outputs.asset }}
-            ${{ steps.package.outputs.asset }}.sha256
+            ${{ steps.package.outputs.asset || steps.package_windows.outputs.asset }}
+            ${{ steps.package.outputs.asset || steps.package_windows.outputs.asset }}.sha256
             *.deb
             *.deb.sha256
 
@@ -264,7 +280,7 @@ jobs:
           draft: true
           files: desktop/*
 
-  # Keep the GitHub release in draft until all four platform archives, the
+  # Keep the GitHub release in draft until all five platform archives, the
   # desktop bundles, and the registry install have been verified. Publish one curated note body.
   release-notes:
     name: Publish verified release
@@ -341,6 +357,52 @@ jobs:
               echo "Formula branch pushed successfully: https://github.com/${GITHUB_REPOSITORY}/tree/${branch}"
               echo "Open a PR manually from ${branch} to main."
             fi
+          fi
+
+  # Point bucket/memorywhale.json (this repo is also a Scoop bucket) at the new
+  # Windows zip, with the checksum the binaries job published, via a PR.
+  bump-scoop:
+    name: Bump Scoop manifest
+    needs: [preflight, release-notes]
+    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/')
+    # Like the formula bump, never fail a published release over this.
+    continue-on-error: true
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - name: Open a Scoop manifest PR for ${{ github.ref_name }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.preflight.outputs.version }}
+        run: |
+          zip="memorywhale-${VERSION}-x86_64-pc-windows-msvc.zip"
+          gh release download "$GITHUB_REF_NAME" --pattern "$zip.sha256" --dir "$RUNNER_TEMP"
+          sha=$(cut -d' ' -f1 "$RUNNER_TEMP/$zip.sha256")
+          python3 scripts/write-scoop-manifest.py "$VERSION" "$sha"
+          if git diff --quiet && git ls-files --error-unmatch bucket/memorywhale.json >/dev/null 2>&1; then
+            echo "Scoop manifest already points at ${VERSION} — nothing to do."
+            exit 0
+          fi
+          branch="scoop-bump-${GITHUB_REF_NAME}"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git add bucket/memorywhale.json
+          git commit -m "Set Scoop manifest to ${GITHUB_REF_NAME}"
+          git push -f origin "$branch"
+          if pr_url=$(gh pr create --base main --head "$branch" \
+            --title "Set Scoop manifest to ${GITHUB_REF_NAME}" \
+            --body "Automated Scoop manifest bump for ${GITHUB_REF_NAME}." 2>&1); then
+            echo "$pr_url"
+          else
+            echo "$pr_url" >&2
+            echo "::warning::Automated pull-request creation failed; open a PR from ${branch} to main."
           fi
 
   # Publish core before CLI. Already-published versions support safe retries;

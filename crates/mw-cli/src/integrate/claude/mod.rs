@@ -206,7 +206,7 @@ fn claude_config_dir() -> Result<PathBuf, String> {
             return Ok(PathBuf::from(path));
         }
     }
-    dirs::home_dir()
+    crate::home_dir()
         .ok_or_else(|| "could not resolve the home directory".to_string())
         .map(|home| home.join(".claude"))
 }
@@ -359,7 +359,7 @@ fn user_scoped_mcp_config_path() -> Option<PathBuf> {
     let config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
         .filter(|path| !path.is_empty())
         .map(PathBuf::from);
-    user_scoped_mcp_config_path_from(config_dir.as_deref(), dirs::home_dir().as_deref())
+    user_scoped_mcp_config_path_from(config_dir.as_deref(), crate::home_dir().as_deref())
 }
 
 /// User-scoped MCP servers live in the top-level `mcpServers` map in `.claude.json`.

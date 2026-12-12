@@ -123,8 +123,19 @@ mw --version
 mw doctor
 ```
 
-Windows users can run MemoryWhale inside
-[WSL](https://learn.microsoft.com/windows/wsl/). See the
+On Windows, install the native helpers per user with
+[Scoop](https://scoop.sh) (no admin rights; available from the first release
+that ships a Windows zip), or download
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` from the release page:
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+Whole-session recording needs
+[WSL](https://learn.microsoft.com/windows/wsl/) on Windows; single commands are
+captured natively. See the
 [getting-started guide](docs/guides/getting-started.md) for package installs,
 PATH setup, and platform notes.
 

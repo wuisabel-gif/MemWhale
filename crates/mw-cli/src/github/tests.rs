@@ -21,10 +21,13 @@ fn check(index: usize) -> Value {
     json!({"name": format!("check-{index}"), "status": "completed", "conclusion": "success"})
 }
 
+// Only the Unix-only `fake_gh` tests use these two.
+#[cfg(unix)]
 fn status(index: usize) -> Value {
     json!({"context": format!("status-{index}"), "state": "success"})
 }
 
+#[cfg(unix)]
 fn review() -> Value {
     json!({"user": {"login": "reviewer"}, "state": "COMMENTED", "body": "review survives"})
 }

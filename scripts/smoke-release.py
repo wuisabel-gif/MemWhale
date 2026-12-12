@@ -5,6 +5,7 @@ Usage: python3 scripts/smoke-release.py <installed-bin-directory> <version>
 Only loopback HTTP is used. No model, GitHub API, or credentials are needed.
 """
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
@@ -19,7 +20,9 @@ from urllib.error import URLError
 
 def latest_schema():
     """LATEST_SCHEMA_VERSION from the CLI source, so this check follows migrations."""
-    source = (Path(__file__).resolve().parent.parent / "crates/mw-cli/src/lib.rs").read_text()
+    source = (Path(__file__).resolve().parent.parent / "crates/mw-cli/src/lib.rs").read_text(
+        encoding="utf-8"
+    )
     for line in source.splitlines():
         if line.startswith("pub const LATEST_SCHEMA_VERSION"):
             return int(line.rstrip(";").split("=")[1])
@@ -31,6 +34,8 @@ BINARIES = (
     "mw", "mw-remember", "mw-serve", "mw-view", "mw-recover", "mw-run",
     "mw-screenshot", "mw-mcp",
 )
+# Windows release archives ship `mw.exe` and so on.
+EXE = ".exe" if os.name == "nt" else ""
 
 
 def check(condition, message):
@@ -44,7 +49,7 @@ def main():
     bin_dir = Path(sys.argv[1]).resolve()
     version = sys.argv[2]
     for name in BINARIES:
-        check(os.access(bin_dir / name, os.X_OK), f"missing executable: {name}")
+        check(os.access(bin_dir / f"{name}{EXE}", os.X_OK), f"missing executable: {name}{EXE}")
 
     with tempfile.TemporaryDirectory(prefix="memorywhale-release-smoke-") as temp:
         work = Path(temp)
@@ -65,8 +70,8 @@ def main():
 
         def run(binary, *args, payload=None):
             result = subprocess.run(
-                [str(bin_dir / binary), *args], cwd=work, env=env,
-                input=payload, text=True, capture_output=True, timeout=30,
+                [str(bin_dir / f"{binary}{EXE}"), *args], cwd=work, env=env,
+                input=payload, text=True, encoding="utf-8", capture_output=True, timeout=30,
             )
             check(result.returncode == 0, f"{binary} failed: {result.stderr}")
             return result.stdout
@@ -91,7 +96,9 @@ def main():
         check("[command · claude]" in run("mw", "search", "agent:claude"), "Claude provenance missing")
         check("[command · rho]" in run("mw", "search", "agent:rho"), "Rho provenance missing")
         check("[command · terminal]" in run("mw", "search", "agent:terminal"), "terminal provenance missing")
-        with sqlite3.connect(data / "memorywhale.sqlite3") as conn:
+        # closing(): sqlite3's own context manager commits but leaves the file
+        # open, and Windows cannot delete the temp store while it is open.
+        with closing(sqlite3.connect(data / "memorywhale.sqlite3")) as conn:
             check(conn.execute("PRAGMA user_version").fetchone()[0] == latest_schema(), f"migration {latest_schema()} missing")
             agents = [row[0] for row in conn.execute("SELECT agent FROM command_runs ORDER BY id")]
             check(agents == ["claude", "rho", None], f"unexpected agents: {agents}")
@@ -125,7 +132,7 @@ def main():
         opener = build_opener(ProxyHandler({}))
         with (work / "server.log").open("w+") as log:
             server = subprocess.Popen(
-                [str(bin_dir / "mw-serve"), "--host", "127.0.0.1", "--port", str(port), "--api"],
+                [str(bin_dir / f"mw-serve{EXE}"), "--host", "127.0.0.1", "--port", str(port), "--api"],
                 cwd=work, env=env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
             )
             try:

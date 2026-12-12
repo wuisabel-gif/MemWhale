@@ -41,7 +41,32 @@ fn rename_exclusive(from: &Path, to: &Path) -> io::Result<()> {
             Err(io::Error::last_os_error())
         }
     }
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        use windows_sys::Win32::Storage::FileSystem::{MoveFileExW, MOVEFILE_WRITE_THROUGH};
+        fn wide(path: &Path) -> io::Result<Vec<u16>> {
+            let mut wide: Vec<u16> = path.as_os_str().encode_wide().collect();
+            if wide.contains(&0) {
+                return Err(io::Error::new(io::ErrorKind::InvalidInput, "invalid path"));
+            }
+            wide.push(0);
+            Ok(wide)
+        }
+        let (from, to) = (wide(from)?, wide(to)?);
+        // Without MOVEFILE_REPLACE_EXISTING (which std::fs::rename passes),
+        // MoveFileExW atomically refuses any existing destination, including
+        // an empty directory or a dangling symlink, with ERROR_ALREADY_EXISTS
+        // or ERROR_FILE_EXISTS (both map to ErrorKind::AlreadyExists). Without
+        // MOVEFILE_COPY_ALLOWED it never falls back to copy-and-delete.
+        let result = unsafe { MoveFileExW(from.as_ptr(), to.as_ptr(), MOVEFILE_WRITE_THROUGH) };
+        if result != 0 {
+            Ok(())
+        } else {
+            Err(io::Error::last_os_error())
+        }
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = (from, to);
         Err(io::Error::new(
@@ -52,7 +77,7 @@ fn rename_exclusive(from: &Path, to: &Path) -> io::Result<()> {
 }
 
 fn staging(dir: &Path) -> Result<PathBuf, String> {
-    #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     return Err("atomic no-replace rename is unsupported on this platform".into());
     #[allow(unreachable_code)]
     {
@@ -62,6 +87,9 @@ fn staging(dir: &Path) -> Result<PathBuf, String> {
             getrandom::fill(&mut random).map_err(|_| "cannot generate staging name")?;
             let name: String = random.iter().map(|b| format!("{b:02x}")).collect();
             let path = parent.join(format!(".memorywhale-skill-stage-{name}"));
+            // On Windows the directory inherits the parent's ACL (the user's
+            // profile), which is already private to the user.
+            #[cfg_attr(not(unix), allow(unused_mut))]
             let mut builder = fs::DirBuilder::new();
             #[cfg(unix)]
             {
@@ -131,6 +159,9 @@ fn install_with(
             .and_then(|_| file.sync_all())
             .map_err(|_| "cannot persist staged skill file")?;
     }
+    // Windows cannot open a directory with File::open; NTFS journals the
+    // directory entries and the publishing rename uses MOVEFILE_WRITE_THROUGH.
+    #[cfg(not(windows))]
     fs::File::open(&stage.path)
         .and_then(|file| file.sync_all())
         .map_err(|_| "cannot persist staged skill directory")?;
@@ -151,6 +182,14 @@ fn read_staged(path: &Path, limit: u64) -> Result<String, String> {
     {
         use std::os::unix::fs::OpenOptionsExt;
         options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+    }
+    #[cfg(windows)]
+    {
+        // Open a symlink or junction itself rather than its target; the
+        // is_file() check on the opened handle below then rejects it.
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+        options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
     }
     let file = options
         .open(path)
@@ -251,6 +290,6 @@ fn remove_with(dir: &Path, text: &str, after_staging: impl FnOnce(&Path)) -> Res
     }
 }
 
-#[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+#[cfg(all(test, any(target_os = "linux", target_os = "macos", windows)))]
 #[path = "skill_files_tests.rs"]
 mod tests;

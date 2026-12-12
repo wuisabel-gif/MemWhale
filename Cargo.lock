@@ -2434,6 +2434,7 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "toml_edit",
+ "windows-sys 0.61.2",
  "zstd",
 ]
 

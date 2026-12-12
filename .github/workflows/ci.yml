@@ -59,6 +59,25 @@ jobs:
       - name: Check Second-Opinion integration guide
         run: python3 scripts/test-second-opinion-integration.py
 
+  rust-windows:
+    name: Rust format, lint, and tests (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Lint non-desktop crates
+        run: cargo clippy -p memorywhale-core -p memorywhale-cli --all-targets -- -D warnings
+      # Like the Linux job's isolated-HOME run, plus a before/after check of
+      # the real profile: on Windows the default store and PowerShell profiles
+      # come from OS known folders, which a fake HOME does not redirect.
+      - name: Test non-desktop crates without touching HOME or the profile
+        shell: pwsh
+        run: ./scripts/test-isolated-home.ps1 -p memorywhale-core -p memorywhale-cli
+
   release-packages:
     name: Release package dry-run and smoke
     runs-on: ubuntu-latest

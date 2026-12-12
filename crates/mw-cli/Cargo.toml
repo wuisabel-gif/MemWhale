@@ -38,6 +38,10 @@ zstd = "0.14.5"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
+# Atomic no-replace rename (MoveFileExW) for agent skill install on Windows.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+
 # Integration test spawns a real process tree (fork) and inspects the DB row.
 [target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"

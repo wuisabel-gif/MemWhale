@@ -69,6 +69,60 @@ pub fn data_dir() -> Result<PathBuf, String> {
     Ok(base.join("MemoryWhale"))
 }
 
+/// The user's home directory. An absolute `HOME` wins on every platform, as
+/// it does for Git for Windows; otherwise the OS lookup (`dirs::home_dir`).
+/// On Windows `dirs` reads the profile folder and ignores `HOME`, so without
+/// this a sandboxed `HOME` (tests, scripts) would still edit the real profile.
+pub fn home_dir() -> Option<PathBuf> {
+    home_dir_from(std::env::var_os("HOME"))
+}
+
+/// The user's Documents folder. Uses the OS Known Folder (which follows a
+/// OneDrive redirection on Windows) unless `HOME` points somewhere other than
+/// the real home, in which case `$HOME/Documents` keeps a sandbox contained.
+pub fn documents_dir() -> Option<PathBuf> {
+    let home = home_dir()?;
+    match (dirs::home_dir(), dirs::document_dir()) {
+        (Some(real_home), Some(documents)) if real_home == home => Some(documents),
+        _ => Some(home.join("Documents")),
+    }
+}
+
+fn home_dir_from(home: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    home.map(PathBuf::from)
+        .filter(|path| path.is_absolute())
+        .or_else(dirs::home_dir)
+}
+
+#[cfg(test)]
+mod home_dir_tests {
+    use super::home_dir_from;
+
+    #[test]
+    fn an_absolute_home_wins_and_anything_else_falls_back() {
+        let sandbox = std::env::temp_dir().join("mw-home-sandbox");
+        assert_eq!(
+            home_dir_from(Some(sandbox.clone().into_os_string())),
+            Some(sandbox)
+        );
+        assert_eq!(home_dir_from(Some("relative".into())), dirs::home_dir());
+        assert_eq!(home_dir_from(Some("".into())), dirs::home_dir());
+        assert_eq!(home_dir_from(None), dirs::home_dir());
+    }
+
+    #[test]
+    fn a_byte_order_mark_does_not_join_the_first_history_command() {
+        let parsed = super::parse_shell_history("\u{feff}git status\r\ncargo --version\r\n");
+        assert_eq!(
+            parsed,
+            vec![
+                (None, "git status".to_string()),
+                (None, "cargo --version".to_string())
+            ]
+        );
+    }
+}
+
 /// Path to the local SQLite database.
 pub fn database_path() -> Result<PathBuf, String> {
     Ok(data_dir()?.join("memorywhale.sqlite3"))
@@ -2823,7 +2877,7 @@ fn capture_paths_rule(config: &str, dir: &std::path::Path) -> Option<CaptureRule
 
 fn expand_tilde(path: &str) -> PathBuf {
     match path.strip_prefix("~/") {
-        Some(rest) => dirs::home_dir().unwrap_or_default().join(rest),
+        Some(rest) => home_dir().unwrap_or_default().join(rest),
         None => PathBuf::from(path),
     }
 }
@@ -3596,6 +3650,9 @@ pub fn remember_as(
 /// (`: 1700000000:0;cargo build`), bash's `#1700000000` timestamp lines, and
 /// plain one-command-per-line files; a trailing backslash continues a command.
 pub fn parse_shell_history(text: &str) -> Vec<(Option<i64>, String)> {
+    // Windows PowerShell 5.1 writes UTF-8 files with a byte-order mark; left
+    // in, it becomes part of the first command's program name.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out: Vec<(Option<i64>, String)> = Vec::new();
     let mut stamp: Option<i64> = None;
     let mut open = false;
@@ -5649,7 +5706,9 @@ mod tests {
     #[test]
     fn global_config_matches_longest_path_prefix() {
         let root = scratch("prefix");
-        let nested = root.join("a/b");
+        // Join per component so the key uses the platform separator (a
+        // verbatim `\\?\` Windows root does not treat `/` as a separator).
+        let nested = root.join("a").join("b");
         std::fs::create_dir_all(&nested).unwrap();
         let config = format!(
             "machine = \"laptop\"\n\
@@ -5657,9 +5716,10 @@ mod tests {
              \n\
              [capture.paths]\n\
              \"{root}\" = \"commands-only\"\n\
-             \"{root}/a/b\" = \"off\"\n\
+             \"{nested}\" = \"off\"\n\
              \"/nowhere/else\" = \"off\"\n",
-            root = root.display()
+            root = root.display(),
+            nested = nested.display()
         );
         assert_eq!(
             capture_paths_rule(&config, &root).unwrap().mode,
