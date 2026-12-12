@@ -244,8 +244,8 @@ fn case_file_cmd(args: &[String]) -> Result<(), String> {
 /// Native Windows has no `script` and no `$SHELL` to record, so a session
 /// can't start there; say so before anything is announced or created.
 const WINDOWS_NO_SESSIONS: &str = "session recording isn't available on native Windows; \
-     run mw inside WSL for that, or capture single commands with \
-     `mw hooks install powershell` or `mw-run <command>`";
+     run mw inside WSL for that, or capture every PowerShell command with \
+     `mw global on`, or one command with its output with `mw-run <command>`";
 
 fn record_session(notes: String, live: bool) -> Result<(), String> {
     if cfg!(windows) {
@@ -483,7 +483,7 @@ fn print_help() {
          mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open]  package the last failure for your chat AI\n\
          mw doctor                check the install, shell hooks, MCP server, and Claude/Rho integrations\n\
          mw recall [--limit N]    every note and warning shown to an agent, what it said, and what happened next\n\
-         mw global on|off|status  auto-record every new terminal by wiring a shell startup hook\n\
+         mw global on|off|status  auto-record every new terminal by wiring a shell startup hook (Windows: always-on PowerShell capture)\n\
          mw hooks install|uninstall  always-on lightweight capture: command, cwd, exit code, duration (no output)\n\
          mw integrate claude [--revert]  install or remove Claude Code hook, skill, and MCP\n\
          mw integrate rho [--revert] [--http [url]] [--token secret]  Rho hook, skill, and MCP (stdio by default; --http for mw-serve /mcp)\n\
@@ -554,22 +554,34 @@ fn integrate_cmd(args: &[String]) -> Result<(), String> {
 /// Shown only on a genuine cold start: no hook wired and nothing recorded yet.
 /// Explains `mw` and offers to enable auto-recording; on "no" it falls through
 /// to recording this one session so bare `mw` still works as documented.
+/// On native Windows it offers always-on PowerShell capture instead, and
+/// exits either way, since there is no session to fall through to.
 fn first_run_welcome() -> Result<(), String> {
     use std::io::{IsTerminal, Write};
 
+    let sessions = global_capture() == GlobalCapture::Sessions;
     // Existing user or scripted call → behave exactly as before (record).
-    if global_enabled_path().map(|p| p.exists()).unwrap_or(false) {
+    let already_on = if sessions {
+        global_enabled_path().map(|p| p.exists()).unwrap_or(false)
+    } else {
+        global_enabled_and_wired() == (true, true)
+    };
+    if already_on {
         return Ok(());
     }
     if !std::io::stdin().is_terminal() {
         return Ok(());
     }
+    // Windows records commands, never sessions, so any command counts there.
+    let count_sql = if sessions {
+        "SELECT COUNT(*) FROM sessions"
+    } else {
+        "SELECT (SELECT COUNT(*) FROM sessions) + (SELECT COUNT(*) FROM command_runs)"
+    };
     let recorded_before = open_session_db()
         .and_then(|conn| {
-            conn.query_row("SELECT COUNT(*) FROM sessions", [], |row| {
-                row.get::<_, i64>(0)
-            })
-            .map_err(|err| err.to_string())
+            conn.query_row(count_sql, [], |row| row.get::<_, i64>(0))
+                .map_err(|err| err.to_string())
         })
         .map(|count| count > 0)
         .unwrap_or(false);
@@ -577,6 +589,16 @@ fn first_run_welcome() -> Result<(), String> {
         return Ok(());
     }
 
+    let setup = if sessions {
+        "The easiest way to use it is to auto-record every new terminal — no\n\
+         need to type `mw` each time. This adds one line to your shell startup\n\
+         file (`mw global off` undoes it).\n"
+    } else {
+        "The easiest way to use it on Windows is always-on capture in PowerShell:\n\
+         every command, its folder, exit code and duration, with nothing to type\n\
+         first. This adds one block to your PowerShell profile (Windows PowerShell,\n\
+         and PowerShell 7 if installed); `mw global off` undoes it.\n"
+    };
     println!(
         "🐬 Welcome to MemoryWhale.\n\
          \n\
@@ -584,9 +606,7 @@ fn first_run_welcome() -> Result<(), String> {
          SQLite database so debugging context survives crashes, SSH drops, and\n\
          switching machines. Nothing is ever uploaded.\n\
          \n\
-         The easiest way to use it is to auto-record every new terminal — no\n\
-         need to type `mw` each time. This adds one line to your shell startup\n\
-         file (`mw global off` undoes it).\n"
+         {setup}"
     );
     let ask = |question: &str| -> Result<bool, String> {
         print!("{question} [y/N] ");
@@ -610,6 +630,15 @@ fn first_run_welcome() -> Result<(), String> {
             }
         }
         println!();
+    }
+    if !sessions {
+        if ask("Turn on always-on capture in PowerShell now?")? {
+            global_on()?;
+        } else {
+            println!("\nNo problem. Run `mw global on` later, or `mw-run <command>` to capture");
+            println!("one command with its output. `mw --help` shows everything.");
+        }
+        std::process::exit(0);
     }
     if ask("Enable auto-recording in every new terminal now?")? {
         global_on()?;
@@ -2235,7 +2264,7 @@ fn hook_target(
         Ok((
             "powershell",
             powershell_profile(&home, windows_powershell),
-            hooks_dir.join("memorywhale.ps1"),
+            powershell_hook_path()?,
             HOOK_PS1,
         ))
     } else if name.contains("fish") {
@@ -2311,29 +2340,63 @@ fn hooks_cmd(args: &[String]) -> Result<(), String> {
     }
 }
 
-fn hooks_install(shell_arg: Option<&str>) -> Result<(), String> {
-    let (shell, rc_path, hook_path, body) = hook_target(shell_arg)?;
+/// The generated PowerShell hook script, shared by `mw hooks install pwsh`,
+/// `mw hooks install powershell` and, on Windows, `mw global on`.
+fn powershell_hook_path() -> Result<PathBuf, String> {
+    Ok(memorywhale_dir()?.join("memorywhale.ps1"))
+}
+
+/// Write a generated hook script into the data directory and return its path
+/// as the string the rc-file block sources.
+fn write_hook_script(hook_path: &Path, body: &str) -> Result<String, String> {
     if let Some(parent) = hook_path.parent() {
         fs::create_dir_all(parent).map_err(|e| format!("failed to create data dir: {e}"))?;
     }
-    fs::write(&hook_path, body).map_err(|e| format!("failed to write hook script: {e}"))?;
-    let hook_str = hook_path
+    fs::write(hook_path, body).map_err(|e| format!("failed to write hook script: {e}"))?;
+    hook_path
         .to_str()
-        .ok_or_else(|| "hook path is not valid UTF-8".to_string())?;
+        .map(ToOwned::to_owned)
+        .ok_or_else(|| "hook path is not valid UTF-8".to_string())
+}
 
+/// Whether an rc file's text carries the managed hook block.
+fn has_hook_block(rc: &str) -> bool {
+    rc.lines().any(|line| line.trim() == HOOK_BEGIN)
+}
+
+/// Leave exactly one managed block in `rc_path`, replacing any earlier one.
+fn wire_hook_block(rc_path: &Path, shell: &str, hook_str: &str) -> Result<(), String> {
     if let Some(parent) = rc_path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
     }
-    let existing = fs::read_to_string(&rc_path).unwrap_or_default();
+    let existing = fs::read_to_string(rc_path).unwrap_or_default();
     // Idempotent: strip any previous block first, then append exactly one.
     let mut updated = strip_hook_block(&existing);
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
     updated.push_str(&hook_block(shell, hook_str));
-    fs::write(&rc_path, updated)
+    fs::write(rc_path, updated).map_err(|e| format!("failed to update {}: {e}", rc_path.display()))
+}
+
+/// Remove the managed block from `rc_path` and nothing else. Returns whether
+/// there was one; a missing file stays missing.
+fn unwire_hook_block(rc_path: &Path) -> Result<bool, String> {
+    let existing = fs::read_to_string(rc_path).unwrap_or_default();
+    let updated = strip_hook_block(&existing);
+    if updated == existing {
+        return Ok(false);
+    }
+    fs::write(rc_path, updated)
         .map_err(|e| format!("failed to update {}: {e}", rc_path.display()))?;
+    Ok(true)
+}
+
+fn hooks_install(shell_arg: Option<&str>) -> Result<(), String> {
+    let (shell, rc_path, hook_path, body) = hook_target(shell_arg)?;
+    let hook_str = write_hook_script(&hook_path, body)?;
+    wire_hook_block(&rc_path, shell, &hook_str)?;
 
     println!("mw: lightweight shell hooks INSTALLED ({shell}).");
     println!("  rc file: {}", rc_path.display());
@@ -2347,13 +2410,7 @@ fn hooks_install(shell_arg: Option<&str>) -> Result<(), String> {
 
 fn hooks_uninstall(shell_arg: Option<&str>) -> Result<(), String> {
     let (shell, rc_path, hook_path, _) = hook_target(shell_arg)?;
-    let existing = fs::read_to_string(&rc_path).unwrap_or_default();
-    let updated = strip_hook_block(&existing);
-    let changed = updated != existing;
-    if changed {
-        fs::write(&rc_path, updated)
-            .map_err(|e| format!("failed to update {}: {e}", rc_path.display()))?;
-    }
+    let changed = unwire_hook_block(&rc_path)?;
     let _ = fs::remove_file(&hook_path);
     if changed {
         println!(
@@ -2405,6 +2462,242 @@ fn hook_contents(enabled_path: &str) -> String {
 }
 
 fn global_on() -> Result<(), String> {
+    match global_capture() {
+        GlobalCapture::Sessions => global_sessions_on(),
+        GlobalCapture::PowerShellHooks => {
+            global_powershell_on(&powershell_targets(pwsh_on_path())?)
+        }
+    }
+}
+
+fn global_off() -> Result<(), String> {
+    match global_capture() {
+        GlobalCapture::Sessions => global_sessions_off(),
+        GlobalCapture::PowerShellHooks => global_powershell_off(&powershell_targets(true)?),
+    }
+}
+
+fn global_status() -> Result<(), String> {
+    match global_capture() {
+        GlobalCapture::Sessions => global_sessions_status()?,
+        GlobalCapture::PowerShellHooks => {
+            global_powershell_status(&powershell_targets(pwsh_on_path())?)?
+        }
+    }
+
+    let cwd = env::current_dir().unwrap_or_default();
+    let gate = memorywhale_cli::capture_rule(&cwd);
+    println!();
+    println!(
+        "capture mode here ({}): {}",
+        cwd.display(),
+        gate.mode.as_str()
+    );
+    println!("  rule: {}", gate.source);
+    Ok(())
+}
+
+/// What `mw global` turns on for every new terminal. Unix wires a whole
+/// recorded session into the shell startup file. Native Windows has no session
+/// recorder, so there it wires per-command PowerShell capture (the `mw hooks`
+/// block). A Windows session recorder would be offered by choosing `Sessions`
+/// here (or asking), without changing either branch.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum GlobalCapture {
+    Sessions,
+    PowerShellHooks,
+}
+
+/// (enabled, wired), for `mw doctor` and onboarding. Sessions: the enabled flag
+/// exists and the shell rc file sources the hook. PowerShell hooks: the hook
+/// script exists and at least one managed profile carries the block.
+fn global_enabled_and_wired() -> (bool, bool) {
+    match global_capture() {
+        GlobalCapture::Sessions => {
+            let enabled = global_enabled_path().map(|p| p.exists()).unwrap_or(false);
+            let wired = shell_rc_path()
+                .ok()
+                .and_then(|rc| fs::read_to_string(rc).ok())
+                .is_some_and(|c| c.contains(RC_MARKER));
+            (enabled, wired)
+        }
+        GlobalCapture::PowerShellHooks => {
+            let enabled = powershell_hook_path().is_ok_and(|path| path.exists());
+            let wired = powershell_targets(true)
+                .unwrap_or_default()
+                .iter()
+                .any(|target| profile_wired(&target.profile));
+            (enabled, wired)
+        }
+    }
+}
+
+fn global_capture() -> GlobalCapture {
+    if cfg!(windows) {
+        GlobalCapture::PowerShellHooks
+    } else {
+        GlobalCapture::Sessions
+    }
+}
+
+/// One PowerShell profile `mw global` manages on Windows.
+#[derive(Debug, PartialEq, Eq)]
+struct PowerShellTarget {
+    /// Human name, e.g. "Windows PowerShell 5.1".
+    label: &'static str,
+    /// The current-user/current-host profile `mw hooks install` writes.
+    profile: PathBuf,
+    /// Whether this shell is installed, so `on` should wire it. Windows
+    /// PowerShell ships with Windows; PowerShell 7 only when `pwsh` is on PATH.
+    installed: bool,
+}
+
+/// The profiles `mw global` manages: Windows PowerShell 5.1 always, PowerShell 7
+/// when it is installed. Both are listed so `off` and `status` see a block left
+/// in a PowerShell 7 profile even after `pwsh` is uninstalled.
+fn powershell_targets_in(home: &Path, pwsh_installed: bool) -> Vec<PowerShellTarget> {
+    vec![
+        PowerShellTarget {
+            label: "Windows PowerShell 5.1",
+            profile: powershell_profile(home, true),
+            installed: true,
+        },
+        PowerShellTarget {
+            label: "PowerShell 7",
+            profile: powershell_profile(home, false),
+            installed: pwsh_installed,
+        },
+    ]
+}
+
+fn powershell_targets(pwsh_installed: bool) -> Result<Vec<PowerShellTarget>, String> {
+    let home = memorywhale_cli::home_dir()
+        .ok_or_else(|| "could not resolve home directory".to_string())?;
+    Ok(powershell_targets_in(&home, pwsh_installed))
+}
+
+/// Whether PowerShell 7 (`pwsh`) is on PATH.
+fn pwsh_on_path() -> bool {
+    let names: &[&str] = if cfg!(windows) {
+        &["pwsh.exe", "pwsh"]
+    } else {
+        &["pwsh"]
+    };
+    // symlink_metadata, not is_file: a Microsoft Store install puts `pwsh.exe`
+    // in WindowsApps as an app-execution alias, which can't be followed.
+    env::var_os("PATH").is_some_and(|path| {
+        env::split_paths(&path).any(|dir| {
+            names.iter().any(|name| {
+                dir.join(name)
+                    .symlink_metadata()
+                    .is_ok_and(|meta| !meta.is_dir())
+            })
+        })
+    })
+}
+
+fn profile_wired(profile: &Path) -> bool {
+    fs::read_to_string(profile).is_ok_and(|text| has_hook_block(&text))
+}
+
+fn global_powershell_on(targets: &[PowerShellTarget]) -> Result<(), String> {
+    let hook_str = write_hook_script(&powershell_hook_path()?, HOOK_PS1)?;
+    println!("mw: always-on PowerShell capture ENABLED.");
+    for target in targets {
+        if target.installed {
+            let already = profile_wired(&target.profile);
+            wire_hook_block(&target.profile, "powershell", &hook_str)?;
+            println!(
+                "  {}: {}{}",
+                target.label,
+                target.profile.display(),
+                if already { " (already wired)" } else { "" }
+            );
+        } else {
+            println!(
+                "  {}: `pwsh` not found on PATH, skipped (run `mw global on` again after installing it)",
+                target.label
+            );
+        }
+    }
+    println!("  hook: {hook_str}");
+    println!(
+        "  Records each command, its folder, exit code and duration. No output — use `mw-run <command>` for that."
+    );
+    println!("  Open a NEW PowerShell window to start capturing.");
+    Ok(())
+}
+
+fn global_powershell_off(targets: &[PowerShellTarget]) -> Result<(), String> {
+    let mut removed = Vec::new();
+    for target in targets {
+        if unwire_hook_block(&target.profile)? {
+            removed.push(target);
+        }
+    }
+    let _ = fs::remove_file(powershell_hook_path()?);
+    if removed.is_empty() {
+        println!(
+            "mw: always-on PowerShell capture was not wired into any profile — nothing to remove."
+        );
+    } else {
+        println!("mw: always-on PowerShell capture DISABLED.");
+        for target in removed {
+            println!(
+                "  removed from {}: {}",
+                target.label,
+                target.profile.display()
+            );
+        }
+        println!("  (Already-open PowerShell windows keep capturing until you close them.)");
+    }
+    println!("  Re-enable anytime with: mw global on");
+    Ok(())
+}
+
+fn global_powershell_status(targets: &[PowerShellTarget]) -> Result<(), String> {
+    let hook_path = powershell_hook_path()?;
+    let hook_exists = hook_path.exists();
+    let mut any_wired = false;
+    let mut lines = Vec::new();
+    for target in targets {
+        let wired = profile_wired(&target.profile);
+        any_wired |= wired;
+        let note = if !wired && !target.installed {
+            " (pwsh not found on PATH)"
+        } else {
+            ""
+        };
+        lines.push(format!(
+            "{} profile {}: {}{note}",
+            target.label,
+            target.profile.display(),
+            if wired { "wired" } else { "not wired" }
+        ));
+    }
+    let on = any_wired && hook_exists;
+    println!(
+        "always-on PowerShell capture: {}",
+        if on { "ON" } else { "OFF" }
+    );
+    for line in lines {
+        println!("{line}");
+    }
+    println!(
+        "hook script: {}",
+        if hook_exists {
+            hook_path.display().to_string()
+        } else {
+            format!("{} (not installed yet)", hook_path.display())
+        }
+    );
+    if !on {
+        println!("run `mw global on` to set it up.");
+    }
+    Ok(())
+}
+
+fn global_sessions_on() -> Result<(), String> {
     let hook_path = global_hook_path()?;
     let enabled_path = global_enabled_path()?;
     let rc_path = shell_rc_path()?;
@@ -2453,7 +2746,7 @@ fn global_on() -> Result<(), String> {
     Ok(())
 }
 
-fn global_off() -> Result<(), String> {
+fn global_sessions_off() -> Result<(), String> {
     let enabled_path = global_enabled_path()?;
     if enabled_path.exists() {
         fs::remove_file(&enabled_path)
@@ -2465,7 +2758,7 @@ fn global_off() -> Result<(), String> {
     Ok(())
 }
 
-fn global_status() -> Result<(), String> {
+fn global_sessions_status() -> Result<(), String> {
     let enabled = global_enabled_path()?.exists();
     let hook_path = global_hook_path()?;
     let rc_path = shell_rc_path()?;
@@ -2490,16 +2783,6 @@ fn global_status() -> Result<(), String> {
     if !wired {
         println!("run `mw global on` to set it up.");
     }
-
-    let cwd = env::current_dir().unwrap_or_default();
-    let gate = memorywhale_cli::capture_rule(&cwd);
-    println!();
-    println!(
-        "capture mode here ({}): {}",
-        cwd.display(),
-        gate.mode.as_str()
-    );
-    println!("  rule: {}", gate.source);
     Ok(())
 }
 
@@ -5997,13 +6280,22 @@ fn doctor() -> Result<(), String> {
     }
 
     // Global hook status.
-    let enabled = global_enabled_path().map(|p| p.exists()).unwrap_or(false);
-    let wired = shell_rc_path()
-        .ok()
-        .and_then(|rc| fs::read_to_string(rc).ok())
-        .map(|c| c.contains(RC_MARKER))
-        .unwrap_or(false);
-    if enabled && wired {
+    let (enabled, wired) = global_enabled_and_wired();
+    if global_capture() == GlobalCapture::PowerShellHooks {
+        if enabled && wired {
+            ok(
+                "auto-record",
+                "always-on PowerShell capture is wired into your profile".to_string(),
+            );
+        } else {
+            warn(
+                "auto-record",
+                format!(
+                    "off (hook script: {enabled}, profile wired: {wired}) — run `mw global on` to enable"
+                ),
+            );
+        }
+    } else if enabled && wired {
         ok("auto-record", "on and wired into your shell".to_string());
     } else {
         warn(
@@ -6121,11 +6413,7 @@ fn doctor() -> Result<(), String> {
 fn capture_doctor() -> Result<(), String> {
     println!("MemoryWhale capture doctor (isolated dry run)\n");
     let normal_dir = memorywhale_dir().ok();
-    let enabled = global_enabled_path().map(|p| p.exists()).unwrap_or(false);
-    let wired = shell_rc_path()
-        .ok()
-        .and_then(|p| fs::read_to_string(p).ok())
-        .is_some_and(|c| c.contains(RC_MARKER));
+    let (enabled, wired) = global_enabled_and_wired();
     println!(
         "  {} config: {}",
         if normal_dir.is_some() { "ok  " } else { "WARN" },
@@ -6538,6 +6826,46 @@ mod tests {
     use std::time::{SystemTime, UNIX_EPOCH};
 
     static IMPORT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    #[test]
+    fn global_wires_sessions_on_unix_and_powershell_on_windows() {
+        let expected = if cfg!(windows) {
+            GlobalCapture::PowerShellHooks
+        } else {
+            GlobalCapture::Sessions
+        };
+        assert_eq!(global_capture(), expected);
+    }
+
+    #[test]
+    fn global_powershell_targets_wire_pwsh_only_when_installed() {
+        let home = std::env::temp_dir().join("mw-global-targets");
+        for pwsh in [false, true] {
+            let targets = powershell_targets_in(&home, pwsh);
+            assert_eq!(targets.len(), 2);
+            assert_eq!(targets[0].label, "Windows PowerShell 5.1");
+            assert!(targets[0].installed, "Windows PowerShell is always wired");
+            assert_eq!(targets[1].label, "PowerShell 7");
+            assert_eq!(targets[1].installed, pwsh);
+            for (target, windows_powershell) in targets.iter().zip([true, false]) {
+                assert_eq!(
+                    target.profile,
+                    powershell_profile(&home, windows_powershell)
+                );
+            }
+        }
+        if cfg!(windows) {
+            let targets = powershell_targets_in(&home, true);
+            let folder = |t: &PowerShellTarget| {
+                t.profile
+                    .parent()
+                    .and_then(Path::file_name)
+                    .map(|name| name.to_string_lossy().into_owned())
+            };
+            assert_eq!(folder(&targets[0]).as_deref(), Some("WindowsPowerShell"));
+            assert_eq!(folder(&targets[1]).as_deref(), Some("PowerShell"));
+        }
+    }
 
     #[test]
     fn take_ranking_consumes_only_the_option_value() {
