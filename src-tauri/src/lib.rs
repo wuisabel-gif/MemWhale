@@ -15,6 +15,14 @@ pub fn run() {
     let conn = store::open().expect("failed to open the MemoryWhale database");
 
     tauri::Builder::default()
+        // First, so a second launch exits before it sets up anything else:
+        // it brings the running window forward, unless it is the hidden
+        // start-at-login launch, which has nothing to show.
+        .plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
+            if !tray::started_hidden(args.into_iter()) {
+                tray::show(app);
+            }
+        }))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(

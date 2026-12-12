@@ -52,6 +52,9 @@ notification area of the taskbar (Windows and Linux), watching for new notes.
 Click the whale to bring the window back, or press **Ctrl+Alt+Shift+M**
 (**Cmd+Option+Shift+M** on macOS) from any app. If another app already owns
 that shortcut, the tray still works.
+Opening MemoryWhale again from the Start menu, the dock, or your launcher
+brings back the window that is already running rather than starting a second
+copy.
 
 The tray menu has **Start at Login**, off until you turn it on. When it is on,
 MemoryWhale starts with your session and waits in the tray without opening a
