@@ -38,9 +38,10 @@ zstd = "0.14.5"
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
-# Atomic no-replace rename (MoveFileExW) for agent skill install on Windows.
+# Atomic no-replace rename (MoveFileExW) for agent skill install on Windows;
+# the registry for the cmd.exe AutoRun entry that `mw hooks install cmd` manages.
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Storage_FileSystem", "Win32_System_Registry"] }
 
 # Integration test spawns a real process tree (fork) and inspects the DB row.
 [target.'cfg(unix)'.dev-dependencies]

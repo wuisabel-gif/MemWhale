@@ -316,14 +316,24 @@ mw case export 1 --format markdown    # the same as a Markdown document (md also
 mw hooks install            # wire the hook into the rc file for your $SHELL (bash, zsh or fish)
 mw hooks install pwsh       # PowerShell 7 is never in $SHELL, so name it
 mw hooks install powershell # Windows PowerShell 5.1, the shell built into Windows
-mw hooks uninstall [pwsh|powershell]   # remove the managed block and the hook script
+mw hooks install cmd        # cmd.exe, through Clink (see below)
+mw hooks uninstall [pwsh|powershell|cmd]   # remove the managed block and the hook script
+mw hooks status [pwsh|powershell|cmd]      # is the hook wired up for that shell?
 ```
 
 On Windows, `pwsh` writes `Documents\PowerShell\Microsoft.PowerShell_profile.ps1` and `powershell` writes `Documents\WindowsPowerShell\Microsoft.PowerShell_profile.ps1`, in your real Documents folder even when it is redirected to OneDrive. With no shell named and no `$SHELL` set, as in a plain Windows terminal, `mw hooks install` targets Windows PowerShell.
 
 The hook records each command, its folder, exit code and duration. It does not record output; use `mw --live` or `mw-run` when you need that. The PowerShell hook also keeps the text of the PowerShell errors a failed command raised (message, category and error id, up to 4,000 characters, redacted like other captured output) as its stderr, so `mw search` and `mw context --last-error` find PowerShell failures. A native program's own stderr is not visible to the hook; run it under `mw-run` to keep that. `install` writes the hook script into the MemoryWhale data directory and adds one block, marked `# >>> memorywhale shell hooks >>>`, to `~/.bashrc`, `~/.zshrc`, `~/.config/fish/config.fish` or the PowerShell profile. Running it again replaces that block instead of adding a second one, and `uninstall` removes only that block. Open a new terminal afterwards. This is separate from `mw global on`, which records whole sessions, except on native Windows, where `mw global on` installs this same PowerShell block.
 
-The hook also binds one key: press **Ctrl-X, then M** at the prompt to open the memory browser (`mw tui --pick`). Type to search, move with the arrow keys, and press Enter: the chosen command is placed on your command line, ready to edit or run. Esc leaves the line as it was. It needs no mouse, so it works over SSH and on a bare machine. In bash it needs bash 4 or newer.
+### cmd.exe
+
+cmd.exe has no hook of its own that sees every command: `PROMPT` is a fixed format string that cannot run anything, and doskey macros only fire for the words they define. [Clink](https://chrisant996.github.io/clink/) adds one, so `mw hooks install cmd` needs Clink (`winget install chrisant996.Clink`). Without it the command stops and says so; record single commands in cmd.exe with `mw-run <command>` instead.
+
+`install cmd` writes `memorywhale.lua` into `clink\` under the MemoryWhale data directory and registers that folder with `clink installscripts`. If Clink does not already start with every cmd.exe, it also adds `"…\clink.bat" inject --autorun --quiet` to `HKCU\Software\Microsoft\Command Processor\AutoRun`, in front of any command already there, and saves the old value. `uninstall cmd` puts the old value back exactly (or deletes it if there was none), and if you edited AutoRun since, it removes only the MemoryWhale part. HKLM is never changed. Clink is looked up on `PATH` and in its usual install folders; set `MW_CLINK` to its `clink.bat` or `clink_x64.exe` if it lives elsewhere.
+
+Each command line is recorded with its exit code (`%ERRORLEVEL%`), duration and the folder you are in when the next prompt appears, like the other shells. `set MW_HOOK_OFF=1` turns it off for one window, and nothing is recorded inside a full `mw` session (`MW_RECORDING`). Only interactive cmd.exe windows are captured, not `cmd /c` or batch files.
+
+The bash, zsh and fish hooks also bind one key: press **Ctrl-X, then M** at the prompt to open the memory browser (`mw tui --pick`). Type to search, move with the arrow keys, and press Enter: the chosen command is placed on your command line, ready to edit or run. Esc leaves the line as it was. It needs no mouse, so it works over SSH and on a bare machine. In bash it needs bash 4 or newer.
 
 ## mw global — capture every new terminal
 
@@ -383,6 +393,10 @@ mw-remember \
 Agent capture hooks spawn `mw-remember --from-hook claude` or
 `mw-remember --from-hook rho` with that client's hook JSON on stdin. No
 Python runtime is required.
+
+`--command-from-env VAR` takes the whole command line, as one string, from the
+environment variable `VAR` instead of after `--`. The cmd.exe hook uses it so
+the line never passes through cmd.exe quoting.
 
 ## mw-screenshot — opt-in visual evidence
 

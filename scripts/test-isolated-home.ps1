@@ -30,6 +30,17 @@ function Get-Snapshot {
             '{0}|exists' -f $path
         }
     }
+    # cmd.exe AutoRun and Clink's script list: `mw hooks install cmd` writes
+    # both, so tests must point it at a scratch key instead.
+    foreach ($key in 'HKCU:\Software\Microsoft\Command Processor', 'HKCU:\Software\Clink') {
+        $item = Get-Item -LiteralPath $key -ErrorAction SilentlyContinue
+        if ($item) {
+            foreach ($name in 'AutoRun', 'InstalledScripts') {
+                $value = $item.GetValue($name, $null, 'DoNotExpandEnvironmentNames')
+                if ($null -ne $value) { $lines = @($lines) + ('{0}\{1}|{2}' -f $key, $name, $value) }
+            }
+        }
+    }
     @($lines | Sort-Object)
 }
 
