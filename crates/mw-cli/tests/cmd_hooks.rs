@@ -65,8 +65,13 @@ impl Sandbox {
             .unwrap()
     }
 
+    /// The fake clink's logged arguments, without quotes: Rust quotes a `.cmd`
+    /// argument holding characters such as the `~` in a short temp path
+    /// (`C:\Users\RUNNER~1\...` on CI), and real Clink receives the same path.
     fn calls(&self) -> String {
-        fs::read_to_string(self.dir.join("fake").join("calls.log")).unwrap_or_default()
+        fs::read_to_string(self.dir.join("fake").join("calls.log"))
+            .unwrap_or_default()
+            .replace('"', "")
     }
 }
 
