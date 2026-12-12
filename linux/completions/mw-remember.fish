@@ -5,6 +5,7 @@ complete -c mw-remember -f -n '__fish_use_subcommand' -l stdout -r -d 'captured 
 complete -c mw-remember -f -n '__fish_use_subcommand' -l stderr -r -d 'captured standard error'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l notes -r -d 'attach a note'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l capture-kind -r -a 'full hook' -d 'capture mode'
+complete -c mw-remember -f -n '__fish_use_subcommand' -l command-from-env -r -d 'read the command from an environment variable'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l from-hook -r -a 'claude codex gemini kiro pi rho cursor codewhale' -d 'read a client hook event from stdin'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l before-hook -r -a 'claude codex kiro pi' -d 'warn before a command that failed here and has a known fix'
 complete -c mw-remember -f -n '__fish_use_subcommand' -l help -d 'show help'
