@@ -2,6 +2,8 @@
 
 pub mod agent_hook;
 pub mod case_files;
+#[cfg(windows)]
+pub mod conpty;
 pub mod github;
 pub mod handoff;
 pub mod integrate;
@@ -57,6 +59,21 @@ use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::OnceLock;
+
+/// ConPTY (Windows session recording) often moves to a new line with a
+/// cursor jump to column 1 (`ESC[<row>;1H`) instead of CR LF. Turn those into
+/// newlines before escape sequences are stripped, or a cleaned Windows
+/// transcript runs its lines together. Unix `script` transcripts are cleaned
+/// exactly as before.
+pub fn pty_line_moves(input: &str) -> std::borrow::Cow<'_, str> {
+    if !cfg!(windows) {
+        return std::borrow::Cow::Borrowed(input);
+    }
+    static LINE_MOVE: OnceLock<Regex> = OnceLock::new();
+    LINE_MOVE
+        .get_or_init(|| Regex::new(r"\x1b\[\d+;1H").unwrap())
+        .replace_all(input, "\n")
+}
 
 /// The MemoryWhale data directory (honours `MEMORYWHALE_DATA_DIR`).
 pub fn data_dir() -> Result<PathBuf, String> {

@@ -20,8 +20,13 @@ then `scoop install memorywhale` installs the native helpers for your user, with
 no admin rights and `mw` on PATH. Without Scoop, unzip
 `memorywhale-<version>-x86_64-pc-windows-msvc.zip` from the release page and add
 its `bin` folder to your user PATH. The store lives in
-`%LOCALAPPDATA%\MemoryWhale`. Native Windows session recording is not supported
-yet; use WSL for whole sessions.
+`%LOCALAPPDATA%\MemoryWhale`.
+
+On Windows 10 (1809 or later) and 11, `mw` records sessions natively: it runs
+the shell you started it from (PowerShell 7, Windows PowerShell or cmd) inside
+the Windows pseudo-console. Pick another with `mw --shell cmd` (or a path to a
+shell). Type `exit` to stop recording. WSL works too, and is what you want for
+Linux toolchains.
 
 ## 2. Capture one command
 
