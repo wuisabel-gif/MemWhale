@@ -3120,7 +3120,8 @@ fn clean_transcript(input: &str) -> String {
     let osc = Regex::new(r"\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)").unwrap();
     let csi = Regex::new(r"\x1b[@-Z\\-_]|\x1b\[[0-?]*[ -/]*[@-~]").unwrap();
     let ctrl = Regex::new(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]").unwrap();
-    let s = osc.replace_all(input, "");
+    let input = memorywhale_cli::pty_line_moves(input);
+    let s = osc.replace_all(&input, "");
     let s = csi.replace_all(&s, "");
     let s = s.replace('\r', "");
     ctrl.replace_all(&s, "").into_owned()
