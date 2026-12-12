@@ -32,8 +32,10 @@ a watcher finalizes the row as `interrupted` immediately instead of waiting
 for the dashboard's next startup. Linux uses `PR_SET_PDEATHSIG`; macOS and
 BSD watch a pipe for EOF or fall back to polling `getppid()`. The tested
 behavior lives in `crates/mw-cli/tests/parent_death.rs`. Session recording
-requires a Unix shell: Linux, macOS, or WSL (see
-[known limitations](../limitations.md)).
+works on Linux, macOS, WSL, and Windows 10 (1809 or later) and 11 (see
+[known limitations](../limitations.md)). On Windows, if `mw` is killed, its
+Job Object ends the shell and the row is marked `interrupted` (see the
+"Native sessions" row in [the 0.39.0 release notes](../releases/0.39.0.md)).
 
 ### If the recording never wrote a row
 
