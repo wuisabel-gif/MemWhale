@@ -78,6 +78,18 @@ fn run() -> Result<(), String> {
                 record_flags = true;
                 capture_kind = args.next().unwrap_or_else(|| "full".to_string());
             }
+            "--command-from-env" => {
+                // The whole command line, read from the named environment
+                // variable. The cmd.exe (Clink) hook uses this so the line
+                // never has to survive cmd.exe's quoting rules.
+                record_flags = true;
+                let name = args
+                    .next()
+                    .ok_or_else(|| "--command-from-env requires a variable name".to_string())?;
+                let line = env::var(&name)
+                    .map_err(|_| format!("environment variable {name:?} is not set"))?;
+                command_parts.push(line);
+            }
             "--" => {
                 command_parts.extend(args);
                 break;
@@ -319,6 +331,7 @@ fn cursor_diagnostic(message: &'static str) {
 fn print_help() {
     println!(
         "mw-remember --cwd <path> --exit-code <code> --stdout <text> --stderr <text> --notes <text> --capture-kind <full|hook> -- <command> [args...]\n\
+         mw-remember [options] --command-from-env <VAR>   take the whole command line from environment variable VAR\n\
          mw-remember --from-hook claude|codex|gemini|kiro|pi|rho|cursor|codewhale   read that client's hook JSON from stdin\n\
          mw-remember --before-hook claude|codex|kiro|pi   warn before a command that failed here and has a known fix (pi: stop only)"
     );

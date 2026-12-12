@@ -32,7 +32,7 @@ _mw_remember_complete() {
     --before-hook) COMPREPLY=( $(compgen -W "claude codex kiro pi" -- "$cur") ); return ;;
     --capture-kind) COMPREPLY=( $(compgen -W "full hook" -- "$cur") ); return ;;
   esac
-  COMPREPLY=( $(compgen -W "--cwd --exit-code --stdout --stderr --notes --capture-kind --from-hook --before-hook --help --" -- "$cur") )
+  COMPREPLY=( $(compgen -W "--cwd --exit-code --stdout --stderr --notes --capture-kind --command-from-env --from-hook --before-hook --help --" -- "$cur") )
 }
 complete -F _mw_remember_complete mw-remember
 

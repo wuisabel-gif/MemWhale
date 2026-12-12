@@ -131,8 +131,8 @@ compare timeline recall recipe retention contradictions \
       ;;
     hooks)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "install uninstall remove" -- "$cur") )
-      elif [ "$COMP_CWORD" -eq 3 ] && [[ " install uninstall remove " == *" ${COMP_WORDS[2]} "* ]]; then
+        COMPREPLY=( $(compgen -W "install uninstall remove status" -- "$cur") )
+      elif [ "$COMP_CWORD" -eq 3 ] && [[ " install uninstall remove status " == *" ${COMP_WORDS[2]} "* ]]; then
         COMPREPLY=( $(compgen -W "pwsh" -- "$cur") )
       fi
       ;;

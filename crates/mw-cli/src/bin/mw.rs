@@ -552,7 +552,7 @@ fn print_help() {
          mw doctor                check the install, shell hooks, MCP server, and Claude/Rho integrations\n\
          mw recall [--limit N]    every note and warning shown to an agent, what it said, and what happened next\n\
          mw global on|off|status  auto-record every new terminal by wiring a shell startup hook (Windows: always-on PowerShell capture)\n\
-         mw hooks install|uninstall  always-on lightweight capture: command, cwd, exit code, duration (no output)\n\
+         mw hooks install|uninstall|status [bash|zsh|fish|pwsh|powershell|cmd]  always-on lightweight capture: command, cwd, exit code, duration (no output); cmd needs Clink\n\
          mw integrate claude [--revert]  install or remove Claude Code hook, skill, and MCP\n\
          mw integrate rho [--revert] [--http [url]] [--token secret]  Rho hook, skill, and MCP (stdio by default; --http for mw-serve /mcp)\n\
          mw integrate codex|cursor|gemini [--config <file>] [--dry-run|--check|--revert]  configure local MCP memory access\n\
@@ -2266,7 +2266,8 @@ fn global_cmd(args: &[String]) -> Result<(), String> {
 // ---------------------------------------------------------------------------
 // `mw hooks` — the lightweight always-on capture tier.
 //
-// Supports bash, zsh, fish, and PowerShell (`mw hooks install pwsh`).
+// Supports bash, zsh, fish, PowerShell (`mw hooks install pwsh`) and cmd.exe
+// through Clink (`mw hooks install cmd`, in memorywhale_cli::cmd_hook).
 // ---------------------------------------------------------------------------
 
 // In-crate so they ship inside the published package (an include_str! that
@@ -2350,7 +2351,7 @@ fn hook_target(
         ))
     } else if explicit.is_some_and(|a| !a.contains("bash")) {
         Err(format!(
-            "unknown shell {name:?}; supported: bash, zsh, fish, pwsh (PowerShell 7), powershell (Windows PowerShell 5.1)"
+            "unknown shell {name:?}; supported: bash, zsh, fish, pwsh (PowerShell 7), powershell (Windows PowerShell 5.1), cmd (cmd.exe, with Clink)"
         ))
     } else {
         Ok((
@@ -2397,14 +2398,51 @@ fn hooks_cmd(args: &[String]) -> Result<(), String> {
     // Optional trailing shell arg: `mw hooks install pwsh`. PowerShell isn't in
     // $SHELL, so it must be named explicitly.
     let shell_arg = args.get(1).map(String::as_str);
+    // cmd.exe has no rc file; it is hooked through Clink and AutoRun instead.
+    let is_cmd = shell_arg
+        .is_some_and(|s| matches!(s.to_ascii_lowercase().as_str(), "cmd" | "cmd.exe" | "clink"));
+    const USAGE: &str =
+        "usage: mw hooks install|uninstall|status [bash|zsh|fish|pwsh|powershell|cmd]";
     match args.first().map(String::as_str) {
+        Some("install") if is_cmd => memorywhale_cli::cmd_hook::install(),
+        Some("uninstall") | Some("remove") if is_cmd => memorywhale_cli::cmd_hook::uninstall(),
+        Some("status") if is_cmd => memorywhale_cli::cmd_hook::status(),
         Some("install") => hooks_install(shell_arg),
         Some("uninstall") | Some("remove") => hooks_uninstall(shell_arg),
-        Some(other) => Err(format!(
-            "unknown subcommand {other:?}; usage: mw hooks [install|uninstall] [pwsh|powershell]"
-        )),
-        None => Err("usage: mw hooks [install|uninstall] [pwsh|powershell]".to_string()),
+        Some("status") => hooks_status(shell_arg),
+        Some(other) => Err(format!("unknown subcommand {other:?}; {USAGE}")),
+        None => Err(USAGE.to_string()),
     }
+}
+
+fn hooks_status(shell_arg: Option<&str>) -> Result<(), String> {
+    let (shell, rc_path, hook_path, _) = hook_target(shell_arg)?;
+    let rc = fs::read_to_string(&rc_path).unwrap_or_default();
+    let wired = rc.lines().any(|line| line.trim() == HOOK_BEGIN);
+    let installed = wired && hook_path.is_file();
+    println!(
+        "{shell} hook: {}",
+        if installed {
+            "installed"
+        } else {
+            "not installed"
+        }
+    );
+    println!(
+        "  rc file: {}{}",
+        rc_path.display(),
+        if wired { "" } else { " (no mw block)" }
+    );
+    println!(
+        "  hook:    {}{}",
+        hook_path.display(),
+        if hook_path.is_file() {
+            ""
+        } else {
+            " (missing)"
+        }
+    );
+    Ok(())
 }
 
 /// The generated PowerShell hook script, shared by `mw hooks install pwsh`,
