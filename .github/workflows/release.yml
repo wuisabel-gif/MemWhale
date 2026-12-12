@@ -204,8 +204,9 @@ jobs:
             *.deb.sha256
 
   # The desktop app: one macOS disk image for Apple silicon and Intel, and a
-  # Linux .deb and AppImage. Ad-hoc signed, not notarized, so macOS asks once
-  # before the first open (docs/guides/desktop.md).
+  # Linux .deb and AppImage, and a Windows NSIS installer. Ad-hoc signed, not
+  # notarized, so macOS asks once before the first open; the Windows installer
+  # is unsigned, so SmartScreen asks too (docs/guides/desktop.md).
   desktop:
     name: Desktop app (${{ matrix.name }})
     needs: preflight
@@ -226,6 +227,11 @@ jobs:
             target: x86_64-unknown-linux-gnu
             rust: x86_64-unknown-linux-gnu
             bundles: deb,appimage
+          - name: Windows x64
+            os: windows-latest
+            target: x86_64-pc-windows-msvc
+            rust: x86_64-pc-windows-msvc
+            bundles: nsis
     steps:
       - uses: actions/checkout@v7
         with:
@@ -256,14 +262,20 @@ jobs:
           mkdir -p desktop
           bundle="target/${{ matrix.target }}/release/bundle"
           shopt -s nullglob
-          for f in "$bundle"/dmg/*.dmg "$bundle"/deb/*.deb "$bundle"/appimage/*.AppImage; do
+          for f in "$bundle"/dmg/*.dmg "$bundle"/deb/*.deb "$bundle"/appimage/*.AppImage "$bundle"/nsis/*-setup.exe; do
             case "$f" in
               *.dmg) out="MemoryWhale-${VERSION}-macos.dmg" ;;
               *.deb) out="memorywhale-desktop_${VERSION}_amd64.deb" ;;
               *.AppImage) out="MemoryWhale-${VERSION}-x86_64.AppImage" ;;
+              *-setup.exe) out="MemoryWhale-${VERSION}-x64-setup.exe" ;;
             esac
             cp "$f" "desktop/$out"
-            (cd desktop && shasum -a 256 "$out" > "$out.sha256")
+            # Git Bash on the Windows runner has sha256sum; macOS has shasum.
+            if command -v sha256sum >/dev/null; then
+              (cd desktop && sha256sum "$out" > "$out.sha256")
+            else
+              (cd desktop && shasum -a 256 "$out" > "$out.sha256")
+            fi
           done
           ls -l desktop
           test -n "$(ls desktop)"

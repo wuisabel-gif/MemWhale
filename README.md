@@ -141,8 +141,11 @@ PATH setup, and platform notes.
 
 **Desktop app.** For a window instead of a terminal, the MemoryWhale app shows
 what your agents were told, the commands and output behind it, and your
-lessons, and stays in the menu bar to announce each new note. It ships with
-each release from 0.23 on; see the [desktop guide](docs/guides/desktop.md).
+lessons, and stays in the menu bar or the Windows tray to announce each new
+note. It ships for macOS and Linux with each release from 0.23 on, and as a
+Windows installer (`MemoryWhale-<version>-x64-setup.exe`, unsigned, so
+SmartScreen asks once) from the next release; see the
+[desktop guide](docs/guides/desktop.md).
 
 <p align="center">
   <img src="assets/desktop-home.png" alt="The Home page of the MemoryWhale desktop app, with counts of commands, failures, and lessons." width="820" />

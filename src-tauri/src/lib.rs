@@ -2,6 +2,7 @@
 //! agent hooks write. `store` reads it; `tray` keeps watching from the menu bar.
 
 use std::sync::Mutex;
+use tauri_plugin_global_shortcut::GlobalShortcutExt;
 
 mod store;
 mod tray;
@@ -16,6 +17,21 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
+        .plugin(
+            // On macOS the default is a launch agent.
+            tauri_plugin_autostart::Builder::new()
+                .arg(tray::HIDDEN_ARG)
+                .build(),
+        )
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+                        tray::show(app);
+                    }
+                })
+                .build(),
+        )
         .manage(AppState {
             db: Mutex::new(conn),
         })
@@ -38,6 +54,15 @@ pub fn run() {
         ])
         .setup(|app| {
             tray::install(app)?;
+            // The window starts hidden (tauri.conf.json): show it unless the
+            // start-at-login entry launched us to wait in the tray.
+            if !tray::started_hidden(std::env::args()) {
+                tray::show(app.handle());
+            }
+            // Another app may own the hotkey; the tray still opens the window.
+            if let Err(e) = app.global_shortcut().register(tray::HOTKEY) {
+                eprintln!("MemoryWhale: could not register {}: {e}", tray::HOTKEY);
+            }
             tray::watch(app.handle().clone());
             Ok(())
         })
