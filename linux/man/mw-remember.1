@@ -53,6 +53,13 @@ Free-form note attached to the run.
 .BI "--capture-kind " "full|hook"
 Capture mode, normally full; hook denotes lightweight shell-hook capture.
 .TP
+.BI "--command-from-env " var
+Take the whole command line, as one string, from the environment variable
+.IR var
+instead of after
+.BR -- .
+The cmd.exe hook uses this so the line never passes through cmd.exe quoting.
+.TP
 .BI "--from-hook " "claude|codex|gemini|kiro|pi|rho|cursor|codewhale"
 Read that client's hook JSON object from standard input and record a
 supported tool event. Cannot be mixed with manual-recording options or

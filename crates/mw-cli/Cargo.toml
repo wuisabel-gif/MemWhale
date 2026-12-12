@@ -39,7 +39,8 @@ zstd = "0.14.5"
 libc = "0.2"
 
 # Atomic no-replace rename (MoveFileExW) for agent skill install on Windows,
-# and the ConPTY session recorder (pseudo-console, job object, console modes).
+# the ConPTY session recorder (pseudo-console, job object, console modes), and
+# the registry for the cmd.exe AutoRun entry that `mw hooks install cmd` manages.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
     "Win32_Foundation",
@@ -49,6 +50,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_JobObjects",
     "Win32_System_Pipes",
+    "Win32_System_Registry",
     "Win32_System_Threading",
 ] }
 

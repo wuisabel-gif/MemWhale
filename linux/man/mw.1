@@ -566,8 +566,9 @@ next.
 .B mw status
 Print the effective capture mode for this directory and why it applies.
 .TP
-.B mw hooks install|uninstall [pwsh]
-Install or remove lightweight per-command shell capture, without output.
+.B mw hooks install|uninstall|status [bash|zsh|fish|pwsh|powershell|cmd]
+Install, remove or check lightweight per-command shell capture, without
+output. On Windows, cmd uses Clink and a managed HKCU AutoRun entry.
 .TP
 .BI "mw sync-mempalace " "[--wing name] [--limit n] [--dry-run]"
 Explicitly mirror memories into a configured MemPalace server, idempotently by

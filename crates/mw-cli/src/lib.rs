@@ -2,6 +2,7 @@
 
 pub mod agent_hook;
 pub mod case_files;
+pub mod cmd_hook;
 #[cfg(windows)]
 pub mod conpty;
 pub mod github;
