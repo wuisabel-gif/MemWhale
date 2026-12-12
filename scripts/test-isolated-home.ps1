@@ -22,10 +22,25 @@ $watched = @(
 ) + (@('.bashrc', '.zshrc', '.config', '.agents', '.codex', '.claude', '.cursor',
         '.gemini', '.hermes', '.rho') | ForEach-Object { Join-Path $env:USERPROFILE $_ })
 
+# A running Claude Code session keeps writing its own logs under ~\.claude.
+# MemoryWhale only writes config there (settings, skills), so leave out the
+# folders Claude Code updates by itself while tests run.
+$claudeRuntime = @('projects', 'session-env', 'shell-snapshots', 'todos', 'statsig',
+    'file-history', 'plans', 'ide', 'debug', 'logs', 'history.jsonl') |
+    ForEach-Object { Join-Path (Join-Path $env:USERPROFILE '.claude') $_ }
+
+function Test-ClaudeRuntime([string] $file) {
+    foreach ($skip in $claudeRuntime) {
+        if ($file -eq $skip -or $file.StartsWith($skip + '\', [StringComparison]::OrdinalIgnoreCase)) { return $true }
+    }
+    $false
+}
+
 function Get-Snapshot {
     $lines = foreach ($path in $watched) {
         if (Test-Path -LiteralPath $path) {
             Get-ChildItem -LiteralPath $path -Recurse -Force -File -ErrorAction SilentlyContinue |
+                Where-Object { -not (Test-ClaudeRuntime $_.FullName) } |
                 ForEach-Object { '{0}|{1}|{2}' -f $_.FullName, $_.Length, $_.LastWriteTimeUtc.Ticks }
             '{0}|exists' -f $path
         }
