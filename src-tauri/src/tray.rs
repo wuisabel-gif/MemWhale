@@ -5,10 +5,23 @@ use crate::store::Event;
 use crate::AppState;
 use memorywhale_core::provenance;
 use std::time::Duration;
-use tauri::menu::{Menu, MenuItem};
+use tauri::menu::{CheckMenuItem, Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager};
+use tauri_plugin_autostart::ManagerExt;
 use tauri_plugin_notification::NotificationExt;
+
+/// The global hotkey that brings the window forward from anywhere. Three
+/// modifiers, so it does not take a shortcut another app already uses.
+pub const HOTKEY: &str = "CmdOrCtrl+Alt+Shift+M";
+
+/// Passed by the start-at-login entry: start in the tray, window hidden.
+pub const HIDDEN_ARG: &str = "--hidden";
+
+/// Whether this launch came from the start-at-login entry.
+pub fn started_hidden(mut args: impl Iterator<Item = String>) -> bool {
+    args.any(|arg| arg == HIDDEN_ARG)
+}
 
 pub fn show(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
@@ -19,14 +32,30 @@ pub fn show(app: &AppHandle) {
 }
 
 pub fn install(app: &tauri::App) -> tauri::Result<()> {
-    let open = MenuItem::with_id(app, "open", "Open MemoryWhale", true, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", "Open MemoryWhale", true, Some(HOTKEY))?;
+    // Off until the person turns it on; the menu shows what the OS has now.
+    let at_login = app.autolaunch().is_enabled().unwrap_or(false);
+    let login =
+        CheckMenuItem::with_id(app, "login", "Start at Login", true, at_login, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit MemoryWhale", true, None::<&str>)?;
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("MemoryWhale")
-        .menu(&Menu::with_items(app, &[&open, &quit])?)
+        .menu(&Menu::with_items(app, &[&open, &login, &quit])?)
         .show_menu_on_left_click(false)
-        .on_menu_event(|app, event| match event.id.as_ref() {
+        .on_menu_event(move |app, event| match event.id.as_ref() {
             "open" => show(app),
+            "login" => {
+                let autolaunch = app.autolaunch();
+                let result = if autolaunch.is_enabled().unwrap_or(false) {
+                    autolaunch.disable()
+                } else {
+                    autolaunch.enable()
+                };
+                if let Err(e) = result {
+                    eprintln!("MemoryWhale: could not change start at login: {e}");
+                }
+                let _ = login.set_checked(autolaunch.is_enabled().unwrap_or(false));
+            }
             "quit" => app.exit(0),
             _ => {}
         })
@@ -112,6 +141,25 @@ fn announcement(Event { event, stem }: &Event) -> (String, String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_the_login_entry_starts_hidden() {
+        let args = |list: &[&str]| list.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert!(started_hidden(
+            args(&["MemoryWhale.exe", HIDDEN_ARG]).into_iter()
+        ));
+        assert!(!started_hidden(args(&["MemoryWhale.exe"]).into_iter()));
+        assert!(!started_hidden(
+            args(&["memorywhale", "--hiddenx"]).into_iter()
+        ));
+    }
+
+    #[test]
+    fn the_hotkey_parses() {
+        assert!(HOTKEY
+            .parse::<tauri_plugin_global_shortcut::Shortcut>()
+            .is_ok());
+    }
 
     #[test]
     fn announcement_names_the_agent_and_program_and_prefers_the_exact_text() {

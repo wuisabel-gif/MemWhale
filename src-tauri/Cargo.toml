@@ -31,6 +31,9 @@ serde_json = "1"
 tauri = { version = "2.1", features = ["tray-icon"] }
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2.0"
+# Opt-in start at login (tray menu) and the hotkey that opens the window.
+tauri-plugin-autostart = "2"
+tauri-plugin-global-shortcut = "2"
 
 # The CLI binaries (mw, mw-serve, …) and their Debian packaging now live in
 # crates/mw-cli so they build without Tauri/GTK. This package is the desktop app only.
