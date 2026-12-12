@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 1b71e2db148426e47ad6e979dc3d2d53730a43085674b662de426586193ab7f0 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 標誌" width="160" />
@@ -34,9 +34,9 @@ MemoryWhale 會記下你除錯時實際發生的事：執行過的指令、輸�
 > 在一項針對專案特定 bug 的對照評估中，代理在沒有記憶時解決了 **25%** 的問題，有記憶時則解決了 **96%**。
 > 這些是用來展示運作機制的合成任務，並非實地研究；詳見[評測方式](../../benchmarks/README.md)。
 
-**MemoryWhale 0.38.0: Memory Travels · 2026 年 12 月 11 日。**
-CLI、Web 介面與桌面應用程式共用同一個產品版本 0.38.0；可重複使用的 Rust 核心則是 0.14.1。
-升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.38.0/docs/releases/0.38.0.md)。
+**MemoryWhale 0.39.0: At Home on Windows · December 11, 2026。**
+CLI、Web 介面與桌面應用程式共用同一個產品版本 0.39.0；可重複使用的 Rust 核心則是 0.14.1。
+升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.0/docs/releases/0.39.0.md)。
 開啟資料儲存區時，其 schema 會從 10 遷移到 17。
 
 **知識記憶（選用）。** `mw knowledge import` 會帶入你已經告訴過 Claude Code、Codex、ChatGPT 和 Claude 的內容，並提出語句供你核准。詳見[知識記憶](../../docs/reference/knowledge.md)。
@@ -107,10 +107,18 @@ mw --version
 mw doctor
 ```
 
-Windows 使用者可以在 [WSL](https://learn.microsoft.com/windows/wsl/) 裡執行 MemoryWhale。
+在 Windows 上，用 [Scoop](https://scoop.sh) 為目前使用者安裝原生工具（不需管理員權限），或從發行頁下載
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip`：
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+在 Windows 10（1809 以上）與 11 上，`mw` 透過 Windows 擬真主控台原生記錄 PowerShell 或 cmd 工作階段；也可以在 [WSL](https://learn.microsoft.com/windows/wsl/) 裡執行 MemoryWhale。
 套件安裝、PATH 設定與各平台注意事項，請見[入門指南](../../docs/guides/getting-started.md)。
 
-**桌面應用程式。** 想用視窗而不是終端機的話，MemoryWhale 應用程式會顯示代理被告知了什麼、背後的指令與輸出，以及你的經驗，並常駐選單列，告訴你每一則新提示。從 0.23 起隨每個版本推出；請見[桌面應用程式指南](../../docs/guides/desktop.md)。
+**桌面應用程式。** 想用視窗而不是終端機的話，MemoryWhale 應用程式會顯示代理被告知了什麼、背後的指令與輸出，以及你的經驗，並常駐選單列或 Windows 系統匣，告訴你每一則新提示。macOS 與 Linux 版從 0.23 起隨每個版本推出，Windows 安裝程式（`MemoryWhale-<version>-x64-setup.exe`，未簽署，因此 SmartScreen 會詢問一次）從 0.39.0 起推出；請見[桌面應用程式指南](../../docs/guides/desktop.md)。
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="MemoryWhale 桌面應用程式的首頁，顯示指令、失敗和經驗的數量。" width="820" />

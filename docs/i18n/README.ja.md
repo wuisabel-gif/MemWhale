@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 1b71e2db148426e47ad6e979dc3d2d53730a43085674b662de426586193ab7f0 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -34,9 +34,9 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 > プロジェクト固有のバグを対象にした統制された評価では、エージェントはメモリなしで **25%**、メモリありで **96%** の課題を解決しました。
 > これはメカニズムを示すための合成タスクであり、実環境での調査ではありません。詳しくは[測定方法](../../benchmarks/README.md)をご覧ください。
 
-**MemoryWhale 0.38.0: Memory Travels · 2026 年 12 月 11 日**
-CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.38.0 で、再利用可能な Rust コアのバージョンは 0.14.1 です。
-アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.38.0/docs/releases/0.38.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
+**MemoryWhale 0.39.0: At Home on Windows · December 11, 2026**
+CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.39.0 で、再利用可能な Rust コアのバージョンは 0.14.1 です。
+アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.0/docs/releases/0.39.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
 
 **ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にすでに伝えた内容を取り込み、承認する文を提案します。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
 
@@ -106,10 +106,18 @@ mw --version
 mw doctor
 ```
 
-Windows をお使いの場合は、[WSL](https://learn.microsoft.com/windows/wsl/) 上で MemoryWhale を実行できます。
+Windows では、[Scoop](https://scoop.sh) でネイティブのヘルパーをユーザー単位でインストール（管理者権限不要）するか、リリースページから
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` をダウンロードします。
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+Windows 10（1809 以降）と 11 では、`mw` が Windows 擬似コンソールを通じて PowerShell や cmd のセッションをネイティブに記録します。[WSL](https://learn.microsoft.com/windows/wsl/) 上で MemoryWhale を実行することもできます。
 パッケージでのインストール、PATH の設定、プラットフォームごとの注意点については[入門ガイド](../../docs/guides/getting-started.md)をご覧ください。
 
-**デスクトップアプリ。** ターミナルではなくウィンドウで見たいなら、MemoryWhale アプリが、エージェントに何が伝えられたか、その裏のコマンドと出力、そしてあなたの教訓を表示し、メニューバーに常駐して新しい通知をそのつど知らせます。0.23 以降の各リリースに付属します。詳しくは[デスクトップガイド](../../docs/guides/desktop.md)をご覧ください。
+**デスクトップアプリ。** ターミナルではなくウィンドウで見たいなら、MemoryWhale アプリが、エージェントに何が伝えられたか、その裏のコマンドと出力、そしてあなたの教訓を表示し、メニューバーまたは Windows のトレイに常駐して新しい通知をそのつど知らせます。macOS と Linux 向けには 0.23 以降の各リリースに、Windows インストーラー（`MemoryWhale-<version>-x64-setup.exe`、未署名のため SmartScreen が一度確認します）は 0.39.0 以降に付属します。詳しくは[デスクトップガイド](../../docs/guides/desktop.md)をご覧ください。
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="MemoryWhale デスクトップアプリのホームページ。コマンド、失敗、教訓の件数が表示されています。" width="820" />

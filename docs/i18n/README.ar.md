@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 1b71e2db148426e47ad6e979dc3d2d53730a43085674b662de426586193ab7f0 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <div dir="rtl">
 
@@ -39,10 +39,10 @@
 > و**96%** منها مع الذاكرة. هذه مهام اصطناعية توضّح آلية العمل، وليست دراسة ميدانية؛
 > راجع [كيف أُجري القياس](../../benchmarks/README.md).
 
-**MemoryWhale 0.38.0: Memory Travels · 11 ديسمبر 2026.**
-تشترك واجهة سطر الأوامر وواجهة الويب وتطبيق سطح المكتب في إصدار المنتج 0.38.0،
+**MemoryWhale 0.39.0: At Home on Windows · December 11, 2026.**
+تشترك واجهة سطر الأوامر وواجهة الويب وتطبيق سطح المكتب في إصدار المنتج 0.39.0،
 أما نواة Rust القابلة لإعادة الاستخدام فإصدارها 0.14.1. راجع
-[ملاحظات الإصدار](https://github.com/wuisabel-gif/MemWhale/blob/v0.38.0/docs/releases/0.38.0.md)
+[ملاحظات الإصدار](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.0/docs/releases/0.39.0.md)
 للاطلاع على دليل الترقية. وعند فتح مخزن البيانات يُرحَّل مخططه من الإصدار 10 إلى 17.
 
 **ذاكرة المعرفة، اختيارية.** يجلب `mw knowledge import` ما سبق أن قلته لـ Claude Code و Codex و ChatGPT و Claude، ويقترح عبارات لتوافق عليها. راجع [ذاكرة المعرفة](../../docs/reference/knowledge.md).
@@ -136,12 +136,26 @@ mw doctor
 
 </div>
 
-يمكن لمستخدمي Windows تشغيل MemoryWhale داخل
+على Windows، ثبّت الأدوات الأصلية لمستخدمك عبر
+[Scoop](https://scoop.sh) (بدون صلاحيات مسؤول)، أو نزّل
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` من صفحة الإصدار:
+
+<div dir="ltr">
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+</div>
+
+على Windows 10 (الإصدار 1809 أو أحدث) وWindows 11، يسجّل `mw` جلسات PowerShell أو cmd
+أصليًا عبر وحدة التحكم الزائفة في Windows؛ ويمكنك أيضًا تشغيل MemoryWhale داخل
 [WSL](https://learn.microsoft.com/windows/wsl/). راجع
 [دليل البدء](../../docs/guides/getting-started.md) لمعرفة كيفية تثبيت الحزم وإعداد
 PATH والملاحظات الخاصة بكل منصة.
 
-**تطبيق سطح المكتب.** إن أردت نافذة بدل الطرفية، فتطبيق MemoryWhale يعرض ما أُخبر به وكلاؤك، والأوامر والمخرجات التي وراءه، ودروسك، ويبقى في شريط القوائم ليعلن عن كل ملاحظة جديدة. يصدر مع كل إصدار بدءًا من 0.23؛ راجع [دليل سطح المكتب](../../docs/guides/desktop.md).
+**تطبيق سطح المكتب.** إن أردت نافذة بدل الطرفية، فتطبيق MemoryWhale يعرض ما أُخبر به وكلاؤك، والأوامر والمخرجات التي وراءه، ودروسك، ويبقى في شريط القوائم أو في منطقة الإعلام في Windows ليعلن عن كل ملاحظة جديدة. يصدر لنظامي macOS وLinux مع كل إصدار بدءًا من 0.23، وكمُثبِّت Windows (`MemoryWhale-<version>-x64-setup.exe`، غير موقّع، لذا يسأل SmartScreen مرة واحدة) بدءًا من 0.39.0؛ راجع [دليل سطح المكتب](../../docs/guides/desktop.md).
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="الصفحة الرئيسية لتطبيق MemoryWhale لسطح المكتب، وفيها أعداد الأوامر والإخفاقات والدروس." width="820" />

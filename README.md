@@ -37,9 +37,9 @@ account and nothing uploaded.
 > demonstrate the mechanism, not a field study; see
 > [how it was measured](benchmarks/README.md).
 
-**MemoryWhale 0.38.0: Memory Travels · December 11, 2026.**
-The CLI, web UI, and desktop app share product version 0.38.0; the reusable
-Rust core is version 0.14.1. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.38.0/docs/releases/0.38.0.md)
+**MemoryWhale 0.39.0: At Home on Windows · December 11, 2026.**
+The CLI, web UI, and desktop app share product version 0.39.0; the reusable
+Rust core is version 0.14.1. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.0/docs/releases/0.39.0.md)
 for the upgrade guide. Opening a store migrates it from schema 10 to 17.
 
 **Knowledge memory, opt-in.** `mw knowledge import` brings in what you have already told Claude Code, Codex, ChatGPT, and Claude, and proposes statements for you to approve. See [knowledge memory](docs/reference/knowledge.md).
@@ -124,8 +124,7 @@ mw doctor
 ```
 
 On Windows, install the native helpers per user with
-[Scoop](https://scoop.sh) (no admin rights; available from the first release
-that ships a Windows zip), or download
+[Scoop](https://scoop.sh) (no admin rights), or download
 `memorywhale-<version>-x86_64-pc-windows-msvc.zip` from the release page:
 
 ```powershell
@@ -144,7 +143,7 @@ what your agents were told, the commands and output behind it, and your
 lessons, and stays in the menu bar or the Windows tray to announce each new
 note. It ships for macOS and Linux with each release from 0.23 on, and as a
 Windows installer (`MemoryWhale-<version>-x64-setup.exe`, unsigned, so
-SmartScreen asks once) from the next release; see the
+SmartScreen asks once) from 0.39.0 on; see the
 [desktop guide](docs/guides/desktop.md).
 
 <p align="center">

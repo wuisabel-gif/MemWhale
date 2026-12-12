@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 1b71e2db148426e47ad6e979dc3d2d53730a43085674b662de426586193ab7f0 -->
+<!-- README-SOURCE-SHA256: f6a2f27294dfe20c3145c5a16b8dbe507536ea7658a9c124bf06bb5e89a58171 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo do MemoryWhale" width="160" />
@@ -39,9 +39,9 @@ Funciona com 19 agentes de programação via MCP, sem conta e sem enviar nada.
 > mecanismo, não um estudo de campo. Veja
 > [como foi medido](../../benchmarks/README.md).
 
-**MemoryWhale 0.38.0: Memory Travels · 11 de dezembro de 2026.**
-A CLI, a interface web e o app desktop compartilham a versão de produto 0.38.0;
-o núcleo Rust reutilizável está na versão 0.14.1. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.38.0/docs/releases/0.38.0.md)
+**MemoryWhale 0.39.0: At Home on Windows · December 11, 2026.**
+A CLI, a interface web e o app desktop compartilham a versão de produto 0.39.0;
+o núcleo Rust reutilizável está na versão 0.14.1. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.39.0/docs/releases/0.39.0.md)
 para o guia de atualização. Ao abrir uma base, ela é migrada do schema 10 para o 17.
 
 **Memória de conhecimento, opcional.** `mw knowledge import` traz o que você já disse ao Claude Code, Codex, ChatGPT e Claude, e propõe afirmações para você aprovar. Consulte [memória de conhecimento](../../docs/reference/knowledge.md).
@@ -126,12 +126,22 @@ mw --version
 mw doctor
 ```
 
-No Windows, você pode usar o MemoryWhale dentro do
-[WSL](https://learn.microsoft.com/windows/wsl/). Veja o
+No Windows, instale os utilitários nativos para o seu usuário com o
+[Scoop](https://scoop.sh) (sem direitos de administrador), ou baixe
+`memorywhale-<version>-x86_64-pc-windows-msvc.zip` na página da versão:
+
+```powershell
+scoop bucket add memorywhale https://github.com/wuisabel-gif/MemWhale
+scoop install memorywhale
+```
+
+No Windows 10 (1809 ou mais recente) e 11, o `mw` grava sessões do PowerShell
+ou do cmd nativamente pelo pseudoconsole do Windows; você também pode usar o
+MemoryWhale dentro do [WSL](https://learn.microsoft.com/windows/wsl/). Veja o
 [guia de primeiros passos](../../docs/guides/getting-started.md) para instalação por
 pacotes, configuração do PATH e observações sobre cada plataforma.
 
-**App desktop.** Se você prefere uma janela a um terminal, o app do MemoryWhale mostra o que foi dito aos seus agentes, os comandos e a saída por trás, e as suas lições, e fica na barra de menus para anunciar cada aviso novo. Ele sai com cada versão a partir da 0.23; veja o [guia do app desktop](../../docs/guides/desktop.md).
+**App desktop.** Se você prefere uma janela a um terminal, o app do MemoryWhale mostra o que foi dito aos seus agentes, os comandos e a saída por trás, e as suas lições, e fica na barra de menus ou na bandeja do Windows para anunciar cada aviso novo. Ele sai para macOS e Linux com cada versão a partir da 0.23, e como instalador do Windows (`MemoryWhale-<version>-x64-setup.exe`, sem assinatura, então o SmartScreen pergunta uma vez) a partir da 0.39.0; veja o [guia do app desktop](../../docs/guides/desktop.md).
 
 <p align="center">
   <img src="../../assets/desktop-home.png" alt="A página inicial do aplicativo de desktop MemoryWhale, com a contagem de comandos, falhas e lições." width="820" />
