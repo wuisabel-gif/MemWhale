@@ -56,16 +56,21 @@ fn sessions(dir: &Path) -> Vec<(String, String, String, String)> {
     if !db.exists() {
         return Vec::new();
     }
-    let conn = Connection::open(db).unwrap();
-    let mut stmt = conn
-        .prepare("SELECT shell, status, transcript, transcript_path FROM sessions ORDER BY id")
-        .unwrap();
+    // Polled while mw may still be creating the store: a file without its
+    // tables yet (or briefly locked) reads as no sessions so far.
+    let Ok(conn) = Connection::open(db) else {
+        return Vec::new();
+    };
+    let Ok(mut stmt) =
+        conn.prepare("SELECT shell, status, transcript, transcript_path FROM sessions ORDER BY id")
+    else {
+        return Vec::new();
+    };
     stmt.query_map([], |row| {
         Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?))
     })
-    .unwrap()
-    .map(Result::unwrap)
-    .collect()
+    .map(|rows| rows.filter_map(Result::ok).collect())
+    .unwrap_or_default()
 }
 
 #[test]
