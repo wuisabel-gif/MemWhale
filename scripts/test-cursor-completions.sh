@@ -32,17 +32,26 @@ lacks() {
 }
 
 complete_words _mw_complete mw integrate ''
-for client in claude claude-code rho hermes codex cursor; do has "$client"; done
+for client in claude claude-code rho hermes codex cursor gemini; do has "$client"; done
 complete_words _mw_complete mw integrate claude ''
 has --on
 has --revert
-complete_words _mw_complete mw integrate cursor ''
-for flag in --config --capture --skill --dry-run --check --revert; do has "$flag"; done
-complete_words _mw_complete mw integrate cursor --capture ''
-for flag in --hooks-file --dry-run --check --revert; do has "$flag"; done
-for flag in --config --skill --capture; do lacks "$flag"; done
-complete_words _mw_complete mw integrate cursor --capture --hooks-file linux/man/mw-rem
-has linux/man/mw-remember.1
+for client in cursor codex; do
+  complete_words _mw_complete mw integrate "$client" ''
+  for flag in --config --capture --skill --dry-run --check --revert; do has "$flag"; done
+done
+complete_words _mw_complete mw integrate gemini ''
+for flag in --config --capture --dry-run --check --revert; do has "$flag"; done
+lacks --skill
+for client in cursor codex gemini; do
+  complete_words _mw_complete mw integrate "$client" --capture ''
+  for flag in --hooks-file --dry-run --check --revert; do has "$flag"; done
+  for flag in --config --skill --capture; do lacks "$flag"; done
+  complete_words _mw_complete mw integrate "$client" --capture --hooks-file linux/man/mw-rem
+  has linux/man/mw-remember.1
+done
+complete_words _mw_complete mw integrate gemini --skill linux/man/mw.1 ''
+lacks --skills-dir
 for client in cursor codex rho; do
   complete_words _mw_complete mw integrate "$client" --skill linux/man/mw.1 ''
   for flag in --skills-dir --dry-run --check --revert; do has "$flag"; done
