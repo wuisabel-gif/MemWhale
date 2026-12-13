@@ -589,7 +589,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
 // ponytail: fixed phrases in English, Simplified and Traditional Chinese,
-// Japanese, Korean, and Spanish. It favors a
+// Japanese, Korean, Spanish, and Persian. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -880,25 +880,85 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["我們選擇", "我們將使用", "我們會使用"]),
     ];
+    // Persian (Farsi): matched after normalizing Arabic ي/ك to Persian ی/ک and
+    // ZWNJ (U+200C) to a space, so both "ترجیح می‌دهم" and "ترجیح می دهم" match.
+    // Avoids bare "من یک " ("I am a" / "I have a ...") which opens bug reports.
+    const ANYWHERE_FA: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "ترجیح می دهم",
+                "ترجیح میدم",
+                "من همیشه ",
+                "من هرگز ",
+                "از این به بعد ",
+            ],
+        ),
+        (
+            "profile",
+            &[
+                "اسم من ",
+                "نام من ",
+                "زندگی می کنم",
+                "تحصیل می کنم",
+                "توسعه دهنده هستم",
+                "برنامه نویس هستم",
+                "مهندس هستم",
+                "شاغل هستم",
+            ],
+        ),
+        (
+            "decision",
+            &[
+                "تصمیم گرفتیم ",
+                "تصمیم گرفتم ",
+                "توافق کردیم ",
+                "به توافق رسیدیم",
+            ],
+        ),
+        (
+            "workflow",
+            &["یادت باشد ", "یادت باشه ", "فراموش نکن ", "به خاطر بسپار "],
+        ),
+    ];
+    const OPENING_FA: [(&str, &[&str]); 3] = [
+        (
+            "preference",
+            &["همیشه ", "هرگز ", "هیچ وقت ", "به صورت پیش فرض "],
+        ),
+        (
+            "project",
+            &[
+                "این پروژه از ",
+                "این مخزن از ",
+                "این ریپو از ",
+                "استک ما ",
+                "پشته فنی ما ",
+            ],
+        ),
+        ("decision", &["بیایید از ", "از این پس از "]),
+    ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 6] = [
+    const OPENINGS: [Phrases; 7] = [
         &OPENING,
         &OPENING_ZH,
         &OPENING_JA,
         &OPENING_KO,
         &OPENING_ES,
         &OPENING_ZH_HANT,
+        &OPENING_FA,
     ];
-    const ANYWHERES: [Phrases; 6] = [
+    const ANYWHERES: [Phrases; 7] = [
         &ANYWHERE,
         &ANYWHERE_ZH,
         &ANYWHERE_JA,
         &ANYWHERE_KO,
         &ANYWHERE_ES,
         &ANYWHERE_ZH_HANT,
+        &ANYWHERE_FA,
     ];
     // Words people put in front of the statement itself.
-    const LEAD: [&str; 40] = [
+    const LEAD: [&str; 49] = [
         "and ",
         "but ",
         "so ",
@@ -939,6 +999,15 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         "還有",
         "不過",
         "請",
+        "و ",
+        "اما ",
+        "ولی ",
+        "پس ",
+        "همچنین ",
+        "لطفا ",
+        "لطفاً ",
+        "باشه ",
+        "خب ",
     ];
     let mut out = Vec::new();
     // A long message is a pasted document or a summary, not a statement.
@@ -950,7 +1019,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     let mut start = 0;
     for (at, mark) in text.char_indices() {
         let ends = match mark {
-            '!' | '?' | '\n' | '。' | '！' | '？' => true,
+            '!' | '?' | '\n' | '。' | '！' | '？' | '؟' => true,
             '.' => text[at + 1..]
                 .chars()
                 .next()
@@ -984,7 +1053,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         }
         // The split dropped the mark, so look at what followed the sentence.
         let end = sentence.as_ptr() as usize - text.as_ptr() as usize + sentence.len();
-        if text[end..].starts_with(['?', '？']) {
+        if text[end..].starts_with(['?', '？', '؟']) {
             continue;
         }
         // A Japanese or Korean question often ends in a particle or a verb
@@ -1006,10 +1075,20 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         {
             continue;
         }
-        let lower = sentence.to_lowercase().replace([',', '，', '、'], "");
+        let lower = sentence
+            .to_lowercase()
+            .replace([',', '，', '、', '،'], "")
+            .replace('\u{200c}', " ")
+            .replace('ي', "ی")
+            .replace('ك', "ک");
         let mut opener = lower.as_str();
         while let Some(rest) = LEAD.iter().find_map(|lead| opener.strip_prefix(lead)) {
             opener = rest;
+        }
+        // A Persian yes/no question opened with "آیا " is still a question even
+        // when typed with a full stop instead of "؟".
+        if opener.starts_with("آیا ") {
+            continue;
         }
         let kind = OPENINGS
             .iter()
@@ -2243,6 +2322,54 @@ mod tests {
         assert!(candidates("我更喜歡空格。").is_empty());
         assert!(candidates("絕不是快取的問題，我已經清過了。").is_empty());
         let long = format!("我決定{}。", "審查".repeat(130));
+        assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn persian_statements_are_split_and_classified() {
+        let found = candidates(
+            "ترجیح می‌دهم پیام‌های کامیت کوتاه باشند. من در تهران زندگی می‌کنم و روی ابزارهای بک‌اند کار می‌کنم. تصمیم گرفتیم قبل از مرج همه تست‌ها اجرا شوند. یادت باشد قبل از هر پوش تست‌ها را اجرا کنی. این پروژه از Rust و SQLite استفاده می‌کند. و لطفاً، هرگز مستقیم روی شاخه اصلی پوش نکن.",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "ترجیح می‌دهم پیام‌های کامیت کوتاه باشند"),
+                (
+                    "profile",
+                    "من در تهران زندگی می‌کنم و روی ابزارهای بک‌اند کار می‌کنم"
+                ),
+                ("decision", "تصمیم گرفتیم قبل از مرج همه تست‌ها اجرا شوند"),
+                ("workflow", "یادت باشد قبل از هر پوش تست‌ها را اجرا کنی"),
+                ("project", "این پروژه از Rust و SQLite استفاده می‌کند"),
+                ("preference", "و لطفاً، هرگز مستقیم روی شاخه اصلی پوش نکن"),
+            ]
+        );
+        // Arabic keyboard variants (ي/ك) match while keeping the original text.
+        assert_eq!(
+            candidates("ترجيح مي دهم پيام هاي كاميت كوتاه باشند."),
+            [(
+                "preference",
+                "ترجيح مي دهم پيام هاي كاميت كوتاه باشند".to_string()
+            )]
+        );
+    }
+
+    #[test]
+    fn persian_questions_requests_short_and_long_text_are_skipped() {
+        // Questions with the Persian question mark and with leading "آیا ".
+        assert!(candidates("آیا تصمیم گرفتیم از SQLite استفاده کنیم؟").is_empty());
+        assert!(candidates("آیا تصمیم گرفتیم از SQLite استفاده کنیم.").is_empty());
+        // A one-off request and debugging talk (including mid-sentence "هرگز").
+        assert!(candidates("لطفاً خطای این فایل را برطرف کن و دوباره تست بگیر.").is_empty());
+        assert!(candidates("من یک خطا در این ماژول پیدا کردم که باید بررسی شود.").is_empty());
+        assert!(candidates("این تابع هرگز به آن خط نمی‌رسد، خطا قبل از آن رخ می‌دهد.").is_empty());
+        // Too short, and too long.
+        assert!(candidates("ترجیح می‌دهم تب.").is_empty());
+        let long = format!("تصمیم گرفتیم {}.", "بررسی کنیم ".repeat(30));
         assert!(candidates(&long).is_empty());
     }
 
