@@ -37,12 +37,12 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ --cwd
 .IR dir ]
 .br
-.B mw integrate codex|cursor
+.B mw integrate codex|cursor|gemini
 .RB [ --config
 .IR file ]
 .RB [ --dry-run | --check | --revert ]
 .br
-.B mw integrate cursor --capture
+.B mw integrate codex|cursor|gemini --capture
 .RB [ --hooks-file
 .IR file ]
 .RB [ --dry-run | --check | --revert ]
@@ -256,11 +256,13 @@ Read conversation turns as JSON lines from standard input and store them after
 redaction. Used by Delphin's
 .BR --memorywhale .
 .TP
-.B mw integrate codex|cursor [--config file] [--dry-run|--check|--revert]
-Configure local MCP memory access only. This does not enable capture or install
-a skill. Use
+.B mw integrate codex|cursor|gemini [--config file] [--dry-run|--check|--revert]
+Configure local MCP memory access only (Gemini CLI registers with
+.BR "gemini mcp add" ).
+This does not enable capture or install a skill. Use
 .B --config
-to select a configuration file,
+to select a configuration file (or the Gemini settings file for
+.BR --check / --revert ),
 .B --dry-run
 to preview without writing,
 .B --check
@@ -268,16 +270,26 @@ to check the installed registration, or
 .B --revert
 to remove the owned registration without deleting memory.
 .TP
-.B mw integrate cursor --capture [--hooks-file file] [--dry-run|--check|--revert]
-Opt in to local Cursor Shell capture only, independently of MCP and skills.
+.B mw integrate codex|cursor|gemini --capture [--hooks-file file] [--dry-run|--check|--revert]
+Opt in to local shell-command capture only, independently of MCP registration
+and skills. Codex capture records
+.BR Bash ;
+Cursor records
+.BR Shell ;
+Gemini records
+.BR run_shell_command .
 Use
 .B --hooks-file
-to select the hooks JSON file. Dry-run previews without writing; check inspects
-the installed hook; revert removes the owned hook without deleting memory.
-The hook invokes
-.BR "mw-remember --from-hook cursor" .
+to select the hooks JSON file (or the Gemini settings file). Dry-run previews
+without writing; check inspects the installed hook; revert removes the owned
+hook without deleting memory. The hook invokes
+.BR "mw-remember --from-hook codex|cursor|gemini" .
 Capture cannot be combined with
 .BR --skill .
+This installs a hook configuration only; the client must still trust/load the
+hook (for Codex, confirm with
+.BR /hooks ),
+and live capture is not verified by install, check, or dry-run.
 .TP
 .B mw integrate rho|codex|cursor --skill SKILL.md [--skills-dir directory] [--dry-run|--check|--revert]
 Install an explicitly supplied local skill only; MCP and capture configuration
