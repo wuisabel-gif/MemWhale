@@ -54,6 +54,19 @@ when installed); open a new PowerShell window afterwards. Review the
 [terminal-capture guide](terminal-capture.md) before enabling capture in
 sensitive environments.
 
+### PowerShell tab completion
+
+Save [mw-completion.ps1](../../crates/mw-cli/shell/mw-completion.ps1) to a
+permanent location. Add this line to your PowerShell profile (`$PROFILE`),
+using the path where you saved the file. Keep the dot and space at the start.
+
+```powershell
+. "$HOME\Documents\mw-completion.ps1"
+```
+
+Open a new PowerShell window, type `mw sea`, and press Tab to complete
+`mw search`. Completion works independently of command capture.
+
 ## 5. Connect an agent
 
 Follow the [agent-memory guide](agent-memory.md) and select a verified client

@@ -1,0 +1,40 @@
+# Dot-source this file from $PROFILE to enable tab completion for mw.
+Register-ArgumentCompleter -Native -CommandName mw -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+
+    # Only count arguments before the word being edited.
+    $start = $cursorPosition - $wordToComplete.Length
+    $before = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -le $start })
+    $shells = 'pwsh', 'powershell', 'cmd'
+    $commands = @'
+list show mark remember memory knowledge rm prune audit share handoff discard replay demo
+export import push pull snapshot context agent ask search explain link unlink links
+pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case
+compare timeline recall recipe retention contradictions
+--live --autosave --notes --shell --version --help
+'@ -split '\s+'
+
+    if ($before.Count -eq 1) {
+        $choices = $commands
+    } elseif ($before.Count -eq 2) {
+        $choices = switch ($before[1].Extent.Text) {
+            'hooks'     { 'install', 'uninstall', 'remove', 'status' }
+            'global'    { 'on', 'off', 'status' }
+            'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }
+            'feedback'  { 'add', 'list', 'show', 'undo' }
+            'case'      { 'create', 'show', 'list', 'export' }
+            '--shell'   { $shells }
+        }
+    } elseif ($before.Count -eq 3 -and $before[1].Extent.Text -eq 'hooks' -and
+              $before[2].Extent.Text -in 'install', 'uninstall', 'remove', 'status') {
+        $choices = $shells
+    } else {
+        return
+    }
+
+    foreach ($choice in $choices) {
+        if ($choice.StartsWith($wordToComplete, [StringComparison]::OrdinalIgnoreCase)) {
+            [System.Management.Automation.CompletionResult]::new($choice, $choice, 'ParameterValue', $choice)
+        }
+    }
+}
