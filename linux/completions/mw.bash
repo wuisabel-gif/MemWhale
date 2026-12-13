@@ -155,7 +155,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       ;;
     integrate)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor gemini" -- "$cur") )
+        COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor gemini delphin" -- "$cur") )
       else
         # Path arguments and skill-only mode are shared by portable clients.
         case "${COMP_WORDS[2]}" in

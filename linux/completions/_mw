@@ -288,7 +288,7 @@ _mw() {
         hermes) ;;
       esac
       if (( CURRENT == 3 )); then
-        _values 'target' claude claude-code hermes rho codex cursor gemini
+        _values 'target' claude claude-code hermes rho codex cursor gemini delphin
       fi
       ;;
     sync-mempalace)
