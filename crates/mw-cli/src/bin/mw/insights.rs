@@ -48,6 +48,20 @@ struct Activity {
     tools: BTreeMap<String, usize>,
 }
 
+/// Returns the bare program name from a command word, so `C:\tools\git.exe`
+/// and `npm.cmd` match the same names as `git` and `npm`. Only Windows
+/// executable suffixes are stripped and case-folded; Unix names are untouched.
+fn program_name(word: &str) -> String {
+    let base = word.rsplit(['/', '\\']).next().unwrap_or("");
+    let lower = base.to_ascii_lowercase();
+    for ext in [".exe", ".cmd", ".bat"] {
+        if let Some(stem) = lower.strip_suffix(ext) {
+            return stem.to_string();
+        }
+    }
+    base.to_string()
+}
+
 fn counts(items: &BTreeMap<String, usize>) -> String {
     let mut entries: Vec<_> = items.iter().collect();
     entries.sort_by_key(|(_, n)| std::cmp::Reverse(**n));
@@ -94,15 +108,10 @@ fn recap(conn: &Connection, flag: Option<&str>) -> rusqlite::Result<()> {
                 *group.agents.entry(agent).or_default() += 1;
                 let command: String = row.get(4)?;
                 let mut words = command.split_whitespace();
-                let program = words
-                    .next()
-                    .unwrap_or("")
-                    .rsplit(['/', '\\'])
-                    .next()
-                    .unwrap_or("");
+                let program = program_name(words.next().unwrap_or(""));
                 // Summarize common tasks without printing arbitrary shell arguments.
                 let arg: Option<String> = row.get(5)?;
-                let task = match (program, words.next().or(arg.as_deref())) {
+                let task = match (program.as_str(), words.next().or(arg.as_deref())) {
                     ("git", Some("commit")) => "commit attempts",
                     ("git", _) => "version control",
                     ("cargo" | "npm" | "pnpm" | "yarn" | "go", Some("test")) | ("pytest", _) => {
