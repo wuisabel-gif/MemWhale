@@ -886,13 +886,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
     const ANYWHERE_FA: [(&str, &[&str]); 4] = [
         (
             "preference",
-            &[
-                "ترجیح می دهم",
-                "ترجیح میدم",
-                "من همیشه ",
-                "من هرگز ",
-                "از این به بعد ",
-            ],
+            &["ترجیح می دهم", "ترجیح میدم", "از این به بعد "],
         ),
         (
             "profile",
@@ -1027,7 +1021,10 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
             _ => false,
         };
         if ends {
-            sentences.push(&text[start..at]);
+            // Use the actual delimiter before trimming whitespace from the sentence.
+            if !matches!(mark, '?' | '？' | '؟') {
+                sentences.push(&text[start..at]);
+            }
             start = at + mark.len_utf8();
         }
     }
@@ -1049,11 +1046,6 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         };
         if !(min_length..=240).contains(&length) || sentence.starts_with(['<', '/', '$', '#', '|'])
         {
-            continue;
-        }
-        // The split dropped the mark, so look at what followed the sentence.
-        let end = sentence.as_ptr() as usize - text.as_ptr() as usize + sentence.len();
-        if text[end..].starts_with(['?', '？', '؟']) {
             continue;
         }
         // A Japanese or Korean question often ends in a particle or a verb
@@ -1088,6 +1080,18 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         // A Persian yes/no question opened with "آیا " is still a question even
         // when typed with a full stop instead of "؟".
         if opener.starts_with("آیا ") {
+            continue;
+        }
+        // Frequency alone also describes recurring failures. Only keep
+        // these openers when the sentence ends with an instruction.
+        if ["همیشه ", "هرگز ", "هیچ وقت "]
+            .iter()
+            .any(|word| opener.starts_with(word))
+            && !matches!(
+                opener.split_whitespace().last(),
+                Some("کن" | "نکن" | "کنید" | "نکنید" | "بده" | "نده" | "بگیر" | "نگیر")
+            )
+        {
             continue;
         }
         let kind = OPENINGS
@@ -2363,6 +2367,17 @@ mod tests {
         // Questions with the Persian question mark and with leading "آیا ".
         assert!(candidates("آیا تصمیم گرفتیم از SQLite استفاده کنیم؟").is_empty());
         assert!(candidates("آیا تصمیم گرفتیم از SQLite استفاده کنیم.").is_empty());
+        assert!(candidates("ترجیح می‌دهم پیام‌های کامیت کوتاه باشند ؟").is_empty());
+        assert!(candidates("من همیشه این خطا را دریافت می‌کنم.").is_empty());
+        assert!(candidates("همیشه این خطا را دریافت می‌کنم.").is_empty());
+        assert!(candidates("من هرگز موفق به نصب این برنامه نشدم.").is_empty());
+        assert_eq!(
+            candidates(
+                "ترجیح می‌دهم پیام‌های کامیت کوتاه باشند ؟ تصمیم گرفتیم از SQLite استفاده کنیم."
+            )
+            .len(),
+            1
+        );
         // A one-off request and debugging talk (including mid-sentence "هرگز").
         assert!(candidates("لطفاً خطای این فایل را برطرف کن و دوباره تست بگیر.").is_empty());
         assert!(candidates("من یک خطا در این ماژول پیدا کردم که باید بررسی شود.").is_empty());
