@@ -10,7 +10,7 @@ Register-ArgumentCompleter -Native -CommandName mw -ScriptBlock {
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo
 export import push pull snapshot context agent ask search explain link unlink links
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case
-compare timeline recall recipe retention contradictions
+compare timeline recall recipe retention contradictions recap health preview onboard
 --live --autosave --notes --shell --version --help
 '@ -split '\s+'
 
@@ -18,6 +18,10 @@ compare timeline recall recipe retention contradictions
         $choices = $commands
     } elseif ($before.Count -eq 2) {
         $choices = switch ($before[1].Extent.Text) {
+            'recap'     { '--yesterday', '--week' }
+            'health'    { '--json' }
+            'preview'   { 'get_context', 'recent_errors', 'search_memory', 'similar_failures', 'stats' }
+            'ask'       { '--preview', '--no-open', '--chat', '--session' }
             'hooks'     { 'install', 'uninstall', 'remove', 'status' }
             'global'    { 'on', 'off', 'status' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }

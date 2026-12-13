@@ -9,6 +9,10 @@
 _mw() {
   local -a subcmds
   subcmds=(
+    'recap:summarize today’s local activity'
+    'health:review stale, duplicate and conflicting memories'
+    'preview:inspect an MCP response locally'
+    'onboard:detect agents and show setup commands'
     'list:list recorded sessions'
     'show:print the full transcript of a session'
     'mark:bookmark the current debugging moment'
@@ -107,6 +111,15 @@ _mw() {
         )
         _describe -t commands 'contradictions subcommand' contradiction_subcmds
       fi
+      ;;
+    recap)
+      _arguments '(--week)--yesterday[previous local day]' '(--yesterday)--week[last seven local dates]'
+      ;;
+    health)
+      _arguments '--json[emit machine-readable results]'
+      ;;
+    preview)
+      _arguments '1:tool:(get_context recent_errors search_memory similar_failures stats)'
       ;;
     timeline)
       _arguments \

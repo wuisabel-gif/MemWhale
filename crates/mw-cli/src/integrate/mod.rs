@@ -18,25 +18,7 @@ pub(crate) const SKILL: &str = include_str!("../../integrate/SKILL.md");
 /// `mw doctor`, with what the database shows each client actually captured
 /// when `conn` is available.
 pub fn render_doctor_reports(mcp_stdio_ok: bool, conn: Option<&rusqlite::Connection>) -> String {
-    let mut reports = vec![
-        claude::doctor_report(mcp_stdio_ok),
-        rho::doctor_report(mcp_stdio_ok),
-        capture_doctor::doctor_report("Codex", "codex", "codex --capture", ".codex", mcp_stdio_ok),
-        capture_doctor::doctor_report(
-            "Cursor",
-            "cursor",
-            "cursor --capture",
-            ".cursor",
-            mcp_stdio_ok,
-        ),
-        capture_doctor::doctor_report(
-            "Gemini CLI",
-            "gemini",
-            "gemini --capture",
-            ".gemini",
-            mcp_stdio_ok,
-        ),
-    ];
+    let mut reports = inspect_clients(mcp_stdio_ok);
     if let Some(conn) = conn {
         for report in reports.iter_mut().filter(|r| r.detected) {
             report.observed = observed(conn, report.client);
@@ -71,6 +53,63 @@ fn observed(conn: &rusqlite::Connection, agent: &str) -> Option<report::Observed
         recent,
         with_exit,
     })
+}
+
+fn inspect_clients(mcp_stdio_ok: bool) -> Vec<report::IntegrationReport> {
+    vec![
+        claude::doctor_report(mcp_stdio_ok),
+        rho::doctor_report(mcp_stdio_ok),
+        capture_doctor::doctor_report("Codex", "codex", "codex --capture", ".codex", mcp_stdio_ok),
+        capture_doctor::doctor_report(
+            "Cursor",
+            "cursor",
+            "cursor --capture",
+            ".cursor",
+            mcp_stdio_ok,
+        ),
+        capture_doctor::doctor_report(
+            "Gemini CLI",
+            "gemini",
+            "gemini --capture",
+            ".gemini",
+            mcp_stdio_ok,
+        ),
+    ]
+}
+
+/// Suggest explicit installation commands without touching client configuration.
+pub fn onboard() {
+    println!("Detected agents · choose one command to grant MemoryWhale tool access");
+    let mut found = false;
+    for client in inspect_clients(false).into_iter().filter(|r| r.detected) {
+        found = true;
+        if matches!(client.mcp, report::McpStatus::Configured { .. }) {
+            println!(
+                "  {:14} MCP already configured · verify with mw doctor",
+                client.title
+            );
+            continue;
+        }
+        let features = match client.client {
+            "claude" | "rho" => "MCP, capture hook and skill",
+            _ => "MCP only",
+        };
+        println!(
+            "  {:14} mw integrate {:9}  {features}",
+            client.title, client.client
+        );
+    }
+    if files::command_on_path("hermes")
+        || std::env::var_os("HERMES_HOME").is_some_and(|s| !s.is_empty())
+        || crate::home_dir().is_some_and(|h| h.join(".hermes").is_dir())
+    {
+        println!("  Hermes         mw integrate hermes     MCP only");
+        found = true;
+    }
+    if !found {
+        println!("  No supported client detected. Try mw --help for manual integration options.");
+    }
+    println!("No settings changed. Run mw preview to inspect a context response, or mw doctor to check existing connections.");
 }
 
 #[cfg(test)]

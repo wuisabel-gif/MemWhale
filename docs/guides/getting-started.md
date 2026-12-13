@@ -56,7 +56,8 @@ sensitive environments.
 
 ### PowerShell tab completion
 
-Save [mw-completion.ps1](../../crates/mw-cli/shell/mw-completion.ps1) to a
+Use the `mw-completion.ps1` file at the root of the Windows zip, or save
+[mw-completion.ps1](../../crates/mw-cli/shell/mw-completion.ps1) to a
 permanent location. Add this line to your PowerShell profile (`$PROFILE`),
 using the path where you saved the file. Keep the dot and space at the start.
 
@@ -68,6 +69,12 @@ Open a new PowerShell window, type `mw sea`, and press Tab to complete
 `mw search`. Completion works independently of command capture.
 
 ## 5. Connect an agent
+
+Run `mw onboard` to see which clients MemoryWhale detects. Run `mw preview`
+to inspect the local context an agent could request before you choose an
+integration. Neither command connects an agent. See the
+[daily review and setup commands](../reference/cli.md#daily-review-and-agent-setup)
+for scoped previews, `mw recap` and `mw health`.
 
 Follow the [agent-memory guide](agent-memory.md) and select a verified client
 from the [integration matrix](../../integrations/README.md). To give the

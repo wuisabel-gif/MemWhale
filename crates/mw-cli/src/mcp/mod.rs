@@ -32,6 +32,25 @@ impl RpcError {
     }
 }
 
+/// Use the actual MCP text renderer. New tools must opt in after review.
+pub fn preview(name: &str, args: &Value) -> Result<String, String> {
+    if !matches!(
+        name,
+        "recent_errors" | "search_memory" | "get_context" | "similar_failures" | "stats"
+    ) {
+        return Err("preview supports only get_context, search_memory, recent_errors, similar_failures and stats".into());
+    }
+    if !args.is_object() {
+        return Err("tool arguments must be a JSON object".into());
+    }
+    let dir = crate::data_dir()?;
+    if !dir.exists() {
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        crate::restrict_path_permissions(&dir, true)?;
+    }
+    call_tool(name, args, None)
+}
+
 pub fn tool_names() -> Vec<String> {
     TOOL_NAMES.iter().map(|name| (*name).to_string()).collect()
 }
