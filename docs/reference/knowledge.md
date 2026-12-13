@@ -37,6 +37,12 @@ To import one file or folder, name it:
 mw knowledge import ~/Downloads/my-export.zip
 ```
 
+MemoryWhale reads ZIP files directly, one `conversations*.json` entry at a
+time. Each entry may contain up to 1 GiB of uncompressed data. Oversized,
+encrypted or damaged conversation entries count as unreadable. Other entries
+can still import. For a larger conversation file, unpack it and import the
+JSON file directly.
+
 Only what you typed is read. Assistant replies, tool output, and text a client
 adds to your turn are skipped, and so are questions, code blocks, and long
 pasted text. A sentence that still looks like it holds a secret after masking

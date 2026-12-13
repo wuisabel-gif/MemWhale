@@ -1377,8 +1377,7 @@ pub fn import_messages(
     Ok(())
 }
 
-/// The `conversations*.json` documents inside a chat export: a `.zip` as
-/// downloaded, the unpacked folder, or the JSON file itself.
+/// Conversation documents from an unpacked folder or a plain JSON file.
 fn export_documents(path: &Path) -> Vec<String> {
     if path.is_dir() {
         return std::fs::read_dir(path)
@@ -1388,9 +1387,6 @@ fn export_documents(path: &Path) -> Vec<String> {
             .filter(|entry| is_conversations_entry(&entry.file_name().to_string_lossy()))
             .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
             .collect();
-    }
-    if path.extension().is_some_and(|ext| ext == "zip") {
-        return zip_documents(path, MAX_EXPORT_ENTRY_BYTES);
     }
     std::fs::read_to_string(path).into_iter().collect()
 }
@@ -1412,36 +1408,60 @@ fn open_zip(path: &Path) -> Option<zip::ZipArchive<BufReader<std::fs::File>>> {
     zip::ZipArchive::new(BufReader::new(file)).ok()
 }
 
-/// The `conversations*.json` entries of the zip at `path`, each at most
-/// `max_bytes` unpacked. An archive that cannot be opened gives none; an
-/// entry that is too large, encrypted, or fails to unpack is left out.
-fn zip_documents(path: &Path, max_bytes: u64) -> Vec<String> {
+fn import_document(
+    conn: &Connection,
+    document: &[u8],
+    report: &mut ImportReport,
+) -> Result<(), String> {
+    match serde_json::from_slice::<Value>(document) {
+        Ok(value) => import_messages(conn, &chat_export_messages(&value), "data-export", report),
+        Err(_) => {
+            report.unreadable += 1;
+            Ok(())
+        }
+    }
+}
+
+/// Import before opening the next entry so unpacked documents never accumulate.
+/// Inspect names first so unreadable conversation files count, but unrelated files do not.
+fn import_zip(
+    conn: &Connection,
+    path: &Path,
+    report: &mut ImportReport,
+    max_bytes: u64,
+) -> Result<(), String> {
     let Some(mut archive) = open_zip(path) else {
-        return Vec::new();
+        report.unreadable += 1;
+        return Ok(());
     };
-    let mut documents = Vec::new();
+    let mut found = false;
     for index in 0..archive.len() {
+        if !archive
+            .name_for_index(index)
+            .is_some_and(|name| name.is_ok_and(|name| is_conversations_entry(&name)))
+        {
+            continue;
+        }
+        found = true;
         let Ok(entry) = archive.by_index(index) else {
+            report.unreadable += 1;
             continue;
         };
-        if !entry.is_file()
-            || !entry.name().is_ok_and(|name| is_conversations_entry(&name))
-            || entry.size() > max_bytes
-        {
-            continue;
-        }
         let mut bytes = Vec::new();
-        if entry.take(max_bytes + 1).read_to_end(&mut bytes).is_err()
+        if !entry.is_file()
+            || entry.size() > max_bytes
+            || entry.take(max_bytes + 1).read_to_end(&mut bytes).is_err()
             || bytes.len() as u64 > max_bytes
         {
+            report.unreadable += 1;
             continue;
         }
-        documents.push(match String::from_utf8(bytes) {
-            Ok(text) => text,
-            Err(err) => String::from_utf8_lossy(err.as_bytes()).into_owned(),
-        });
+        import_document(conn, &bytes, report)?;
     }
-    documents
+    if !found {
+        report.unreadable += 1;
+    }
+    Ok(())
 }
 
 /// A Claude Code or Codex transcript: plain `.jsonl`, or a Codex rollout
@@ -1629,17 +1649,15 @@ fn import_path_with<F: FnMut(&Path) -> String>(
         }
         return Ok(());
     }
+    if !path.is_dir() && path.extension().is_some_and(|ext| ext == "zip") {
+        return import_zip(conn, path, report, MAX_EXPORT_ENTRY_BYTES);
+    }
     let documents = export_documents(path);
     if documents.is_empty() {
         report.unreadable += 1;
     }
     for document in documents {
-        match serde_json::from_str::<Value>(&document) {
-            Ok(value) => {
-                import_messages(conn, &chat_export_messages(&value), "data-export", report)?
-            }
-            Err(_) => report.unreadable += 1,
-        }
+        import_document(conn, document.as_bytes(), report)?;
     }
     Ok(())
 }
@@ -2448,10 +2466,11 @@ mod tests {
         zip.add_directory("export/", deflated).unwrap();
         zip.start_file("export/conversations.json", deflated)
             .unwrap();
-        zip.write_all(b"[\"kept\"]").unwrap();
+        zip.write_all(br#"[{"conversation_id":"g1","mapping":{"a":{"message":{"author":{"role":"user"},"content":{"parts":["I work at a robotics lab."]}}}}}]"#).unwrap();
         zip.start_file("export/conversations-002.json", deflated)
             .unwrap();
-        zip.write_all(&[b' '; 200]).unwrap();
+        zip.write_all(&[b' '; 500]).unwrap();
+        zip.write_all(b"[]").unwrap();
         zip.start_file("export/conversations-003.json", stored)
             .unwrap();
         zip.write_all(b"[\"damaged\"]").unwrap();
@@ -2467,13 +2486,18 @@ mod tests {
         bytes[at] = b'D';
         std::fs::write(&path, bytes).unwrap();
 
-        assert_eq!(zip_documents(&path, 100), ["[\"kept\"]"]);
-        assert_eq!(zip_documents(&path, 1000).len(), 2);
+        let conn = store();
+        let mut mixed = ImportReport::default();
+        import_zip(&conn, &path, &mut mixed, 256).unwrap();
+        assert_eq!(mixed.unreadable, 2); // oversized and damaged
+        assert_eq!(mixed.proposed_total(), 1);
+        let mut repeated = ImportReport::default();
+        import_path(&conn, &path, &mut repeated).unwrap();
+        assert_eq!(repeated.unreadable, 1); // only the damaged entry
+        assert_eq!(repeated.already_known, 1);
 
         let corrupt = dir.join("corrupt.zip");
         std::fs::write(&corrupt, b"PK\x03\x04 truncated").unwrap();
-        assert!(zip_documents(&corrupt, 1000).is_empty());
-        let conn = store();
         let mut report = ImportReport::default();
         import_path(&conn, &corrupt, &mut report).unwrap();
         assert_eq!(report.unreadable, 1);
