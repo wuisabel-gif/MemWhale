@@ -40,6 +40,23 @@ def environment_names() -> set:
 
 
 class EnvironmentReference(unittest.TestCase):
+    def test_exclusions_still_exist(self):
+        for relative_path, markers in TEST_MARKERS.items():
+            path = CRATES / relative_path
+            self.assertTrue(
+                path.is_file(),
+                f"{relative_path}: drop stale exclusion for "
+                f"{', '.join(sorted(markers))}; file does not exist",
+            )
+            literals = set(LITERAL.findall(path.read_text(encoding="utf8")))
+            for marker in sorted(markers):
+                with self.subTest(file=relative_path, marker=marker):
+                    self.assertIn(
+                        marker,
+                        literals,
+                        f"{relative_path}: drop stale exclusion for {marker}",
+                    )
+
     def test_reference_lists_every_variable(self):
         names = environment_names()
         self.assertTrue(names, "No environment variable literals found under crates/")
