@@ -571,6 +571,9 @@ fn print_help() {
     );
 }
 
+const INTEGRATE_USAGE: &str =
+    "usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)";
+
 fn integrate_cmd(args: &[String]) -> Result<(), String> {
     let capture_client = args
         .first()
@@ -611,11 +614,9 @@ fn integrate_cmd(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some(other) => Err(format!(
-            "unsupported integration {other:?}; usage: mw integrate claude|rho|codex|cursor|hermes|delphin (see mw --help)"
+            "unsupported integration {other:?}; {INTEGRATE_USAGE}"
         )),
-        None => Err(
-            "usage: mw integrate claude|rho|codex|cursor|hermes|delphin (see mw --help)".to_string(),
-        ),
+        None => Err(INTEGRATE_USAGE.to_string()),
     }
 }
 
