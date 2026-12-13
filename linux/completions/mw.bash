@@ -18,12 +18,23 @@ _mw_complete() {
 list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
-compare timeline recall recipe retention contradictions \
+compare timeline recall recipe retention contradictions recap health preview onboard \
 --live --autosave --notes --version --help" -- "$cur") )
     return
   fi
 
   case "${COMP_WORDS[1]}" in
+    recap|health|preview)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        local options
+        case "${COMP_WORDS[1]}" in
+          recap) options="--yesterday --week" ;;
+          health) options="--json" ;;
+          preview) options="get_context recent_errors search_memory similar_failures stats" ;;
+        esac
+        COMPREPLY=( $(compgen -W "$options" -- "$cur") )
+      fi
+      ;;
     recipe)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "save list show copy" -- "$cur") )
@@ -267,7 +278,7 @@ compare timeline recall recipe retention contradictions \
       case "$prev" in
         --chat) COMPREPLY=( $(compgen -W "chatgpt claude gemini" -- "$cur") ); return ;;
       esac
-      COMPREPLY=( $(compgen -W "--chat --session --no-open" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--chat --session --no-open --preview" -- "$cur") )
       ;;
     export)
       COMPREPLY=( $(compgen -W "project:" -- "$cur") )

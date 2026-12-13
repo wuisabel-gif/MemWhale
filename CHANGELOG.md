@@ -3,6 +3,19 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.40.0] — Know Your Memory — December 12, 2026
+
+Product `0.40.0`; `memorywhale-core` `0.14.1`; SQLite schema `17`.
+
+See [release notes](docs/releases/0.40.0.md).
+
+- Review local activity with `mw recap`, including yesterday and seven-day summaries.
+- Inspect older notes, duplicates and possible conflicts with `mw health` or `mw health --json`.
+- Discover agent setup commands with `mw onboard` and inspect local responses with `mw preview`.
+- Preview an entire debugging prompt with `mw ask --preview` before copying it.
+- Exclude unapproved, stale and superseded lessons from context, ask and git-fix.
+- Ship optional PowerShell completion in Windows archives and check helper flags and environment documentation in CI.
+
 ## [0.39.1] — One Window at a Time — December 11, 2026
 
 Product `0.39.1`; `memorywhale-core` `0.14.1` (unchanged); SQLite schema `17` (unchanged).
