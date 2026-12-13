@@ -6227,7 +6227,8 @@ fn context_cmd(args: &[String]) -> Result<(), String> {
     let mut stmt = conn
         .prepare(
             "SELECT label, created_at FROM bookmarks
-             WHERE ?1 IS NULL OR label LIKE ?1
+             WHERE approved = 1 AND status = 'active'
+               AND (?1 IS NULL OR label LIKE ?1)
              ORDER BY id DESC LIMIT ?2",
         )
         .map_err(|err| format!("failed to prepare notes query: {err}"))?;
