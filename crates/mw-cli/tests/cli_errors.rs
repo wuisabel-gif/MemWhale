@@ -90,6 +90,49 @@ fn integrate_unknown_client_lists_all_clients_including_gemini() {
 }
 
 #[test]
+fn context_rejects_negative_limit() {
+    mw_fails(
+        &["context", "--limit", "-1"],
+        "--limit must be a non-negative integer",
+    );
+    mw_fails(
+        &["context", "--limit", "-42"],
+        "--limit must be a non-negative integer",
+    );
+}
+
+#[test]
+fn context_limit_needs_a_number() {
+    mw_fails(&["context", "--limit"], "--limit requires a number");
+}
+
+#[test]
+fn context_accepts_positive_and_zero_limit() {
+    for limit in ["1", "0"] {
+        let data_dir = std::env::temp_dir().join(format!(
+            "mw-cli-errors-context-limit-{limit}-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&data_dir);
+        let output = Command::new(env!("CARGO_BIN_EXE_mw"))
+            .args(["context", "--limit", limit])
+            .env("MEMORYWHALE_DATA_DIR", &data_dir)
+            .output()
+            .expect("run mw");
+        assert!(
+            output.status.success(),
+            "mw context --limit {limit} failed: {output:?}"
+        );
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        assert!(
+            stdout.contains("## Recent failed commands"),
+            "limit {limit} stdout lacks digest: {stdout}"
+        );
+        let _ = std::fs::remove_dir_all(&data_dir);
+    }
+}
+
+#[test]
 fn import_needs_a_bundle_path() {
     mw_fails(
         &["import"],

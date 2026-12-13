@@ -6072,7 +6072,7 @@ fn turns_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn context_cmd(args: &[String]) -> Result<(), String> {
+fn parse_context_args(args: &[String]) -> Result<(Option<String>, bool, i64), String> {
     let mut project: Option<String> = None;
     let mut last_error = false;
     let mut limit: i64 = 8;
@@ -6081,15 +6081,25 @@ fn context_cmd(args: &[String]) -> Result<(), String> {
         match arg.as_str() {
             "--last-error" => last_error = true,
             "--limit" => {
-                limit = iter
+                let value = iter
                     .next()
-                    .and_then(|v| v.parse().ok())
                     .ok_or_else(|| "--limit requires a number".to_string())?;
+                limit = value
+                    .parse()
+                    .map_err(|_| "--limit requires a number".to_string())?;
+                if limit < 0 {
+                    return Err("--limit must be a non-negative integer".to_string());
+                }
             }
             other if other.starts_with("project:") => project = Some(other.to_string()),
             other => return Err(format!("unexpected argument {other:?}; run mw --help")),
         }
     }
+    Ok((project, last_error, limit))
+}
+
+fn context_cmd(args: &[String]) -> Result<(), String> {
+    let (project, last_error, limit) = parse_context_args(args)?;
     let like = project.as_ref().map(|p| format!("%{p}%"));
     let conn = open_session_db()?;
 
@@ -7599,6 +7609,31 @@ mod tests {
             "recipe kept"
         );
         assert_eq!(count("SELECT COUNT(*) FROM command_recipe_sources"), 0);
+    }
+
+    #[test]
+    fn context_args_reject_negative_limit() {
+        let args = vec!["--limit".to_string(), "-1".to_string()];
+        let err = parse_context_args(&args).unwrap_err();
+        assert!(err.contains("--limit"), "{err}");
+        assert!(err.contains("non-negative"), "{err}");
+    }
+
+    #[test]
+    fn context_args_accept_positive_and_zero_limit_and_default() {
+        let positive = vec!["--limit".to_string(), "1".to_string()];
+        assert_eq!(parse_context_args(&positive).unwrap(), (None, false, 1));
+        let zero = vec!["--limit".to_string(), "0".to_string()];
+        assert_eq!(parse_context_args(&zero).unwrap(), (None, false, 0));
+        let default: Vec<String> = Vec::new();
+        assert_eq!(parse_context_args(&default).unwrap(), (None, false, 8));
+    }
+
+    #[test]
+    fn context_args_reject_missing_limit_value() {
+        let args = vec!["--limit".to_string()];
+        let err = parse_context_args(&args).unwrap_err();
+        assert!(err.contains("--limit requires a number"), "{err}");
     }
 
     #[test]
