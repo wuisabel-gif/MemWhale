@@ -44,11 +44,11 @@ is not stored. Running the import again proposes nothing it has seen before,
 including statements you rejected.
 
 Extraction uses fixed sentence patterns in English, Simplified and
-Traditional Chinese, Japanese, Korean, and Spanish. It recognizes `。`, `！`, and `？` sentence endings.
+Traditional Chinese, Japanese, Korean, Spanish, and Persian. It recognizes `。`, `！`, `？`, and `؟` sentence endings.
 Chinese, Japanese, and Korean statements use a 10-character minimum because
 they convey more per character; the minimum for other languages is 20. A
 Japanese or Korean sentence that ends as a question (`か`, `かな`, `까요`,
-`습니까`) is skipped even without a question mark. The extractor favors a short review queue
+`습니까`) or a Persian sentence that opens with `آیا` is skipped even without a question mark. The extractor favors a short review queue
 over finding everything, and it will miss statements phrased another way. The
 curated Claude Code memory files are the richest source.
 
