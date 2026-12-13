@@ -96,6 +96,11 @@ def main():
         check("[command · claude]" in run("mw", "search", "agent:claude"), "Claude provenance missing")
         check("[command · rho]" in run("mw", "search", "agent:rho"), "Rho provenance missing")
         check("[command · terminal]" in run("mw", "search", "agent:terminal"), "terminal provenance missing")
+        check("claude" in run("mw", "recap", "--week"), "missing activity summary")
+        check(json.loads(run("mw", "health", "--json"))["active_notes"] == 0, "unexpected notes")
+        check("No settings changed" in run("mw", "onboard"), "onboarding summary missing")
+        check("Help me debug" in run("mw", "ask", "--preview"), "missing ask preview")
+        check(run("mw", "preview", "stats").strip(), "missing MCP preview")
         # closing(): sqlite3's own context manager commits but leaves the file
         # open, and Windows cannot delete the temp store while it is open.
         with closing(sqlite3.connect(data / "memorywhale.sqlite3")) as conn:

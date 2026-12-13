@@ -45,7 +45,8 @@ you're working from a source checkout instead, prefix any command with
 ### See what happened today
 
 Run `mw recap` to group activity by working directory for the current local
-calendar day. It counts sessions started, recorded conversation turns,
+calendar day. Use `mw recap --yesterday` for the preceding local date or
+`mw recap --week` for today and the six previous dates. It counts sessions started, recorded conversation turns,
 commands and nonzero exits. Command counts are broken down by agent and by
 common activities such as testing, building and version control. Task labels
 are guesses from the program and subcommand. Older commands without an
@@ -61,6 +62,12 @@ The conflict section combines pending and confirmed flags with possible
 conflicts among the newest 100 active notes. It looks for shared terms
 and a difference in negation, so review each pair in context. Rejected
 pairs stay dismissed. Each section shows up to ten results.
+
+For scripts, `mw health --json` returns all results without note text.
+`potentially_stale_ids` and `duplicate_groups` use memory IDs. Each entry
+in `conflicts` gives both IDs, a status and a nullable `flag_id`. A
+`possible` pair has no stored flag. `active_notes` and `scanned_notes`
+give the total approved active count and the size of the conflict scan.
 
 Use `mw explain <id>` to inspect a memory. Running the suggested
 `mw contradictions <a> <b>` command records a candidate for review.

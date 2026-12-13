@@ -248,3 +248,8 @@ complete -c mw -f -n '__mw_search' -a 'tag:' -d 'tag filter'
 complete -c mw -f -n '__mw_search' -a 'after:' -d 'after YYYY-MM-DD'
 complete -c mw -f -n '__mw_search' -a 'before:' -d 'before YYYY-MM-DD'
 complete -c mw -f -n '__mw_search' -a 'limit:' -d 'result limit'
+
+complete -c mw -n '__fish_seen_subcommand_from recap' -l yesterday -d 'previous local day'
+complete -c mw -n '__fish_seen_subcommand_from recap' -l week -d 'last seven local dates'
+complete -c mw -n '__fish_seen_subcommand_from health' -l json -d 'emit machine-readable results'
+complete -c mw -f -n '__fish_seen_subcommand_from preview; and __mw_no_sub_of get_context recent_errors search_memory similar_failures stats' -a 'get_context recent_errors search_memory similar_failures stats'

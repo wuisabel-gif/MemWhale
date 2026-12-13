@@ -18,6 +18,10 @@ compare timeline recall recipe retention contradictions recap health preview onb
         $choices = $commands
     } elseif ($before.Count -eq 2) {
         $choices = switch ($before[1].Extent.Text) {
+            'recap'     { '--yesterday', '--week' }
+            'health'    { '--json' }
+            'preview'   { 'get_context', 'recent_errors', 'search_memory', 'similar_failures', 'stats' }
+            'ask'       { '--preview', '--no-open', '--chat', '--session' }
             'hooks'     { 'install', 'uninstall', 'remove', 'status' }
             'global'    { 'on', 'off', 'status' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }

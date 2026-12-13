@@ -3,7 +3,6 @@ use chrono::{Local, Utc};
 use memorywhale_core::sqlite::{encode_id, Source};
 use rusqlite::Connection;
 use std::collections::{BTreeMap, HashSet};
-use std::io::{IsTerminal, Write};
 
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     let cmd = args[0].as_str();
@@ -16,36 +15,26 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             .map_err(|e| format!("invalid tool arguments: {e}"))?;
         let text = memorywhale_cli::mcp::preview(tool, &params)?;
         eprintln!("Local preview of {tool} · may contain private data · nothing sent");
-        if std::io::stdout().is_terminal() {
-            // Never interpret terminal control codes from captured output.
-            let mut safe = String::new();
-            for c in text.chars() {
-                if c.is_control() && !matches!(c, '\n' | '\t') {
-                    safe.extend(c.escape_default());
-                } else {
-                    safe.push(c);
-                }
-            }
-            println!("{safe}");
+        return super::print_preview(&text);
+    }
+    let flag = args.get(1).map(String::as_str);
+    match (cmd, flag) {
+        ("recap", None | Some("--yesterday" | "--week")) | ("health", None | Some("--json"))
+            if args.len() <= 2 => {}
+        ("onboard", None) => {
+            memorywhale_cli::integrate::onboard();
             return Ok(());
         }
-        return std::io::stdout()
-            .write_all(text.as_bytes())
-            .map_err(|e| e.to_string());
-    }
-    if args.len() != 1 {
-        return Err(format!("usage: mw {cmd}"));
-    }
-    if cmd == "onboard" {
-        memorywhale_cli::integrate::onboard();
-        return Ok(());
+        ("recap", _) => return Err("usage: mw recap [--yesterday | --week]".into()),
+        ("health", _) => return Err("usage: mw health [--json]".into()),
+        _ => return Err("usage: mw onboard".into()),
     }
     let mut conn = super::open_session_db()?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
     if cmd == "recap" {
-        recap(&tx).map_err(|e| e.to_string())
+        recap(&tx, flag).map_err(|e| e.to_string())
     } else {
-        health(&tx)
+        health(&tx, flag.is_some())
     }
 }
 
@@ -69,13 +58,21 @@ fn counts(items: &BTreeMap<String, usize>) -> String {
         .join(", ")
 }
 
-fn recap(conn: &Connection) -> rusqlite::Result<()> {
-    let today = Local::now().date_naive().to_string();
+fn recap(conn: &Connection, flag: Option<&str>) -> rusqlite::Result<()> {
+    let today = Local::now().date_naive();
+    let (start, end) = match flag {
+        Some("--week") => (today - chrono::Days::new(6), today),
+        Some("--yesterday") => {
+            let day = today - chrono::Days::new(1);
+            (day, day)
+        }
+        _ => (today, today),
+    };
     let mut stmt = conn.prepare(
-        "SELECT cwd, 'session', NULL, NULL, NULL, NULL FROM sessions WHERE date(started_at,'localtime')=?1
-         UNION ALL SELECT cwd, 'turn', NULL, NULL, NULL, NULL FROM agent_turns WHERE date(ts,'localtime')=?1
-         UNION ALL SELECT cwd, 'run', agent, exit_code, command, CAST(json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[1]') AS TEXT) FROM command_runs WHERE date(created_at,'localtime')=?1")?;
-    let mut rows = stmt.query([&today])?;
+        "SELECT cwd, 'session', NULL, NULL, NULL, NULL FROM sessions WHERE date(started_at,'localtime') BETWEEN ?1 AND ?2
+         UNION ALL SELECT cwd, 'turn', NULL, NULL, NULL, NULL FROM agent_turns WHERE date(ts,'localtime') BETWEEN ?1 AND ?2
+         UNION ALL SELECT cwd, 'run', agent, exit_code, command, CAST(json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[1]') AS TEXT) FROM command_runs WHERE date(created_at,'localtime') BETWEEN ?1 AND ?2")?;
+    let mut rows = stmt.query([start.to_string(), end.to_string()])?;
     let mut groups = BTreeMap::<String, Activity>::new();
     while let Some(row) = rows.next()? {
         let cwd = row
@@ -121,9 +118,13 @@ fn recap(conn: &Connection) -> rusqlite::Result<()> {
             }
         }
     }
-    println!("Daily recap · {today} · local time");
+    if start == end {
+        println!("Daily recap · {start} · local time");
+    } else {
+        println!("Weekly recap · {start} through {end} · local time");
+    }
     if groups.is_empty() {
-        println!("No activity recorded today.");
+        println!("No activity recorded for this period.");
     }
     for (cwd, a) in groups {
         println!(
@@ -181,7 +182,15 @@ fn snippet(text: &str) -> String {
         .collect()
 }
 
-fn health(conn: &Connection) -> Result<(), String> {
+#[derive(serde::Serialize)]
+struct Conflict {
+    left_id: i64,
+    right_id: i64,
+    status: String,
+    flag_id: Option<i64>,
+}
+
+fn health(conn: &Connection, json: bool) -> Result<(), String> {
     let mut notes = active_notes(conn).map_err(|e| e.to_string())?;
     notes.sort_by_key(|m| std::cmp::Reverse((m.created_at, m.id)));
     let cutoff = Utc::now() - chrono::Duration::days(90);
@@ -196,25 +205,7 @@ fn health(conn: &Connection) -> Result<(), String> {
             old.push(note);
         }
     }
-    println!("Memory health · {} active approved notes", notes.len());
-    println!("\nPotentially stale · {} older than 90 days", old.len());
-    for note in old.iter().rev().take(10) {
-        println!(
-            "  #{}  {}  {}",
-            note.id,
-            note.created_at.date_naive(),
-            snippet(&note.text)
-        );
-    }
     groups.retain(|_, ids| ids.len() > 1);
-    println!(
-        "\nDuplicate groups · {} (ignoring extra whitespace)",
-        groups.len()
-    );
-    for (label, ids) in groups.iter().take(10) {
-        println!("  {ids:?}  {}", snippet(label));
-    }
-
     let mut reviewed = HashSet::new();
     let mut conflicts = Vec::new();
     let mut stmt = conn.prepare("SELECT id,left_memory_id,right_memory_id,status FROM contradiction_flags ORDER BY id DESC").map_err(|e|e.to_string())?;
@@ -224,7 +215,12 @@ fn health(conn: &Connection) -> Result<(), String> {
             row.try_into().map_err(|e: rusqlite::Error| e.to_string())?;
         reviewed.insert((a, b));
         if matches!(status.as_str(), "pending" | "confirmed") {
-            conflicts.push(format!("#{a} ↔ #{b}  {status} flag {id}"));
+            conflicts.push(Conflict {
+                left_id: a,
+                right_id: b,
+                status,
+                flag_id: Some(id),
+            });
         }
     }
     // Bound the quadratic heuristic and never reopen a rejected pair.
@@ -235,17 +231,60 @@ fn health(conn: &Connection) -> Result<(), String> {
             if !reviewed.contains(&(a, b))
                 && memorywhale_core::contradiction::inspect(left, right).is_some()
             {
-                conflicts.push(format!("#{a} ↔ #{b}  possible · mw contradictions {a} {b}"));
+                conflicts.push(Conflict {
+                    left_id: a,
+                    right_id: b,
+                    status: "possible".into(),
+                    flag_id: None,
+                });
             }
         }
     }
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({
+                "active_notes": notes.len(),
+                "stale_after_days": 90,
+                "potentially_stale_ids": old.iter().map(|n|n.id).collect::<Vec<_>>(),
+                "duplicate_groups": groups.values().collect::<Vec<_>>(),
+                "scanned_notes": recent.len(),
+                "conflicts": conflicts
+            })
+        );
+        return Ok(());
+    }
+    println!("Memory health · {} active approved notes", notes.len());
+    println!("\nPotentially stale · {} older than 90 days", old.len());
+    for note in old.iter().rev().take(10) {
+        println!(
+            "  #{}  {}  {}",
+            note.id,
+            note.created_at.date_naive(),
+            snippet(&note.text)
+        );
+    }
+
+    println!(
+        "\nDuplicate groups · {} (ignoring extra whitespace)",
+        groups.len()
+    );
+    for (label, ids) in groups.iter().take(10) {
+        println!("  {ids:?}  {}", snippet(label));
+    }
+
     println!(
         "\nConflict candidates · {} (stored flags and scan of newest {} notes)",
         conflicts.len(),
         recent.len()
     );
     for pair in conflicts.iter().take(10) {
-        println!("  {pair}");
+        let (a, b) = (pair.left_id, pair.right_id);
+        if let Some(id) = pair.flag_id {
+            println!("  #{a} ↔ #{b}  {} flag {id}", pair.status);
+        } else {
+            println!("  #{a} ↔ #{b}  possible · mw contradictions {a} {b}");
+        }
     }
     println!("\nUp to 10 per section. Inspect with mw explain <id> or mw contradictions list. No decisions applied.");
     Ok(())
