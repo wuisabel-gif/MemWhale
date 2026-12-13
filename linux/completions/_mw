@@ -326,6 +326,7 @@ _mw() {
       _arguments \
         '--chat[which chat to open]:target:(chatgpt claude gemini)' \
         '--session[append the tail of the current session]' \
+        '--preview[print the prompt without copying or opening a browser]' \
         '--no-open[do not open the browser]'
       ;;
   esac

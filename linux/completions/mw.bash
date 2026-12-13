@@ -267,7 +267,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       case "$prev" in
         --chat) COMPREPLY=( $(compgen -W "chatgpt claude gemini" -- "$cur") ); return ;;
       esac
-      COMPREPLY=( $(compgen -W "--chat --session --no-open" -- "$cur") )
+      COMPREPLY=( $(compgen -W "--chat --session --no-open --preview" -- "$cur") )
       ;;
     export)
       COMPREPLY=( $(compgen -W "project:" -- "$cur") )
