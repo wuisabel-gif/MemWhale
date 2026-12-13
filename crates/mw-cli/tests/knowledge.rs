@@ -152,3 +152,64 @@ fn a_compressed_codex_session_still_explains_how_to_import_chat_exports() {
 
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn a_chat_export_zip_imports_without_unzip_on_path() {
+    use std::io::Write;
+
+    let home = std::env::temp_dir().join(format!("mw-knowledge-cli-zip-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let downloads = home.join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    let mut zip =
+        zip::ZipWriter::new(std::fs::File::create(downloads.join("chatgpt.zip")).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("export/conversations.json", options)
+        .unwrap();
+    zip.write_all(
+        br#"[{"conversation_id":"g1","mapping":{"a":{"message":{"author":{"role":"user"},"content":{"parts":["I work at a robotics lab."]}}}}}]"#,
+    )
+    .unwrap();
+    zip.start_file("export/user.json", options).unwrap();
+    zip.write_all(b"{}").unwrap();
+    zip.finish().unwrap();
+    let corrupt = downloads.join("corrupt.zip");
+    std::fs::write(&corrupt, b"PK\x03\x04 not really a zip").unwrap();
+    // A PATH with nothing on it: no `unzip` to fall back on.
+    let empty_path = home.join("empty-path");
+    std::fs::create_dir_all(&empty_path).unwrap();
+    let run = |args: &[&str]| {
+        let out = Command::new(env!("CARGO_BIN_EXE_mw"))
+            .env("HOME", &home)
+            .env("MEMORYWHALE_DATA_DIR", home.join("data"))
+            .env("PATH", &empty_path)
+            .args(args)
+            .output()
+            .expect("run mw");
+        (
+            out.status.success(),
+            format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            ),
+        )
+    };
+
+    // Discovery finds the export zip and passes over the corrupt one.
+    let (ok, out) = run(&["knowledge", "import"]);
+    assert!(ok, "{out}");
+    assert!(
+        out.contains("1 new statement(s) are waiting for review"),
+        "{out}"
+    );
+    assert!(out.contains("0 file(s) unreadable"), "{out}");
+
+    // Named directly, a corrupt zip is unreadable, not a failed import.
+    let (ok, out) = run(&["knowledge", "import", corrupt.to_str().unwrap()]);
+    assert!(ok, "{out}");
+    assert!(out.contains("1 file(s) unreadable"), "{out}");
+
+    let _ = std::fs::remove_dir_all(&home);
+}

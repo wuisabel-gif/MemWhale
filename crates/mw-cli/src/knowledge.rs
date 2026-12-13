@@ -11,7 +11,7 @@ use chrono::Utc;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde_json::Value;
 use std::collections::HashMap;
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 /// Create the knowledge tables if this store has never used the feature.
@@ -1460,53 +1460,91 @@ pub fn import_messages(
     Ok(())
 }
 
-/// The `conversations*.json` documents inside a chat export: a `.zip` as
-/// downloaded, the unpacked folder, or the JSON file itself.
-// ponytail: reads a zip through the system `unzip`, present on macOS and
-// Linux; add the `zip` crate if a platform without it matters.
+/// Conversation documents from an unpacked folder or a plain JSON file.
 fn export_documents(path: &Path) -> Vec<String> {
-    let named = |name: &str| {
-        let name = name.rsplit('/').next().unwrap_or(name);
-        name.starts_with("conversations") && name.ends_with(".json")
-    };
     if path.is_dir() {
         return std::fs::read_dir(path)
             .into_iter()
             .flatten()
             .filter_map(Result::ok)
-            .filter(|entry| named(&entry.file_name().to_string_lossy()))
+            .filter(|entry| is_conversations_entry(&entry.file_name().to_string_lossy()))
             .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
             .collect();
     }
-    if path.extension().is_some_and(|ext| ext == "zip") {
-        let run = |args: &[&str]| {
-            std::process::Command::new("unzip")
-                .args(args)
-                .arg(path)
-                .output()
-                .ok()
-                .filter(|out| out.status.success())
-                .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-        };
-        let Some(listing) = run(&["-Z1"]) else {
-            return Vec::new();
-        };
-        return listing
-            .lines()
-            .filter(|name| named(name))
-            .filter_map(|name| {
-                std::process::Command::new("unzip")
-                    .arg("-p")
-                    .arg(path)
-                    .arg(name)
-                    .output()
-                    .ok()
-                    .filter(|out| out.status.success())
-                    .map(|out| String::from_utf8_lossy(&out.stdout).into_owned())
-            })
-            .collect();
-    }
     std::fs::read_to_string(path).into_iter().collect()
+}
+
+/// A zip entry or file named `conversations*.json`, in any folder.
+fn is_conversations_entry(name: &str) -> bool {
+    let name = name.rsplit('/').next().unwrap_or(name);
+    name.starts_with("conversations") && name.ends_with(".json")
+}
+
+/// An export entry that unpacks to more than this is skipped, not read. A
+/// zip states sizes it does not have to honor, so the read itself stops
+/// here too. This leaves room for a long chat history and still keeps a
+/// zip bomb from filling memory.
+const MAX_EXPORT_ENTRY_BYTES: u64 = 1024 * 1024 * 1024;
+
+fn open_zip(path: &Path) -> Option<zip::ZipArchive<BufReader<std::fs::File>>> {
+    let file = std::fs::File::open(path).ok()?;
+    zip::ZipArchive::new(BufReader::new(file)).ok()
+}
+
+fn import_document(
+    conn: &Connection,
+    document: &[u8],
+    report: &mut ImportReport,
+) -> Result<(), String> {
+    match serde_json::from_slice::<Value>(document) {
+        Ok(value) => import_messages(conn, &chat_export_messages(&value), "data-export", report),
+        Err(_) => {
+            report.unreadable += 1;
+            Ok(())
+        }
+    }
+}
+
+/// Import before opening the next entry so unpacked documents never accumulate.
+/// Inspect names first so unreadable conversation files count, but unrelated files do not.
+fn import_zip(
+    conn: &Connection,
+    path: &Path,
+    report: &mut ImportReport,
+    max_bytes: u64,
+) -> Result<(), String> {
+    let Some(mut archive) = open_zip(path) else {
+        report.unreadable += 1;
+        return Ok(());
+    };
+    let mut found = false;
+    for index in 0..archive.len() {
+        if !archive
+            .name_for_index(index)
+            .is_some_and(|name| name.is_ok_and(|name| is_conversations_entry(&name)))
+        {
+            continue;
+        }
+        found = true;
+        let Ok(entry) = archive.by_index(index) else {
+            report.unreadable += 1;
+            continue;
+        };
+        let mut bytes = Vec::new();
+        if !entry.is_file()
+            || entry.size() > max_bytes
+            || entry.take(max_bytes + 1).read_to_end(&mut bytes).is_err()
+            || bytes.len() as u64 > max_bytes
+        {
+            report.unreadable += 1;
+            continue;
+        }
+        import_document(conn, &bytes, report)?;
+    }
+    if !found {
+        report.unreadable += 1;
+    }
+    Ok(())
 }
 
 /// A Claude Code or Codex transcript: plain `.jsonl`, or a Codex rollout
@@ -1694,17 +1732,15 @@ fn import_path_with<F: FnMut(&Path) -> String>(
         }
         return Ok(());
     }
+    if !path.is_dir() && path.extension().is_some_and(|ext| ext == "zip") {
+        return import_zip(conn, path, report, MAX_EXPORT_ENTRY_BYTES);
+    }
     let documents = export_documents(path);
     if documents.is_empty() {
         report.unreadable += 1;
     }
     for document in documents {
-        match serde_json::from_str::<Value>(&document) {
-            Ok(value) => {
-                import_messages(conn, &chat_export_messages(&value), "data-export", report)?
-            }
-            Err(_) => report.unreadable += 1,
-        }
+        import_document(conn, document.as_bytes(), report)?;
     }
     Ok(())
 }
@@ -1776,18 +1812,11 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
             path.join("conversations.json").is_file()
         } else {
             path.extension().is_some_and(|ext| ext == "zip")
-                && std::process::Command::new("unzip")
-                    .arg("-Z1")
-                    .arg(&path)
-                    .output()
-                    .is_ok_and(|out| {
-                        String::from_utf8_lossy(&out.stdout).lines().any(|name| {
-                            name.rsplit('/')
-                                .next()
-                                .is_some_and(|name| name.starts_with("conversations"))
-                                && name.ends_with(".json")
-                        })
-                    })
+                && open_zip(&path).is_some_and(|archive| {
+                    archive
+                        .file_names()
+                        .any(|name| name.is_ok_and(|name| is_conversations_entry(&name)))
+                })
         };
         if is_export {
             found.push(path);
@@ -2562,6 +2591,60 @@ mod tests {
         assert!(is_chat_export(&export_dir.join("unused.zip")));
 
         let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn a_zip_export_skips_entries_that_are_too_large_or_damaged() {
+        use std::io::Write;
+
+        let dir = std::env::temp_dir().join(format!("mw-zip-export-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("export.zip");
+        let mut zip = zip::ZipWriter::new(std::fs::File::create(&path).unwrap());
+        let deflated = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
+        let stored = deflated.compression_method(zip::CompressionMethod::Stored);
+        zip.add_directory("export/", deflated).unwrap();
+        zip.start_file("export/conversations.json", deflated)
+            .unwrap();
+        zip.write_all(br#"[{"conversation_id":"g1","mapping":{"a":{"message":{"author":{"role":"user"},"content":{"parts":["I work at a robotics lab."]}}}}}]"#).unwrap();
+        zip.start_file("export/conversations-002.json", deflated)
+            .unwrap();
+        zip.write_all(&[b' '; 500]).unwrap();
+        zip.write_all(b"[]").unwrap();
+        zip.start_file("export/conversations-003.json", stored)
+            .unwrap();
+        zip.write_all(b"[\"damaged\"]").unwrap();
+        zip.start_file("export/user.json", deflated).unwrap();
+        zip.write_all(b"[\"not a conversation\"]").unwrap();
+        zip.finish().unwrap();
+        // Flip one stored byte so that entry fails its checksum.
+        let mut bytes = std::fs::read(&path).unwrap();
+        let at = bytes
+            .windows(7)
+            .position(|window| window == b"damaged")
+            .unwrap();
+        bytes[at] = b'D';
+        std::fs::write(&path, bytes).unwrap();
+
+        let conn = store();
+        let mut mixed = ImportReport::default();
+        import_zip(&conn, &path, &mut mixed, 256).unwrap();
+        assert_eq!(mixed.unreadable, 2); // oversized and damaged
+        assert_eq!(mixed.proposed_total(), 1);
+        let mut repeated = ImportReport::default();
+        import_path(&conn, &path, &mut repeated).unwrap();
+        assert_eq!(repeated.unreadable, 1); // only the damaged entry
+        assert_eq!(repeated.already_known, 1);
+
+        let corrupt = dir.join("corrupt.zip");
+        std::fs::write(&corrupt, b"PK\x03\x04 truncated").unwrap();
+        let mut report = ImportReport::default();
+        import_path(&conn, &corrupt, &mut report).unwrap();
+        assert_eq!(report.unreadable, 1);
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
