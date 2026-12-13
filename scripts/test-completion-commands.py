@@ -101,6 +101,19 @@ class CompletionCommandsMatchHelp(unittest.TestCase):
         for name in self.help_names:
             self.assertIn(name, names, f"mw.fish: no top-level completion for {name}")
 
+    def test_fish_recap_date_options_exclude_each_other(self):
+        # `mw recap` accepts only one of --yesterday / --week. Each date option
+        # must be offered only while neither has been typed yet.
+        text = COMPLETIONS["fish"].read_text(encoding="utf8")
+        guard = "not __fish_seen_argument -l yesterday -l week"
+        for option in ("yesterday", "week"):
+            lines = [
+                line for line in text.splitlines()
+                if "__fish_seen_subcommand_from recap" in line and f" -l {option} -d " in line
+            ]
+            self.assertEqual(len(lines), 1, f"mw.fish: expected one recap --{option} rule")
+            self.assertIn(guard, lines[0], f"mw.fish: recap --{option} still offered after a date option")
+
 
 if __name__ == "__main__":
     unittest.main()
