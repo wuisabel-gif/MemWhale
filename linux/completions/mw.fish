@@ -201,8 +201,8 @@ complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcom
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from codex cursor gemini' -l dry-run -d 'preview without writing'
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from codex cursor gemini' -l check -d 'check the installed registration'
 complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from codex cursor gemini' -l revert -d 'remove the owned registration'
-complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho codex cursor gemini' -l skill -rF -d 'install a local skill only'
-complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho codex cursor gemini' -l skills-dir -r -a '(__fish_complete_directories)' -d 'skill destination directory'
+complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho codex cursor' -l skill -rF -d 'install a local skill only'
+complete -c mw -n '__fish_seen_subcommand_from integrate; and __fish_seen_subcommand_from rho codex cursor' -l skills-dir -r -a '(__fish_complete_directories)' -d 'skill destination directory'
 
 # ---- sync-mempalace / pet / ask / context ----
 complete -c mw -n '__fish_seen_subcommand_from sync-mempalace' -l wing -r -d 'name of the MemPalace wing'
