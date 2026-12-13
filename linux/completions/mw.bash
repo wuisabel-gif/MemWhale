@@ -144,7 +144,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "install uninstall remove status" -- "$cur") )
       elif [ "$COMP_CWORD" -eq 3 ] && [[ " install uninstall remove status " == *" ${COMP_WORDS[2]} "* ]]; then
-        COMPREPLY=( $(compgen -W "pwsh" -- "$cur") )
+        COMPREPLY=( $(compgen -W "bash zsh fish pwsh powershell cmd" -- "$cur") )
       fi
       ;;
     pet)

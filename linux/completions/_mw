@@ -231,8 +231,8 @@ _mw() {
       ;;
     hooks)
       case ${words[3]} in
-        install|uninstall|remove) _values 'shell' pwsh ;;
-        *) _values 'action' install uninstall remove ;;
+        install|uninstall|remove|status) (( CURRENT == 4 )) && _values 'shell' bash zsh fish pwsh powershell cmd ;;
+        *) (( CURRENT == 3 )) && _values 'action' install uninstall remove status ;;
       esac
       ;;
     pet)
