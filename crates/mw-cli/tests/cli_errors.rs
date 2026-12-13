@@ -74,6 +74,22 @@ fn ask_chat_needs_a_target() {
 }
 
 #[test]
+fn integrate_without_client_lists_all_clients_including_gemini() {
+    mw_fails(
+        &["integrate"],
+        "usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)",
+    );
+}
+
+#[test]
+fn integrate_unknown_client_lists_all_clients_including_gemini() {
+    mw_fails(
+        &["integrate", "unknown"],
+        "unsupported integration \"unknown\"; usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)",
+    );
+}
+
+#[test]
 fn context_rejects_negative_limit() {
     mw_fails(
         &["context", "--limit", "-1"],

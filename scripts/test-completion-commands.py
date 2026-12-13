@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Check every command in `mw --help` is completable in all three shells.
+"""Check every command in `mw --help` is completable in all four shells.
 
-The bash, zsh, and fish completion files each carry their own command list,
+The bash, zsh, fish, and PowerShell completion files each carry their own command list,
 kept in step by hand: eight commands went without completion for several
 releases before anyone noticed (#648). This reads the command names straight
 out of the usage text in crates/mw-cli/src/bin/mw.rs - no build, no run -
@@ -17,6 +17,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 HELP_RS = ROOT / "crates" / "mw-cli" / "src" / "bin" / "mw.rs"
 COMPLETIONS = {
+    "powershell": ROOT / "crates" / "mw-cli" / "shell" / "mw-completion.ps1",
     "bash": ROOT / "linux" / "completions" / "mw.bash",
     "zsh": ROOT / "linux" / "completions" / "_mw",
     "fish": ROOT / "linux" / "completions" / "mw.fish",
@@ -88,6 +89,12 @@ class CompletionCommandsMatchHelp(unittest.TestCase):
         names = zsh_top_level_names()
         for name in self.help_names:
             self.assertIn(name, names, f"_mw: no top-level completion for {name}")
+
+    def test_powershell_lists_every_command(self):
+        text = COMPLETIONS["powershell"].read_text(encoding="utf8")
+        start = text.index("$commands = @'") + len("$commands = @'")
+        names = set(text[start:text.index("'@", start)].split())
+        self.assertFalse(set(self.help_names) - names, "missing PowerShell commands")
 
     def test_fish_lists_every_command(self):
         names = fish_top_level_names()

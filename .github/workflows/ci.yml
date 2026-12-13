@@ -68,6 +68,12 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
+      - name: Test completions on PowerShell 7
+        shell: pwsh
+        run: ./scripts/test-powershell-completion.ps1
+      - name: Test completions on Windows PowerShell 5.1
+        shell: powershell
+        run: ./scripts/test-powershell-completion.ps1
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy

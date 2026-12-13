@@ -28,6 +28,9 @@ use std::sync::{
 use std::thread;
 use std::time::Duration;
 
+#[path = "mw/insights.rs"]
+mod insights;
+
 const LIVE_SYNC_INTERVAL_SECS: u64 = 2;
 
 fn main() {
@@ -44,6 +47,7 @@ fn run() -> Result<(), String> {
             println!("mw {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        Some("recap" | "health" | "preview" | "onboard") => return insights::run(&raw_args),
         Some("show") => return show_session(&raw_args[1..]),
         Some("case") => return case_file_cmd(&raw_args[1..]),
         Some("list") => return list_sessions(&raw_args[1..]),
@@ -496,6 +500,10 @@ fn print_help() {
          mw --live [--notes <text>]  autosave the session to SQLite while it is still running\n\
          mw --version | -V          print the current MemoryWhale version\n\
          mw list [--project X] [--machine Y] [--since 7d]  list recorded sessions\n\
+         mw recap [--yesterday|--week]  summarize terminal and agent activity (default today)\n\
+         mw health [--json]       review aging, duplicate and conflicting memories\n\
+         mw onboard               detect agent clients and suggest setup commands\n\
+         mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\
          mw show <id>             print the full faithful transcript of a session\n\
          mw case create --title T --command-ids 1,2 [--observations X] [--conclusion X] [--unresolved X] [--status open|resolved|closed]\n\
@@ -548,7 +556,7 @@ fn print_help() {
          mw git-fix [id]          diagnose the last failed git command (or one by id): what happened, the fix, seen before?\n\
          mw context [project:name] [--last-error] [--limit N]  print a compact digest to paste into an AI agent\n\
          mw agent [session-id]    export a full session as agent-ready text to paste later (default: latest)\n\
-         mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open]  package the last failure for your chat AI\n\
+         mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open] [--preview]  package the last failure for your chat AI\n\
          mw doctor                check the install, shell hooks, MCP server, and Claude/Rho integrations\n\
          mw recall [--limit N]    every note and warning shown to an agent, what it said, and what happened next\n\
          mw global on|off|status  auto-record every new terminal by wiring a shell startup hook (Windows: always-on PowerShell capture)\n\
@@ -570,6 +578,9 @@ fn print_help() {
          Metadata + cleaned transcript: <data_local>/MemoryWhale/memorywhale.sqlite3 (sessions table)"
     );
 }
+
+const INTEGRATE_USAGE: &str =
+    "usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)";
 
 fn integrate_cmd(args: &[String]) -> Result<(), String> {
     let capture_client = args
@@ -611,11 +622,9 @@ fn integrate_cmd(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         Some(other) => Err(format!(
-            "unsupported integration {other:?}; usage: mw integrate claude|rho|codex|cursor|hermes|delphin (see mw --help)"
+            "unsupported integration {other:?}; {INTEGRATE_USAGE}"
         )),
-        None => Err(
-            "usage: mw integrate claude|rho|codex|cursor|hermes|delphin (see mw --help)".to_string(),
-        ),
+        None => Err(INTEGRATE_USAGE.to_string()),
     }
 }
 
@@ -5080,7 +5089,8 @@ fn git_fix_cmd(args: &[String]) -> Result<(), String> {
                 .map(|i| format!("label LIKE ?{i}"))
                 .collect();
             let bm_sql = format!(
-                "SELECT label, created_at FROM bookmarks WHERE {} ORDER BY id DESC LIMIT 3",
+                "SELECT label, created_at FROM bookmarks
+                 WHERE approved = 1 AND status = 'active' AND ({}) ORDER BY id DESC LIMIT 3",
                 bm_clauses.join(" OR ")
             );
             let mut lessons = Vec::new();
@@ -5242,6 +5252,26 @@ fn agent_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+/// Preserve the literal prompt on pipes, but escape terminal control sequences on screen.
+fn print_preview(text: &str) -> Result<(), String> {
+    use std::io::IsTerminal;
+    let mut out = std::io::stdout().lock();
+    if out.is_terminal() {
+        let mut safe = String::new();
+        for c in text.chars() {
+            if c.is_control() && !matches!(c, '\n' | '\t') {
+                safe.extend(c.escape_default());
+            } else {
+                safe.push(c);
+            }
+        }
+        writeln!(out, "{safe}")
+    } else {
+        out.write_all(text.as_bytes())
+    }
+    .map_err(|e| e.to_string())
+}
+
 /// Copy text to the system clipboard via whichever tool exists. Returns false
 /// if none is available (caller prints the payload instead).
 fn copy_to_clipboard(text: &str) -> bool {
@@ -5335,6 +5365,7 @@ fn open_url(url: &str) {
 fn ask_cmd(args: &[String]) -> Result<(), String> {
     let mut include_session = false;
     let mut no_open = false;
+    let mut preview = false;
     // Which chat to open: --chat flag beats the MEMORYWHALE_CHAT env default.
     let mut chat = std::env::var("MEMORYWHALE_CHAT").unwrap_or_else(|_| "chatgpt".to_string());
     let mut question_words: Vec<String> = Vec::new();
@@ -5343,6 +5374,7 @@ fn ask_cmd(args: &[String]) -> Result<(), String> {
         match a.as_str() {
             "--session" => include_session = true,
             "--no-open" => no_open = true,
+            "--preview" => preview = true,
             "--chat" => {
                 chat = iter
                     .next()
@@ -5351,7 +5383,7 @@ fn ask_cmd(args: &[String]) -> Result<(), String> {
             }
             other if other.starts_with("--") => {
                 return Err(format!(
-                    "unknown option {other:?}; usage: mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open]"
+                    "unknown option {other:?}; usage: mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open] [--preview]"
                 ))
             }
             other => question_words.push(other.to_string()),
@@ -5501,7 +5533,8 @@ fn ask_cmd(args: &[String]) -> Result<(), String> {
             break;
         }
         if let Ok(mut stmt) = conn.prepare(
-            "SELECT label, created_at FROM bookmarks WHERE label LIKE ?1 ORDER BY id DESC LIMIT 3",
+            "SELECT label, created_at FROM bookmarks
+             WHERE approved = 1 AND status = 'active' AND label LIKE ?1 ORDER BY id DESC LIMIT 3",
         ) {
             if let Ok(rows) = stmt.query_map(params![format!("%{t}%")], |r| {
                 Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
@@ -5631,6 +5664,9 @@ fn ask_cmd(args: &[String]) -> Result<(), String> {
             ""
         }
     );
+    if preview {
+        return print_preview(&p);
+    }
     if copy_to_clipboard(&p) {
         let paste = if cfg!(target_os = "macos") {
             "Cmd-V"
@@ -6237,7 +6273,8 @@ fn context_cmd(args: &[String]) -> Result<(), String> {
     let mut stmt = conn
         .prepare(
             "SELECT label, created_at FROM bookmarks
-             WHERE ?1 IS NULL OR label LIKE ?1
+             WHERE approved = 1 AND status = 'active'
+               AND (?1 IS NULL OR label LIKE ?1)
              ORDER BY id DESC LIMIT ?2",
         )
         .map_err(|err| format!("failed to prepare notes query: {err}"))?;

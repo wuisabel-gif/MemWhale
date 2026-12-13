@@ -1,0 +1,175 @@
+use rusqlite::Connection;
+use serde_json::{json, Value};
+use std::io::Write;
+use std::process::{Command, Stdio};
+
+struct Store(std::path::PathBuf);
+impl Store {
+    fn new(name: &str) -> Self {
+        let root = std::env::temp_dir().join(format!(
+            "mw-insights-{name}-{}-{}",
+            std::process::id(),
+            chrono::Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        std::fs::create_dir(&root).unwrap();
+        Self(root)
+    }
+    fn cmd(&self, bin: &str) -> Command {
+        let mut cmd = Command::new(bin);
+        cmd.env("MEMORYWHALE_DATA_DIR", self.0.join("data"))
+            .env("HOME", &self.0)
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("RHO_HOME")
+            .env_remove("CODEX_HOME");
+        cmd
+    }
+    fn run(&self, args: &[&str]) -> String {
+        let out = self
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    }
+    fn db(&self) -> Connection {
+        Connection::open(self.0.join("data/memorywhale.sqlite3")).unwrap()
+    }
+}
+impl Drop for Store {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+#[test]
+fn recap_groups_today_without_printing_raw_text() {
+    let store = Store::new("recap");
+    assert!(store.run(&["recap"]).contains("No activity"));
+    store.db().execute_batch("INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at,agent) VALUES
+        ('cargo','[\"cargo\",\"test\",\"PRIVATE\"]','/demo',1,datetime('now'),'codex'),
+        ('git status','[]','/demo',0,datetime('now'),NULL),
+        ('other','[]','/yesterday',1,datetime('now','localtime','-1 day','start of day','+12 hours','utc'),NULL);
+        INSERT INTO sessions(cwd,started_at) VALUES('/demo',datetime('now'));
+        INSERT INTO agent_turns(session_id,ts,direction,text,cwd) VALUES('1',datetime('now'),'user','PRIVATE','/demo');").unwrap();
+    let text = store.run(&["recap"]);
+    for key in [
+        "/demo",
+        "codex",
+        "terminal/unknown",
+        "tests ×1",
+        "Commands 2 · Failed 1",
+        "Sessions started 1",
+        "Agent turns 1",
+    ] {
+        assert!(text.contains(key), "{text}");
+    }
+    let yesterday = store.run(&["recap", "--yesterday"]);
+    assert!(yesterday.contains("/yesterday") && !yesterday.contains("/demo"));
+    let week = store.run(&["recap", "--week"]);
+    assert!(week.contains("/yesterday") && week.contains("/demo"));
+    assert!(!store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(["recap", "--week", "--yesterday"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(!text.contains("PRIVATE") && !text.contains("yesterday"));
+}
+
+#[test]
+fn health_excludes_unapproved_and_respects_review() {
+    let store = Store::new("health");
+    store.run(&["health"]);
+    let db = store.db();
+    db.execute_batch(
+        "INSERT INTO bookmarks(label,created_at,approved) VALUES
+        ('use cargo build release','2020-01-01T00:00:00Z',1),
+        ('use  cargo build release','2020-01-01T00:00:00Z',1),
+        ('never use cargo build release','2020-01-01T00:00:00Z',1),
+        ('private','2020-01-01T00:00:00Z',0);",
+    )
+    .unwrap();
+    let output = store.run(&["health", "--json"]);
+    let report: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(report["active_notes"], 3);
+    assert_eq!(report["conflicts"].as_array().unwrap().len(), 2);
+    assert_eq!(report["duplicate_groups"].as_array().unwrap().len(), 1);
+    assert_eq!(report["potentially_stale_ids"].as_array().unwrap().len(), 3);
+    assert!(!output.contains("cargo") && !output.contains("private"));
+    let text = store.run(&["health"]);
+    assert!(
+        text.contains("3 older")
+            && text.contains("Duplicate groups · 1")
+            && text.contains("Conflict candidates · 2"),
+        "{text}"
+    );
+    assert_eq!(
+        db.query_row("SELECT COUNT(*) FROM contradiction_flags", [], |r| r
+            .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    store.run(&["contradictions", "3000000001", "3000000003"]);
+    store.run(&["contradictions", "reject", "1"]);
+    assert!(store.run(&["health"]).contains("Conflict candidates · 1"));
+}
+
+#[test]
+fn onboard_only_suggests() {
+    let store = Store::new("onboard");
+    let dir = store.0.join(".cursor");
+    std::fs::create_dir(&dir).unwrap();
+    assert!(store.run(&["onboard"]).contains("mw integrate cursor"));
+    assert_eq!(std::fs::read_dir(dir).unwrap().count(), 0);
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn preview_matches_stdio_and_cannot_write() {
+    let store = Store::new("preview");
+    for args in [
+        vec!["preview", "remember", r#"{"text":"private"}"#],
+        vec!["preview", "get_context", "[]"],
+        vec!["preview", "stats", "oops"],
+    ] {
+        assert!(!store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    assert!(!store.0.join("data").exists());
+    store.run(&["preview"]);
+    store.db().execute_batch("INSERT INTO command_runs(command,argv_json,stderr,exit_code,created_at) VALUES('cargo','[\"cargo\"]','example failure',1,datetime('now'));").unwrap();
+    let text = store.run(&["preview", "recent_errors", r#"{"limit":1}"#]);
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw-mcp"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for msg in [
+        json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"test","version":"1"},"capabilities":{}}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"recent_errors","arguments":{"limit":1}}}),
+    ] {
+        writeln!(input, "{msg}").unwrap();
+    }
+    drop(input);
+    let out = child.wait_with_output().unwrap();
+    let response: Value = serde_json::from_str(
+        String::from_utf8(out.stdout)
+            .unwrap()
+            .lines()
+            .last()
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(response["result"]["content"][0]["text"], text, "{response}");
+    assert!(text.contains("example failure"));
+}
