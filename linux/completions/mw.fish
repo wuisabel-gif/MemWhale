@@ -161,17 +161,20 @@ complete -c mw -f -n '__fish_seen_subcommand_from feedback; and __fish_seen_subc
 complete -c mw -f -n '__fish_seen_subcommand_from global; and __mw_no_sub_of on off status' -a on -d 'auto-record every new terminal'
 complete -c mw -f -n '__fish_seen_subcommand_from global; and __mw_no_sub_of on off status' -a off -d 'stop auto-recording'
 complete -c mw -f -n '__fish_seen_subcommand_from global; and __mw_no_sub_of on off status' -a status -d 'show the current mode'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __mw_no_sub_of install uninstall remove' -a install -d 'wire lightweight capture into the shell rc'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __mw_no_sub_of install uninstall remove' -a uninstall -d 'remove the capture hook'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __mw_no_sub_of install uninstall remove' -a remove -d 'remove the capture hook'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __mw_no_sub_of bash zsh fish pwsh powershell cmd' -a bash -d 'bash shell hooks'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __mw_no_sub_of bash zsh fish pwsh powershell cmd' -a zsh -d 'zsh shell hooks'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __mw_no_sub_of bash zsh fish pwsh powershell cmd' -a fish -d 'fish shell hooks'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __mw_no_sub_of bash zsh fish pwsh powershell cmd' -a pwsh -d 'PowerShell 7 hooks'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __mw_no_sub_of bash zsh fish pwsh powershell cmd' -a powershell -d 'Windows PowerShell hooks'
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __mw_no_sub_of bash zsh fish pwsh powershell cmd' -a cmd -d 'cmd.exe hooks via Clink'
-# After a shell has been supplied, a hooks command takes nothing further.
-complete -c mw -f -n '__fish_seen_subcommand_from hooks; and __fish_seen_subcommand_from install uninstall remove status; and __fish_seen_subcommand_from bash zsh fish pwsh powershell cmd'
+# Use the argument position so aliases like cmd.exe also end completion.
+function __mw_hooks_at
+    set -l words (commandline -opc)
+    test (count $words) -eq $argv[1]; or return 1
+    test "$words[2]" = hooks; or return 1
+    test $argv[1] -eq 2; or contains -- "$words[3]" install uninstall remove status
+end
+
+complete -c mw -f -n '__mw_hooks_at 2' -a install -d 'wire lightweight capture into the shell rc'
+complete -c mw -f -n '__mw_hooks_at 2' -a uninstall -d 'remove the capture hook'
+complete -c mw -f -n '__mw_hooks_at 2' -a remove -d 'remove the capture hook'
+complete -c mw -f -n '__mw_hooks_at 2' -a status -d 'show hook status'
+complete -c mw -f -n '__mw_hooks_at 3' -a 'bash zsh fish pwsh powershell cmd' -d 'hook shell'
+complete -c mw -f -n '__fish_seen_subcommand_from hooks'
 complete -c mw -f -n '__fish_seen_subcommand_from github; and __mw_no_sub_of context' -a context -d 'fetch bounded, redacted PR context'
 complete -c mw -f -n '__fish_seen_subcommand_from retention; and __mw_no_sub_of report' -a report -d 'read-only inventory of the local store'
 complete -c mw -f -n '__fish_seen_subcommand_from contradictions; and __mw_no_sub_of list confirm reject' -a list -d 'list contradiction flags'
