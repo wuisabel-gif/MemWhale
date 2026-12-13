@@ -265,21 +265,21 @@ _mw() {
             '--http[use mw-serve POST /mcp instead of stdio]::MCP URL:' \
             '--token[HTTP MCP token; requires --http]:token:'
           ;;
-        codex|cursor)
-          if [[ ${words[3]} == cursor ]] && (( ${words[(Ie)--capture]} )); then
+        codex|cursor|gemini)
+          if (( ${words[(Ie)--capture]} )); then
             _arguments \
               '--capture[opt in to local Shell capture only]' \
-              '--hooks-file[Cursor hooks JSON file]:file:_files' \
+              '--hooks-file[hooks JSON file]:file:_files' \
               '(--check --revert)--dry-run[preview without writing]' \
               '(--dry-run --revert)--check[check the installed capture hook]' \
               '(--dry-run --check)--revert[remove the owned capture hook]'
           else
             local -a client_options
             client_options=()
-            [[ ${words[3]} == cursor ]] && client_options+=('--capture[opt in to local Shell capture only]')
+            [[ ${words[3]} != gemini ]] && client_options+=('--skill[install a local skill only]:SKILL.md:_files')
             _arguments "${client_options[@]}" \
+              '--capture[opt in to local Shell capture only]' \
               '--config[MCP configuration file]:file:_files' \
-              '--skill[install a local skill only]:SKILL.md:_files' \
               '(--check --revert)--dry-run[preview without writing]' \
               '(--dry-run --revert)--check[check the installed MCP registration]' \
               '(--dry-run --check)--revert[remove the owned MCP registration]'
@@ -288,7 +288,7 @@ _mw() {
         hermes) ;;
       esac
       if (( CURRENT == 3 )); then
-        _values 'target' claude claude-code hermes rho codex cursor
+        _values 'target' claude claude-code hermes rho codex cursor gemini
       fi
       ;;
     sync-mempalace)

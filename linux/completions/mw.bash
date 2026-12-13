@@ -155,24 +155,25 @@ compare timeline recall recipe retention contradictions recap health preview onb
       ;;
     integrate)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor" -- "$cur") )
+        COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor gemini" -- "$cur") )
       else
         # Path arguments and skill-only mode are shared by portable clients.
         case "${COMP_WORDS[2]}" in
-          rho|codex|cursor)
+          rho|codex|cursor|gemini)
             case "$prev" in
-              --config|--hooks-file|--skill) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
-              --skills-dir) COMPREPLY=( $(compgen -d -- "$cur") ); return ;;
+              --config|--hooks-file) COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+              --skill) [ "${COMP_WORDS[2]}" != gemini ] && COMPREPLY=( $(compgen -f -- "$cur") ); return ;;
+              --skills-dir) [ "${COMP_WORDS[2]}" != gemini ] && COMPREPLY=( $(compgen -d -- "$cur") ); return ;;
             esac
             local word skill_mode=0 capture_mode=0
             for word in "${COMP_WORDS[@]:3:COMP_CWORD-3}"; do
               [ "$word" = --skill ] && skill_mode=1
               [ "$word" = --capture ] && capture_mode=1
             done
-            if [ "$capture_mode" -eq 1 ] && [ "${COMP_WORDS[2]}" = cursor ]; then
+            if [ "$capture_mode" -eq 1 ] && [[ "${COMP_WORDS[2]}" == cursor || "${COMP_WORDS[2]}" == codex || "${COMP_WORDS[2]}" == gemini ]]; then
               COMPREPLY=( $(compgen -W "--hooks-file --dry-run --check --revert" -- "$cur") )
               return
-            elif [ "$skill_mode" -eq 1 ]; then
+            elif [ "$skill_mode" -eq 1 ] && [ "${COMP_WORDS[2]}" != gemini ]; then
               COMPREPLY=( $(compgen -W "--skills-dir --dry-run --check --revert" -- "$cur") )
               return
             fi
@@ -194,9 +195,9 @@ compare timeline recall recipe retention contradictions recap health preview onb
               COMPREPLY=( $(compgen -W "--revert --http --token --skill" -- "$cur") )
             fi
             ;;
-          codex|cursor)
-            local options="--config --dry-run --check --revert --skill"
-            [ "${COMP_WORDS[2]}" = cursor ] && options="$options --capture"
+          codex|cursor|gemini)
+            local options="--config --dry-run --check --revert --capture"
+            [ "${COMP_WORDS[2]}" != gemini ] && options="$options --skill"
             COMPREPLY=( $(compgen -W "$options" -- "$cur") )
             ;;
         esac
