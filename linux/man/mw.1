@@ -119,6 +119,7 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .IR target ]
 .RB [ --session ]
 .RB [ --no-open ]
+.RB [ --preview ]
 .br
 .B mw doctor
 .br
@@ -511,7 +512,7 @@ Export a full session transcript (plus recent failures) as Markdown on stdout,
 to hand to an AI agent later. Defaults to the most recent session. Redirect or
 pipe it, e.g.\& \fBmw agent > session.md\fR or \fBmw agent | pbcopy\fR.
 .TP
-.BI "mw ask " "[question] " "[--chat target] [--session] [--no-open]"
+.BI "mw ask " "[question] " "[--chat target] [--session] [--no-open] [--preview]"
 Package the most recent failure \(em exact error, similar past failures,
 saved lessons \(em into one debugging prompt, copy it to the clipboard, and
 open your chat. Paste into whatever chat you already pay for; no API key, no
@@ -525,6 +526,8 @@ or any http(s) URL; set
 to change the default.
 .B --session
 appends the tail of the current session;
+.B --preview
+prints the prompt without copying it or opening a browser.
 .B --no-open
 skips launching the browser. Prints the payload instead if no clipboard tool
 (pbcopy/xclip/wl-copy) is available.

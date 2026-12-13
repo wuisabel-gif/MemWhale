@@ -197,6 +197,7 @@ complete -c mw -n '__fish_seen_subcommand_from pet' -l watch -d 'animate the wha
 complete -c mw -n '__fish_seen_subcommand_from tui' -l pick -d 'print the chosen command for the shell (Ctrl-X M)'
 complete -c mw -f -n '__fish_seen_subcommand_from ask' -l chat -r -a 'chatgpt claude gemini' -d 'which chat to open'
 complete -c mw -n '__fish_seen_subcommand_from ask' -l session -d 'append the tail of the current session'
+complete -c mw -n '__fish_seen_subcommand_from ask' -l preview -d 'print the prompt without copying or opening a browser'
 complete -c mw -n '__fish_seen_subcommand_from ask' -l no-open -d 'do not open the browser'
 complete -c mw -n '__fish_seen_subcommand_from context' -l last-error -d 'only the most recent failure'
 complete -c mw -n '__fish_seen_subcommand_from context' -l limit -r -d 'max results'

@@ -246,6 +246,12 @@ surface it later instead of re-deriving it. For live agent access, register the
 MCP server instead (see `mw-mcp` below — it also exposes a `remember` tool, so
 the agent can write lessons itself).
 
+Run `mw ask --preview` to inspect the full prompt locally without copying
+it or opening a browser. Include the same question and options you would
+normally use. Redirected output contains the exact prompt, which may include
+private data. On screen, terminal control codes are escaped. The separate
+`--no-open` flag still copies to the clipboard.
+
 `mw ask` is the bring-your-own-AI bridge: it packages the most recent failure
 (exact error, cwd, exit code) plus similar past failures and saved lessons into
 one debugging prompt, copies it to the clipboard, and opens chatgpt.com — you
