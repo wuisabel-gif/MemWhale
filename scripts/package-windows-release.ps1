@@ -28,7 +28,7 @@ try {
     foreach ($b in $binaries) {
         Copy-Item -LiteralPath (Join-Path $BinDir "$b.exe") -Destination (Join-Path $staging 'bin')
     }
-    Copy-Item README.md, LICENSE -Destination $staging
+    Copy-Item README.md, LICENSE, crates/mw-cli/shell/mw-completion.ps1 -Destination $staging
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
     [IO.Compression.ZipFile]::CreateFromDirectory($staging, (Join-Path (Get-Location) $zip),
         [IO.Compression.CompressionLevel]::Optimal, $true)
@@ -40,7 +40,7 @@ try {
     } finally {
         $archive.Dispose()
     }
-    $expected = @($binaries | ForEach-Object { "$name/bin/$_.exe" }) + "$name/README.md", "$name/LICENSE"
+    $expected = @($binaries | ForEach-Object { "$name/bin/$_.exe" }) + "$name/README.md", "$name/LICENSE", "$name/mw-completion.ps1"
     foreach ($entry in $expected) {
         if ($entries -notcontains $entry) { throw "zip is missing $entry" }
     }
@@ -50,6 +50,7 @@ try {
     # Smoke-test what a user unpacks, not the build directory.
     $unpacked = Join-Path $work 'unpacked'
     [IO.Compression.ZipFile]::ExtractToDirectory((Join-Path (Get-Location) $zip), $unpacked)
+    & ./scripts/test-powershell-completion.ps1 -Completion (Join-Path $unpacked "$name/mw-completion.ps1")
     & $Python scripts/smoke-release.py (Join-Path $unpacked "$name\bin") $Version
     if ($LASTEXITCODE -ne 0) { throw "release smoke test failed" }
 
