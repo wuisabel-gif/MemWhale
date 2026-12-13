@@ -257,12 +257,14 @@ redaction. Used by Delphin's
 .BR --memorywhale .
 .TP
 .B mw integrate codex|cursor|gemini [--config file] [--dry-run|--check|--revert]
-Configure local MCP memory access only (Gemini CLI registers with
-.BR "gemini mcp add" ).
-This does not enable capture or install a skill. Use
+Configure local MCP memory access without enabling capture or installing a skill.
+For Gemini, MemoryWhale edits
+.I ~/.gemini/settings.json
+directly by default.
+Use
 .B --config
-to select a configuration file (or the Gemini settings file for
-.BR --check / --revert ),
+to select a different configuration file for any client in any mode.
+Use
 .B --dry-run
 to preview without writing,
 .B --check
