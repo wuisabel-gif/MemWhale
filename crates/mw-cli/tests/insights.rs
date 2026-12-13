@@ -49,7 +49,7 @@ fn recap_groups_today_without_printing_raw_text() {
     store.db().execute_batch("INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at,agent) VALUES
         ('cargo','[\"cargo\",\"test\",\"PRIVATE\"]','/demo',1,datetime('now'),'codex'),
         ('git status','[]','/demo',0,datetime('now'),NULL),
-        ('other','[]','/yesterday',1,datetime('now','-2 days'),NULL);
+        ('other','[]','/yesterday',1,datetime('now','localtime','-1 day','start of day','+12 hours','utc'),NULL);
         INSERT INTO sessions(cwd,started_at) VALUES('/demo',datetime('now'));
         INSERT INTO agent_turns(session_id,ts,direction,text,cwd) VALUES('1',datetime('now'),'user','PRIVATE','/demo');").unwrap();
     let text = store.run(&["recap"]);
@@ -64,6 +64,17 @@ fn recap_groups_today_without_printing_raw_text() {
     ] {
         assert!(text.contains(key), "{text}");
     }
+    let yesterday = store.run(&["recap", "--yesterday"]);
+    assert!(yesterday.contains("/yesterday") && !yesterday.contains("/demo"));
+    let week = store.run(&["recap", "--week"]);
+    assert!(week.contains("/yesterday") && week.contains("/demo"));
+    assert!(!store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(["recap", "--week", "--yesterday"])
+        .output()
+        .unwrap()
+        .status
+        .success());
     assert!(!text.contains("PRIVATE") && !text.contains("yesterday"));
 }
 
@@ -80,6 +91,13 @@ fn health_excludes_unapproved_and_respects_review() {
         ('private','2020-01-01T00:00:00Z',0);",
     )
     .unwrap();
+    let output = store.run(&["health", "--json"]);
+    let report: Value = serde_json::from_str(&output).unwrap();
+    assert_eq!(report["active_notes"], 3);
+    assert_eq!(report["conflicts"].as_array().unwrap().len(), 2);
+    assert_eq!(report["duplicate_groups"].as_array().unwrap().len(), 1);
+    assert_eq!(report["potentially_stale_ids"].as_array().unwrap().len(), 3);
+    assert!(!output.contains("cargo") && !output.contains("private"));
     let text = store.run(&["health"]);
     assert!(
         text.contains("3 older")

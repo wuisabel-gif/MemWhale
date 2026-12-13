@@ -500,8 +500,8 @@ fn print_help() {
          mw --live [--notes <text>]  autosave the session to SQLite while it is still running\n\
          mw --version | -V          print the current MemoryWhale version\n\
          mw list [--project X] [--machine Y] [--since 7d]  list recorded sessions\n\
-         mw recap                 summarize local activity today across terminals and agents\n\
-         mw health                review aging, duplicate and conflicting memories\n\
+         mw recap [--yesterday|--week]  summarize terminal and agent activity (default today)\n\
+         mw health [--json]       review aging, duplicate and conflicting memories\n\
          mw onboard               detect agent clients and suggest setup commands\n\
          mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\

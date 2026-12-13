@@ -24,6 +24,17 @@ compare timeline recall recipe retention contradictions recap health preview onb
   fi
 
   case "${COMP_WORDS[1]}" in
+    recap|health|preview)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        local options
+        case "${COMP_WORDS[1]}" in
+          recap) options="--yesterday --week" ;;
+          health) options="--json" ;;
+          preview) options="get_context recent_errors search_memory similar_failures stats" ;;
+        esac
+        COMPREPLY=( $(compgen -W "$options" -- "$cur") )
+      fi
+      ;;
     recipe)
       if [ "$COMP_CWORD" -eq 2 ]; then
         COMPREPLY=( $(compgen -W "save list show copy" -- "$cur") )

@@ -112,6 +112,15 @@ _mw() {
         _describe -t commands 'contradictions subcommand' contradiction_subcmds
       fi
       ;;
+    recap)
+      _arguments '(--week)--yesterday[previous local day]' '(--yesterday)--week[last seven local dates]'
+      ;;
+    health)
+      _arguments '--json[emit machine-readable results]'
+      ;;
+    preview)
+      _arguments '1:tool:(get_context recent_errors search_memory similar_failures stats)'
+      ;;
     timeline)
       _arguments \
         '--project[scope by project]:project:' \
