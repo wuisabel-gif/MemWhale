@@ -32,7 +32,11 @@ lacks() {
 }
 
 complete_words _mw_complete mw integrate ''
-for client in claude claude-code rho hermes codex cursor gemini; do has "$client"; done
+for client in claude claude-code rho hermes codex cursor gemini delphin; do has "$client"; done
+complete_words _mw_complete mw integrate del
+has delphin
+complete_words _mw_complete mw integrate delphin ''
+for flag in --config --capture --skill; do lacks "$flag"; done
 complete_words _mw_complete mw integrate claude ''
 has --on
 has --revert
