@@ -122,6 +122,25 @@ from a teammate (or your other box) stays distinguishable. Wins over
 MW_MACHINE=lab-box mw
 ```
 
+## `MW_HOOK_OFF`
+
+Set to `1` to pause command capture by the shell hook in the current shell.
+Unset it to resume capture.
+
+## `MW_CLINK`
+
+On Windows, set this to the path of `clink.bat`, `clink_x64.exe`, or the
+Clink installation directory if `mw hooks install cmd` cannot find Clink.
+This overrides the search on `PATH` and in the usual installation folders.
+
+## Windows hook tests
+
+- `MW_CMD_AUTORUN_KEY` overrides the registry key that holds the cmd.exe
+  `AutoRun` value. Tests use a scratch key relative to `HKEY_CURRENT_USER`
+  to leave the real `Software\Microsoft\Command Processor` key alone.
+- `MW_TEST_CLINK` points to `clink_x64.exe` for the live cmd.exe hook test.
+  The test is skipped when this variable is unset.
+
 ## Internal variables
 
 Set by MemoryWhale for its own use. They are listed so they show up in search;
@@ -129,6 +148,9 @@ do not set them by hand.
 
 - `MW_RECORDING`: set by `mw` while a full shell capture is running, so the
   shell hook does not start a nested capture.
+- `MW_HOOK_COMMAND_LINE`: the Clink hook passes the command line to
+  `mw-remember --command-from-env` and clears the variable after starting
+  the helper.
 - `MW_TRANSCRIPT`: set by `mw` for the recorded shell: the path of the
   transcript file, and how `mw discard` (run inside the recorded shell) finds
   the session to throw away.

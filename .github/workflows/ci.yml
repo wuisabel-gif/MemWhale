@@ -27,6 +27,8 @@ jobs:
         run: cargo test -p memorywhale-core --features embeddings --lib
       - name: Check documentation references
         run: bash scripts/check-doc-references.sh
+      - name: Check the environment variable reference
+        run: python3 scripts/test-env-reference.py
       - name: Check packaged Cursor CLI completions
         run: bash scripts/test-cursor-completions.sh
       - name: Syntax-check the fish completions
