@@ -121,6 +121,13 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ --no-open ]
 .RB [ --preview ]
 .br
+.B mw onboard
+.RB [ --json ]
+.br
+.B mw preview
+.RI [ tool
+.RI [ JSON ]]
+.br
 .B mw doctor
 .br
 .B mw global
@@ -545,6 +552,41 @@ prints the prompt without copying it or opening a browser.
 .B --no-open
 skips launching the browser. Prints the payload instead if no clipboard tool
 (pbcopy/xclip/wl-copy) is available.
+.TP
+.B mw onboard [--json]
+Look for Claude Code, Rho, Codex, Cursor, Gemini CLI and Hermes using local
+executables and configuration. An old config directory can trigger detection.
+For clients with a verified MemoryWhale MCP configuration, suggest
+.BR "mw doctor" .
+Otherwise suggest a
+.B mw integrate
+command. Hermes configuration is not inspected, so its status is unknown.
+No settings are changed. Use
+.B --json
+to print client IDs, configuration states and setup suggestions as JSON.
+.TP
+.B mw preview [tool [JSON]]
+Run one MemoryWhale MCP tool locally and print its response, to inspect what an
+agent would receive before connecting one. The default is
+.B get_context
+without filters. A scoped example:
+.RS
+.PP
+.EX
+mw preview get_context \(aq{"project":"demo"}\(aq
+.EE
+.RE
+.IP
+Only the read-only tools
+.BR get_context ,
+.BR search_memory ,
+.BR recent_errors ,
+.B similar_failures
+and
+.B stats
+are allowed; the write tool
+.B remember
+is refused. The output may contain private data. Nothing is sent to an agent.
 .TP
 .B mw doctor
 Check the install: data directory, database, the
