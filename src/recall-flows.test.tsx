@@ -151,6 +151,32 @@ describe("Search page", () => {
     expect(within(first).queryByText("Ollama not running")).toBeNull();
   });
 
+  it("drops stale hits and errors when the query changes and returns to the hint when cleared", async () => {
+    const user = userEvent.setup();
+    invoke.mockImplementation(async (command: string, args?: { query?: string }) => {
+      if (command === "search" && args?.query === "linker") return [commandHit];
+      if (command === "search" && args?.query === "linkerx") throw new Error("index unavailable");
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_runs") return noRuns;
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Search");
+    await user.type(searchField(), "linker");
+    expect(await screen.findByText(/linker `cc` not found/)).toBeTruthy();
+
+    // A new query typed over the old one; its request fails.
+    await user.type(searchField(), "x");
+    expect(await screen.findByText(/index unavailable/)).toBeTruthy();
+    expect(screen.queryByText(/linker `cc` not found/)).toBeNull();
+
+    await user.clear(searchField());
+    expect(await screen.findByText(/Ask your memory about an error/)).toBeTruthy();
+    expect(screen.queryByText(/index unavailable/)).toBeNull();
+  });
+
   it("keeps the typed query in the nothing-matches empty state", async () => {
     const user = userEvent.setup();
     respond({ overview, recall_history: [], list_runs: noRuns, search: [] });

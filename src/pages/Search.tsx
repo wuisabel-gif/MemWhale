@@ -22,10 +22,11 @@ export function SearchPage({ openRun }: PageProps) {
   useEffect(() => input.current?.focus(), []);
 
   useEffect(() => {
-    if (!query.trim()) {
-      setHits(null);
-      return;
-    }
+    // A new query makes the previous hits, expanded row and error obsolete.
+    setHits(null);
+    setError("");
+    setOpen(null);
+    if (!query.trim()) return;
     let stale = false;
     const timer = window.setTimeout(() => {
       call<SearchHit[]>("search", { query, limit: 20 }).then(
