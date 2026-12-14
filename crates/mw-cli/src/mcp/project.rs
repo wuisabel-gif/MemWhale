@@ -90,7 +90,9 @@ fn notes(
     let tag = format!("project:{project} ");
     let mut stmt = conn.prepare(
         "SELECT id,created_at,label FROM bookmarks
-        WHERE approved=1 AND status='active' AND (cwd=?1 OR instr(label,?2)=1)
+        WHERE approved=1 AND status='active'
+          AND (expires_at IS NULL OR julianday(expires_at) > julianday('now'))
+          AND (cwd=?1 OR instr(label,?2)=1)
         ORDER BY created_at DESC,id DESC",
     )?;
     let mut rows = stmt.query([project, &tag])?;

@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 90764f7f45873678813194e8ec0856cf5b42cd29ee80162a26381fd5cac5b937 -->
+<!-- README-SOURCE-SHA256: 0286f524de348863feef9ee926a6ff3c6b9995ca40d3a441e40075060344f7a4 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 标志" width="160" />
@@ -34,9 +34,9 @@ MemoryWhale 记录调试时真正发生过的事情：命令、输出、失败�
 > 在一项针对项目特定 bug 的对照评测中，智能体在没有记忆时解决了 **25%** 的问题，有记忆时解决了 **96%**。
 > 这些是用于演示其机制的合成任务，并非实地研究；详见[测评方法](../../benchmarks/README.md)。
 
-**MemoryWhale 0.40.0: Know Your Memory · 2026 年 12 月 12 日。**
-CLI、Web 界面和桌面应用共用产品版本号 0.40.0；可复用的 Rust 核心版本为 0.14.1。
-升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.40.0/docs/releases/0.40.0.md)。打开存储库时，其 schema 会从 10 迁移到 17。
+**MemoryWhale 0.41.0: Pick Up Where You Left Off · 2026 年 12 月 13 日。**
+CLI、Web 界面和桌面应用共用产品版本号 0.41.0；可复用的 Rust 核心版本为 0.14.1。
+升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.41.0/docs/releases/0.41.0.md)。打开存储库时，其 schema 会从 10 迁移到 17。
 
 **知识记忆（可选）。** `mw knowledge import` 会带入你已经告诉过 Claude Code、Codex、ChatGPT 和 Claude 的内容，并提出语句供你批准。详见[知识记忆](../../docs/reference/knowledge.md)。
 

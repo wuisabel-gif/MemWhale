@@ -454,6 +454,12 @@ fn handoff_and_fixes_are_bounded_and_project_local() {
         )
         .unwrap();
     }
+    db.execute(
+        "INSERT INTO bookmarks(label,created_at,expires_at)
+         VALUES('project:demo linker error fix: PRIVATE','2025-01-01','2025-01-02T00:00:00Z')",
+        [],
+    )
+    .unwrap();
     db.execute("INSERT INTO bookmarks(label,created_at,approved) VALUES('project:demo todo: PRIVATE','2026-01-01',0)",[]).unwrap();
     db.execute(
         "INSERT INTO bookmarks(label,created_at) VALUES(?1,'2026-02-01')",

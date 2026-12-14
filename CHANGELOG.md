@@ -3,6 +3,19 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.41.0] — Pick Up Where You Left Off — December 13, 2026
+
+Product `0.41.0`; `memorywhale-core` `0.14.1`; SQLite schema `17`.
+
+See [release notes](docs/releases/0.41.0.md).
+
+- Resume a project in Rho with approved notes, explicitly recorded tasks and previous fixes.
+- Use MCP prompts for search, recall, save, handoff and failure lookup.
+- Export local activity and client setup with `mw recap --json` and `mw onboard --json`.
+- Import chat ZIPs directly, including mixed-case extensions, and review Persian statement suggestions.
+- Keep desktop searches and Recall current, distinguish command dates across years and shorten Windows home paths.
+- Save lessons once per shortcut and get more accurate shell completions and CLI input errors.
+
 ## [0.40.0] — Know Your Memory — December 12, 2026
 
 Product `0.40.0`; `memorywhale-core` `0.14.1`; SQLite schema `17`.

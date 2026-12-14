@@ -1,6 +1,6 @@
 # memorywhale-cli
 
-**MemoryWhale 0.40.0: Know Your Memory · December 12, 2026.**
+**MemoryWhale 0.41.0: Pick Up Where You Left Off · December 13, 2026.**
 
 Local-first terminal memory. Records commands, arguments, output, errors, and
 whole sessions into local SQLite, so what already failed stays searchable —
