@@ -272,3 +272,85 @@ fn recap_recognizes_windows_executable_names() {
     assert!(!text.contains("other ×"), "{text}");
     assert!(!text.contains("PRIVATE"), "{text}");
 }
+
+fn recap_json(store: &Store, args: &[&str]) -> Value {
+    let out = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "recap JSON command failed {args:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = String::from_utf8(out.stdout).unwrap();
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("invalid recap JSON {e}: {text}"))
+}
+
+#[test]
+fn recap_json_reports_counts_per_folder_without_private_text() {
+    let store = Store::new("recap-json");
+    let today = chrono::Local::now().date_naive().to_string();
+    let empty = recap_json(&store, &["recap", "--json"]);
+    assert_eq!(empty["start"], today);
+    assert_eq!(empty["end"], today);
+    assert_eq!(empty["folders"], json!([]), "{empty}");
+
+    store.db().execute_batch("INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at,agent) VALUES
+        ('cargo','[\"cargo\",\"test\",\"PRIVATE\"]','/demo',1,datetime('now'),'codex'),
+        ('git status','[]','/demo',0,datetime('now'),NULL),
+        ('other','[]','/yesterday',1,datetime('now','localtime','-1 day','start of day','+12 hours','utc'),NULL);
+        INSERT INTO sessions(cwd,started_at) VALUES('/demo',datetime('now'));
+        INSERT INTO agent_turns(session_id,ts,direction,text,cwd) VALUES('1',datetime('now'),'user','PRIVATE','/demo');").unwrap();
+
+    let report = recap_json(&store, &["recap", "--json"]);
+    let text = report.to_string();
+    assert!(
+        !text.contains("PRIVATE") && !text.contains("yesterday"),
+        "{text}"
+    );
+    assert_eq!(report["folders"].as_array().unwrap().len(), 1, "{text}");
+    assert_eq!(
+        report["folders"][0],
+        json!({
+            "folder": "/demo",
+            "sessions": 1,
+            "turns": 1,
+            "commands": 2,
+            "failures": 1,
+            "sources": {"codex": 1, "terminal/unknown": 1},
+            "tasks": {"tests": 1, "version control": 1}
+        }),
+        "{text}"
+    );
+
+    let week = recap_json(&store, &["recap", "--week", "--json"]);
+    assert_eq!(week["folders"].as_array().unwrap().len(), 2, "{week}");
+    assert_eq!(week["folders"][1]["folder"], "/yesterday", "{week}");
+
+    let yesterday = recap_json(&store, &["recap", "--yesterday", "--json"]);
+    assert_eq!(
+        yesterday["folders"][0]["folder"], "/yesterday",
+        "{yesterday}"
+    );
+    assert_eq!(
+        yesterday["folders"].as_array().unwrap().len(),
+        1,
+        "{yesterday}"
+    );
+
+    for args in [
+        vec!["recap", "--json", "--week", "--yesterday"],
+        vec!["recap", "--json", "--json"],
+        vec!["recap", "--json", "--today"],
+    ] {
+        assert!(!store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(&args)
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+}

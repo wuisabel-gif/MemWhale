@@ -46,7 +46,14 @@ you're working from a source checkout instead, prefix any command with
 
 Run `mw recap` to group activity by working directory for the current local
 calendar day. Use `mw recap --yesterday` for the preceding local date or
-`mw recap --week` for today and the six previous dates. It counts sessions started, recorded conversation turns,
+`mw recap --week` for today and the six previous dates. Add `--json` (alone or
+with one date flag, in either order) to print a JSON object instead of the
+headings: `start` and `end` (local `YYYY-MM-DD` dates), `timezone` (`"local"`),
+and `folders`, an array sorted by folder name. Each folder entry has `folder`
+(the working directory name, included in the output), `sessions`, `turns`,
+`commands`, `failures`, `sources` and `tasks` (count maps). The JSON contains
+counts only, never command arguments, output or conversation text. An empty
+period returns the same shape with `folders: []`. It counts sessions started, recorded conversation turns,
 commands and nonzero exits. Command counts are broken down by agent and by
 common activities such as testing, building and version control. Task labels
 are guesses from the program and subcommand. Older commands without an
