@@ -122,6 +122,7 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ --preview ]
 .br
 .B mw onboard
+.RB [ --json ]
 .br
 .B mw preview
 .RI [ tool
@@ -552,14 +553,17 @@ prints the prompt without copying it or opening a browser.
 skips launching the browser. Prints the payload instead if no clipboard tool
 (pbcopy/xclip/wl-copy) is available.
 .TP
-.B mw onboard
-Look for Claude Code, Rho, Codex, Cursor, Gemini CLI and Hermes from local
-executables and configuration, and print one
+.B mw onboard [--json]
+Look for Claude Code, Rho, Codex, Cursor, Gemini CLI and Hermes using local
+executables and configuration. An old config directory can trigger detection.
+For clients with a verified MemoryWhale MCP configuration, suggest
+.BR "mw doctor" .
+Otherwise suggest a
 .B mw integrate
-command for each client found. An old config directory can still trigger
-detection. Nothing is changed: run only the suggested command for a client you
-want to connect. A client that already has MemoryWhale MCP access is reported
-as configured.
+command. Hermes configuration is not inspected, so its status is unknown.
+No settings are changed. Use
+.B --json
+to print client IDs, configuration states and setup suggestions as JSON.
 .TP
 .B mw preview [tool [JSON]]
 Run one MemoryWhale MCP tool locally and print its response, to inspect what an
