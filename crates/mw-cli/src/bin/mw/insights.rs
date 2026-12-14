@@ -25,9 +25,13 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             memorywhale_cli::integrate::onboard();
             return Ok(());
         }
+        ("onboard", Some("--json")) if args.len() <= 2 => {
+            println!("{}", memorywhale_cli::integrate::onboard_json());
+            return Ok(());
+        }
         ("recap", _) => return Err("usage: mw recap [--yesterday | --week]".into()),
         ("health", _) => return Err("usage: mw health [--json]".into()),
-        _ => return Err("usage: mw onboard".into()),
+        _ => return Err("usage: mw onboard [--json]".into()),
     }
     let mut conn = super::open_session_db()?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
