@@ -12,6 +12,9 @@ impl Store {
             chrono::Utc::now().timestamp_nanos_opt().unwrap()
         ));
         std::fs::create_dir(&root).unwrap();
+        // macOS temp paths can traverse /var, a symlink rejected by integration checks.
+        #[cfg(unix)]
+        let root = root.canonicalize().unwrap();
         Self(root)
     }
     fn cmd(&self, bin: &str) -> Command {
@@ -353,4 +356,174 @@ fn recap_json_reports_counts_per_folder_without_private_text() {
             .status
             .success());
     }
+}
+
+fn prompt_rpc(store: &Store, requests: Vec<Value>) -> Vec<Value> {
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw-mcp"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut input = child.stdin.take().unwrap();
+    for (id, mut req) in requests.into_iter().enumerate() {
+        req["jsonrpc"] = json!("2.0");
+        req["id"] = json!(id);
+        writeln!(input, "{req}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect()
+}
+
+fn init() -> Value {
+    json!({"method":"initialize","params":{"protocolVersion":"2025-11-25","clientInfo":{"name":"rho"}}})
+}
+fn prompt(name: &str, args: Value) -> Value {
+    json!({"method":"prompts/get","params":{"name":name,"arguments":args}})
+}
+
+#[test]
+fn rho_composer_prompts_are_discoverable_and_expansion_never_saves() {
+    let store = Store::new("composer");
+    let replies = prompt_rpc(
+        &store,
+        vec![
+            init(),
+            json!({"method":"prompts/list"}),
+            prompt("search", json!({"query":"cargo build"})),
+            prompt("recall", json!({"project":"demo"})),
+            prompt("save", json!({"text":"project:demo todo: check lockfile"})),
+            prompt("handoff", json!({"project":"demo"})),
+            prompt("unknown", json!({})),
+            prompt("failure", json!({"project":"demo"})),
+            prompt("search", json!({"query":false})),
+            prompt("save", json!({"text":"  "})),
+            prompt("handoff", json!({"project":"demo","extra":"x"})),
+        ],
+    );
+    assert!(replies[0]["result"]["capabilities"]["prompts"].is_object());
+    let names: Vec<_> = replies[1]["result"]["prompts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["name"].as_str().unwrap())
+        .collect();
+    assert_eq!(names, ["search", "recall", "save", "handoff", "failure"]);
+    for (reply, expected) in replies[2..6].iter().zip([
+        "search_memory",
+        "get_context",
+        "explicit confirmation",
+        "No recorded handoff",
+    ]) {
+        assert!(reply["result"]["messages"][0]["content"]["text"]
+            .as_str()
+            .unwrap()
+            .contains(expected));
+    }
+    for reply in &replies[6..] {
+        assert_eq!(reply["error"]["code"], -32602);
+    }
+    assert!(!store.0.join("data/memorywhale.sqlite3").exists());
+}
+
+#[test]
+fn handoff_and_fixes_are_bounded_and_project_local() {
+    let store = Store::new("handoff");
+    store.run(&["recap"]);
+    let db = store.db();
+    for label in [
+        "project:demo decision: oldest",
+        "project:demo decision: second",
+        "project:demo decision: third",
+        "project:demo decision: newest",
+        "project:demo todo: rerun tests",
+        "project:demo2 todo: PRIVATE",
+        "project:demo linker error fix: set SDK",
+        "project:demo linker error fix: set SDK",
+        "project:demo2 linker error fix: PRIVATE",
+    ] {
+        db.execute(
+            "INSERT INTO bookmarks(label,created_at) VALUES(?1,'2026-02-01')",
+            [label],
+        )
+        .unwrap();
+    }
+    db.execute("INSERT INTO bookmarks(label,created_at,approved) VALUES('project:demo todo: PRIVATE','2026-01-01',0)",[]).unwrap();
+    db.execute(
+        "INSERT INTO bookmarks(label,created_at) VALUES(?1,'2026-02-01')",
+        [format!("project:demo {}TAIL", "鲸".repeat(250))],
+    )
+    .unwrap();
+    let preview = store.run(&[
+        "preview",
+        "get_context",
+        r#"{"project":"demo","handoff":true}"#,
+    ]);
+    assert!(preview.contains("…") && !preview.contains("TAIL"));
+    assert!(preview.contains("note #4") && preview.contains("2026-02-01"));
+    assert!(preview.find("newest").unwrap() < preview.find("second").unwrap());
+    assert!(!preview.contains("oldest") && !preview.contains("PRIVATE"));
+    assert!(preview.contains("rerun tests"));
+    let replies = prompt_rpc(
+        &store,
+        vec![
+            init(),
+            prompt("handoff", json!({"project":"demo"})),
+            prompt("failure", json!({"project":"demo","error":"linker error"})),
+        ],
+    );
+    assert!(replies[1].to_string().contains("newest"));
+    assert!(!replies[2].to_string().contains("PRIVATE"));
+    assert_eq!(replies[2].to_string().matches("set SDK").count(), 1);
+}
+
+#[test]
+fn rho_resume_uses_only_latest_real_failure_and_deduplicates_retries() {
+    let store = Store::new("resume");
+    store.run(&["recap"]);
+    let root = store.0.to_str().unwrap();
+    let mut event: Value =
+        serde_json::from_str::<Vec<Value>>(include_str!("fixtures/rho-2.10/hooks.json")).unwrap()
+            [1]["event"]
+            .clone();
+    event["workspace"]["root"] = json!(root);
+    event["payload"]["capability"]["working_directory"] = json!(root);
+    event["payload"]["capability"]["shell_command"] = json!("cargo test");
+    let record = |exit: i32, error: &str| {
+        let mut payload = event.clone();
+        payload["payload"]["process"] = json!({"exit_code":exit,"stdout":"","stderr":error});
+        if exit == 0 {
+            payload["payload"]["status"] = json!("succeeded");
+            payload["payload"]["failure"] = Value::Null;
+        }
+        let mut child = store
+            .cmd(env!("CARGO_BIN_EXE_mw-remember"))
+            .args(["--from-hook", "rho"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        writeln!(child.stdin.take().unwrap(), "{payload}").unwrap();
+        assert!(child.wait().unwrap().success());
+    };
+    let preview = || {
+        store.run(&[
+            "preview",
+            "get_context",
+            &json!({"project":root,"handoff":true}).to_string(),
+        ])
+    };
+    record(1, "error: missing SDK");
+    record(0, "");
+    assert!(!preview().contains("passed later"));
+    record(1, "error: missing SDK");
+    record(1, "error: missing SDK");
+    assert_eq!(preview().matches("passed later").count(), 1);
+    record(1, "");
+    assert!(!preview().contains("passed later"));
 }

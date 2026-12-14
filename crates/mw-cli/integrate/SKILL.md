@@ -17,6 +17,22 @@ holds freeform lessons you or a past agent session chose to remember.
   paraphrase.
 - The user references past work ("last week", "on the Jetson", "how did I fix").
 
+## Rho sessions
+
+When resuming in Rho, offer a handoff. On request call `get_context` with
+`handoff: true` and the exact project tag or absolute working directory as
+`project`. Never fall back to an unscoped lookup.
+
+After a failed shell command in Rho, call `similar_failures` once with the
+actual `error_text`, `command` and exact working directory as `project`.
+Skip successes, cancelled calls, and repeated identical failures. If the
+error or directory is missing, ask for it. Show up to three distinct leads
+with their sources. Never execute a suggestion automatically. A successful
+retry alone does not establish what fixed the problem.
+
+For the save prompt, wait for explicit confirmation in a separate turn
+before calling `remember`. Respect cancellation.
+
 ## How to pull the memory
 
 Prefer the MCP tools if the `memorywhale` MCP server is connected:
