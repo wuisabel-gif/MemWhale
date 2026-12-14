@@ -77,39 +77,90 @@ fn inspect_clients(mcp_stdio_ok: bool) -> Vec<report::IntegrationReport> {
     ]
 }
 
-/// Suggest explicit installation commands without touching client configuration.
-pub fn onboard() {
-    println!("Detected agents · choose one command to grant MemoryWhale tool access");
-    let mut found = false;
+/// One detected client and the setup suggestion that applies to it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct OnboardEntry {
+    /// Stable client ID, as accepted by `mw integrate`.
+    pub client: &'static str,
+    pub title: &'static str,
+    /// `configured`, `unconfigured`, `stale`, or `unknown` (config unreadable,
+    /// or not inspected for this client).
+    pub mcp: &'static str,
+    /// Setup command for this client, or `None` when MCP is already configured.
+    pub suggested_command: Option<String>,
+    pub features: &'static str,
+}
+
+fn hermes_detected() -> bool {
+    files::command_on_path("hermes")
+        || std::env::var_os("HERMES_HOME").is_some_and(|s| !s.is_empty())
+        || crate::home_dir().is_some_and(|h| h.join(".hermes").is_dir())
+}
+
+/// Detected clients, shared by the text and JSON views of `mw onboard`.
+/// Reads configuration only; never writes or starts a client.
+fn onboard_entries() -> Vec<OnboardEntry> {
+    let mut entries = Vec::new();
     for client in inspect_clients(false).into_iter().filter(|r| r.detected) {
-        found = true;
-        if matches!(client.mcp, report::McpStatus::Configured { .. }) {
-            println!(
-                "  {:14} MCP already configured · verify with mw doctor",
-                client.title
-            );
-            continue;
-        }
+        let mcp = match client.mcp {
+            report::McpStatus::Configured { .. } => "configured",
+            report::McpStatus::NotConfigured => "unconfigured",
+            report::McpStatus::Stale => "stale",
+            report::McpStatus::Unreadable => "unknown",
+        };
         let features = match client.client {
             "claude" | "rho" => "MCP, capture hook and skill",
             _ => "MCP only",
         };
-        println!(
-            "  {:14} mw integrate {:9}  {features}",
-            client.title, client.client
-        );
+        entries.push(OnboardEntry {
+            client: client.client,
+            title: client.title,
+            mcp,
+            suggested_command: (mcp != "configured")
+                .then(|| format!("mw integrate {}", client.client)),
+            features,
+        });
     }
-    if files::command_on_path("hermes")
-        || std::env::var_os("HERMES_HOME").is_some_and(|s| !s.is_empty())
-        || crate::home_dir().is_some_and(|h| h.join(".hermes").is_dir())
-    {
-        println!("  Hermes         mw integrate hermes     MCP only");
-        found = true;
+    if hermes_detected() {
+        // Hermes configuration is not inspected, so its MCP state is unknown.
+        entries.push(OnboardEntry {
+            client: "hermes",
+            title: "Hermes",
+            mcp: "unknown",
+            suggested_command: Some("mw integrate hermes".to_string()),
+            features: "MCP only",
+        });
     }
-    if !found {
+    entries
+}
+
+/// Suggest explicit installation commands without touching client configuration.
+pub fn onboard() {
+    println!("Detected agents · choose one command to grant MemoryWhale tool access");
+    let entries = onboard_entries();
+    for entry in &entries {
+        match &entry.suggested_command {
+            None => println!(
+                "  {:14} MCP already configured · verify with mw doctor",
+                entry.title
+            ),
+            Some(command) => println!("  {:14} {command:<22}  {}", entry.title, entry.features),
+        }
+    }
+    if entries.is_empty() {
         println!("  No supported client detected. Try mw --help for manual integration options.");
     }
     println!("No settings changed. Run mw preview to inspect a context response, or mw doctor to check existing connections.");
+}
+
+/// `mw onboard --json`: the same detection as [`onboard`], as a stable JSON
+/// object. Contains client IDs and states only; no paths, tokens or config text.
+pub fn onboard_json() -> String {
+    serde_json::json!({
+        "clients": onboard_entries(),
+        "settings_changed": false,
+    })
+    .to_string()
 }
 
 #[cfg(test)]

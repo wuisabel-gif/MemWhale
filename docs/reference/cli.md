@@ -82,6 +82,18 @@ directory can still trigger detection. Run only the suggested
 Rho setup also installs capture hooks and a skill. Use `mw doctor` to
 check setup.
 
+For scripts and editors, `mw onboard --json` prints the same detection as
+JSON. It lists only detected clients, with stable client IDs. `mcp` is
+`configured`, `unconfigured`, `stale`, or `unknown` (the configuration could
+not be read, or was not inspected). `suggested_command` is `null` when MCP is
+already configured. The output has no paths, tokens or config text, and it
+changes no settings. An example with one unconfigured client and one stale
+client:
+
+```json
+{"clients":[{"client":"cursor","features":"MCP only","mcp":"unconfigured","suggested_command":"mw integrate cursor","title":"Cursor"},{"client":"gemini","features":"MCP only","mcp":"stale","suggested_command":"mw integrate gemini","title":"Gemini CLI"}],"settings_changed":false}
+```
+
 Before connecting, inspect a single local MCP tool response. Examples
 for Bash, zsh and PowerShell 7 follow.
 

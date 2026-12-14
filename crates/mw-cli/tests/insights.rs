@@ -126,6 +126,66 @@ fn onboard_only_suggests() {
     assert!(!store.0.join("data").exists());
 }
 
+fn onboard_json(store: &Store) -> Value {
+    let path = store.0.join("empty-bin");
+    std::fs::create_dir_all(&path).unwrap();
+    let out = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .env("PATH", &path)
+        .env_remove("HERMES_HOME")
+        .args(["onboard", "--json"])
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}: {text}"))
+}
+
+#[test]
+fn onboard_json_reports_states_without_secrets_or_changes() {
+    let store = Store::new("onboard-json");
+    let empty = onboard_json(&store);
+    assert_eq!(empty["clients"], json!([]), "{empty}");
+    assert_eq!(empty["settings_changed"], false);
+
+    std::fs::create_dir(store.0.join(".cursor")).unwrap();
+    std::fs::create_dir(store.0.join(".hermes")).unwrap();
+    std::fs::create_dir(store.0.join(".gemini")).unwrap();
+    let secret = "SYNTHETIC_SECRET_TOKEN_12345";
+    let gemini_settings = format!(
+        r#"{{"mcpServers":{{"memorywhale":{{"command":"/old/mw-mcp","env":{{"TOKEN":"{secret}"}}}}}}}}"#
+    );
+    let settings_path = store.0.join(".gemini/settings.json");
+    std::fs::write(&settings_path, &gemini_settings).unwrap();
+
+    let report = onboard_json(&store);
+    let text = report.to_string();
+    let home = store.0.to_string_lossy().into_owned();
+    assert!(!text.contains(secret) && !text.contains(&home), "{text}");
+    let clients = report["clients"].as_array().unwrap();
+    let find = |id: &str| clients.iter().find(|c| c["client"] == id).unwrap().clone();
+    let cursor = find("cursor");
+    assert_eq!(cursor["mcp"], "unconfigured", "{text}");
+    assert_eq!(cursor["suggested_command"], "mw integrate cursor");
+    let gemini = find("gemini");
+    assert_eq!(gemini["mcp"], "stale", "{text}");
+    assert_eq!(gemini["suggested_command"], "mw integrate gemini");
+    let hermes = find("hermes");
+    assert_eq!(hermes["mcp"], "unknown", "{text}");
+    assert_eq!(hermes["suggested_command"], "mw integrate hermes");
+    assert_eq!(clients.len(), 3, "{text}");
+
+    assert_eq!(
+        std::fs::read_to_string(&settings_path).unwrap(),
+        gemini_settings
+    );
+    assert_eq!(
+        std::fs::read_dir(store.0.join(".cursor")).unwrap().count(),
+        0
+    );
+    assert!(!store.0.join("data").exists());
+}
+
 #[test]
 fn preview_matches_stdio_and_cannot_write() {
     let store = Store::new("preview");
