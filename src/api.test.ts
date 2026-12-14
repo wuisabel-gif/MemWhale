@@ -19,4 +19,12 @@ describe("shortPath", () => {
     expect(shortPath("/opt/data")).toBe("/opt/data");
     expect(shortPath(null)).toBe("unknown directory");
   });
+
+  it("shows a Windows profile directory as ~ and keeps its separator", () => {
+    expect(shortPath("C:\\Users\\Ada\\code")).toBe("~\\code");
+    expect(shortPath("D:/Users/Ada/code")).toBe("~/code");
+    expect(shortPath("c:\\users\\Ada")).toBe("~");
+    expect(shortPath("C:\\UsersBackup\\Ada")).toBe("C:\\UsersBackup\\Ada");
+    expect(shortPath("\\\\server\\Users\\Ada\\code")).toBe("\\\\server\\Users\\Ada\\code");
+  });
 });

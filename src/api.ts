@@ -38,7 +38,9 @@ export function ago(at: string) {
 /** A home directory shown as ~, so long paths fit. */
 export function shortPath(path: string | null | undefined) {
   if (!path) return "unknown directory";
-  return path.replace(/^\/(?:Users|home)\/[^/]+/, "~");
+  return path
+    .replace(/^\/(?:Users|home)\/[^/]+/, "~")
+    .replace(/^[A-Za-z]:[\\/]Users[\\/][^\\/]+/i, "~");
 }
 
 export function count(n: number | undefined) {
