@@ -17,10 +17,29 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         eprintln!("Local preview of {tool} · may contain private data · nothing sent");
         return super::print_preview(&text);
     }
+    if cmd == "recap" {
+        let json_flags = args[1..].iter().filter(|a| a.as_str() == "--json").count();
+        let dates: Vec<&str> = args[1..]
+            .iter()
+            .map(String::as_str)
+            .filter(|a| *a != "--json")
+            .collect();
+        let flag = match dates.as_slice() {
+            [] => None,
+            [f @ ("--yesterday" | "--week")] => Some(*f),
+            _ => return Err("usage: mw recap [--json] [--yesterday | --week]".into()),
+        };
+        if json_flags > 1 {
+            return Err("usage: mw recap [--json] [--yesterday | --week]".into());
+        }
+        let json = json_flags == 1;
+        let mut conn = super::open_session_db()?;
+        let tx = conn.transaction().map_err(|e| e.to_string())?;
+        return recap(&tx, flag, json).map_err(|e| e.to_string());
+    }
     let flag = args.get(1).map(String::as_str);
     match (cmd, flag) {
-        ("recap", None | Some("--yesterday" | "--week")) | ("health", None | Some("--json"))
-            if args.len() <= 2 => {}
+        ("health", None | Some("--json")) if args.len() <= 2 => {}
         ("onboard", None) => {
             memorywhale_cli::integrate::onboard();
             return Ok(());
@@ -29,17 +48,12 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
             println!("{}", memorywhale_cli::integrate::onboard_json());
             return Ok(());
         }
-        ("recap", _) => return Err("usage: mw recap [--yesterday | --week]".into()),
         ("health", _) => return Err("usage: mw health [--json]".into()),
         _ => return Err("usage: mw onboard [--json]".into()),
     }
     let mut conn = super::open_session_db()?;
     let tx = conn.transaction().map_err(|e| e.to_string())?;
-    if cmd == "recap" {
-        recap(&tx, flag).map_err(|e| e.to_string())
-    } else {
-        health(&tx, flag.is_some())
-    }
+    health(&tx, flag.is_some())
 }
 
 #[derive(Default)]
@@ -76,7 +90,7 @@ fn counts(items: &BTreeMap<String, usize>) -> String {
         .join(", ")
 }
 
-fn recap(conn: &Connection, flag: Option<&str>) -> rusqlite::Result<()> {
+fn recap(conn: &Connection, flag: Option<&str>, json: bool) -> rusqlite::Result<()> {
     let today = Local::now().date_naive();
     let (start, end) = match flag {
         Some("--week") => (today - chrono::Days::new(6), today),
@@ -146,6 +160,33 @@ fn recap(conn: &Connection, flag: Option<&str>) -> rusqlite::Result<()> {
                 *group.tools.entry(task.into()).or_default() += 1;
             }
         }
+    }
+    if json {
+        // Counts only: no command arguments, output or conversation text.
+        let folders: Vec<_> = groups
+            .iter()
+            .map(|(cwd, a)| {
+                serde_json::json!({
+                    "folder": cwd,
+                    "sessions": a.sessions,
+                    "turns": a.turns,
+                    "commands": a.commands,
+                    "failures": a.failed,
+                    "sources": a.agents,
+                    "tasks": a.tools,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "start": start.to_string(),
+                "end": end.to_string(),
+                "timezone": "local",
+                "folders": folders,
+            })
+        );
+        return Ok(());
     }
     if start == end {
         println!("Daily recap · {start} · local time");
