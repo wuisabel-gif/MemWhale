@@ -4,7 +4,7 @@ import { call } from "../api";
 import { Empty, PageHead, RunRow } from "../components/bits";
 import type { PageProps, Run } from "../types";
 
-const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
+const day = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric", year: "numeric" });
 
 export function Commands({ refreshKey, openRun }: PageProps) {
   const [failuresOnly, setFailuresOnly] = useState(false);
@@ -28,15 +28,23 @@ export function Commands({ refreshKey, openRun }: PageProps) {
 
   // Group by calendar day, newest first, like the web dashboard.
   const days = useMemo(() => {
-    const groups: [string, Run[]][] = [];
+    // Key by the full local calendar date (year included) so the same weekday
+    // and date in another year never shares a group or a React key.
+    const groups = new Map<string, { label: string; runs: Run[] }>();
     for (const run of runs ?? []) {
       const parsed = new Date(run.created_at.includes("T") ? run.created_at : `${run.created_at.replace(" ", "T")}Z`);
-      const label = Number.isNaN(parsed.getTime()) ? "Undated" : day.format(parsed);
-      const last = groups[groups.length - 1];
-      if (last?.[0] === label) last[1].push(run);
-      else groups.push([label, [run]]);
+      const undated = Number.isNaN(parsed.getTime());
+      const key = undated
+        ? "undated"
+        : `${parsed.getFullYear()}-${parsed.getMonth() + 1}-${parsed.getDate()}`;
+      let group = groups.get(key);
+      if (!group) {
+        group = { label: undated ? "Undated" : day.format(parsed), runs: [] };
+        groups.set(key, group);
+      }
+      group.runs.push(run);
     }
-    return groups;
+    return [...groups.entries()];
   }, [runs]);
 
   return (
@@ -66,8 +74,8 @@ export function Commands({ refreshKey, openRun }: PageProps) {
       {runs !== null && runs.length === 0 && (
         <Empty>{query || failuresOnly ? "No commands match." : "No commands yet. Run `mw integrate claude` to start."}</Empty>
       )}
-      {days.map(([label, group]) => (
-        <section className="day" key={label}>
+      {days.map(([key, { label, runs: group }]) => (
+        <section className="day" key={key}>
           <h2 className="day-label">
             {label} <span>{group.length}</span>
           </h2>

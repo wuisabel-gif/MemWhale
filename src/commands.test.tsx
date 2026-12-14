@@ -98,6 +98,28 @@ describe("Commands page", () => {
     expect(screen.getByText(/December 1/)).toBeTruthy();
   });
 
+  it("keeps runs from the same weekday and date in different years in separate groups", async () => {
+    // Both are Mondays, January 1, at local noon.
+    const at = (year: number) => new Date(year, 0, 1, 12).toISOString();
+    const yearRuns: Run[] = [
+      { id: 10, command: "npm run build", cwd: "/repo", agent: "claude", exit_code: 0, created_at: at(2024), notes: "" },
+      { id: 11, command: "npm test", cwd: "/repo", agent: "claude", exit_code: 0, created_at: at(2024), notes: "" },
+      { id: 12, command: "make old", cwd: "/repo", agent: "codex", exit_code: 0, created_at: at(2018), notes: "" },
+    ];
+    respond({ overview, recall_history: [], list_lessons: [], list_runs: yearRuns });
+
+    const { container } = render(<App />);
+    goTo("Commands");
+    await screen.findByText("make old");
+
+    const labels = Array.from(container.querySelectorAll(".day-label")).map((el) => el.textContent ?? "");
+    expect(labels).toHaveLength(2);
+    expect(labels[0]).toMatch(/2024/);
+    expect(labels[1]).toMatch(/2018/);
+    const groupSizes = Array.from(container.querySelectorAll(".run-list")).map((el) => el.children.length);
+    expect(groupSizes).toEqual([2, 1]);
+  });
+
   it("re-requests with the filter text and the failures-only switch", async () => {
     respond({ overview, recall_history: [], list_lessons: [], list_runs: sampleRuns });
 
