@@ -213,3 +213,121 @@ fn a_chat_export_zip_imports_without_unzip_on_path() {
 
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn an_uppercase_zip_extension_is_discovered_and_imported() {
+    use std::io::Write;
+
+    let home = std::env::temp_dir().join(format!("mw-knowledge-cli-upper-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let downloads = home.join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(downloads.join("Export.ZIP")).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("export/conversations.json", options)
+        .unwrap();
+    zip.write_all(
+        br#"[{"conversation_id":"g2","mapping":{"a":{"message":{"author":{"role":"user"},"content":{"parts":["I work at a robotics lab."]}}}}}]"#,
+    )
+    .unwrap();
+    zip.finish().unwrap();
+    let empty_path = home.join("empty-path");
+    std::fs::create_dir_all(&empty_path).unwrap();
+
+    let out = Command::new(env!("CARGO_BIN_EXE_mw"))
+        .env("HOME", &home)
+        .env("MEMORYWHALE_DATA_DIR", home.join("data"))
+        .env("PATH", &empty_path)
+        .args(["knowledge", "import"])
+        .output()
+        .expect("run mw");
+    let text = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.status.success(), "{text}");
+    assert!(
+        text.contains("1 new statement(s) are waiting for review"),
+        "{text}"
+    );
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+/// Writes a synthetic ChatGPT-style export archive to `path`.
+fn write_export_zip(path: &Path, conversation_id: &str) {
+    use std::io::Write;
+
+    let mut zip = zip::ZipWriter::new(std::fs::File::create(path).unwrap());
+    let options = zip::write::SimpleFileOptions::default()
+        .compression_method(zip::CompressionMethod::Deflated);
+    zip.start_file("export/conversations.json", options)
+        .unwrap();
+    let body = format!(
+        r#"[{{"conversation_id":"{conversation_id}","mapping":{{"a":{{"message":{{"author":{{"role":"user"}},"content":{{"parts":["I work at a robotics lab."]}}}}}}}}}}]"#
+    );
+    zip.write_all(body.as_bytes()).unwrap();
+    zip.finish().unwrap();
+}
+
+/// Runs `mw knowledge import` with no arguments and an empty PATH.
+fn import_with_empty_path(home: &Path) -> (bool, String) {
+    let empty_path = home.join("empty-path");
+    std::fs::create_dir_all(&empty_path).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_mw"))
+        .env("HOME", home)
+        .env("MEMORYWHALE_DATA_DIR", home.join("data"))
+        .env("PATH", &empty_path)
+        .args(["knowledge", "import"])
+        .output()
+        .expect("run mw");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+#[test]
+fn a_mixed_case_zip_extension_is_discovered_and_imported() {
+    let home = std::env::temp_dir().join(format!("mw-knowledge-cli-mixed-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let downloads = home.join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    write_export_zip(&downloads.join("Export.Zip"), "g3");
+
+    let (ok, text) = import_with_empty_path(&home);
+    assert!(ok, "{text}");
+    assert!(
+        text.contains("1 new statement(s) are waiting for review"),
+        "{text}"
+    );
+
+    let _ = std::fs::remove_dir_all(&home);
+}
+
+#[test]
+fn a_zip_bak_suffix_is_not_discovered_as_a_chat_export() {
+    let home = std::env::temp_dir().join(format!("mw-knowledge-cli-bak-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let downloads = home.join("Downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    write_export_zip(&downloads.join("Export.zip.bak"), "g4");
+
+    let (_, text) = import_with_empty_path(&home);
+    assert!(
+        text.contains("No ChatGPT or Claude chat export was found"),
+        "{text}"
+    );
+    assert!(
+        text.contains("0 new statement(s) are waiting for review"),
+        "{text}"
+    );
+
+    let _ = std::fs::remove_dir_all(&home);
+}
