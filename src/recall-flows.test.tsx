@@ -1,7 +1,8 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
+import { RecallPage } from "./pages/Recall";
 import { goTo, noRuns, overview, respond } from "./test/helpers";
 import { invoke } from "./test/tauri";
 import type { RecallEvent, Run, SearchHit } from "./types";
@@ -208,5 +209,35 @@ describe("Recall page", () => {
     expect(screen.getByText("then passed")).toBeTruthy();
     expect(screen.getByText("followed, worked")).toBeTruthy();
     expect(screen.getByText("~/code/site")).toBeTruthy();
+  });
+
+  it("clears the load error after a later refresh succeeds", async () => {
+    invoke.mockRejectedValueOnce("history unavailable").mockResolvedValueOnce([warning]);
+    const props = { overview, refresh: () => {}, go: () => {}, openRun: () => {} };
+
+    const { rerender } = render(<RecallPage {...props} refreshKey={0} />);
+    expect(await screen.findByText("history unavailable")).toBeTruthy();
+
+    rerender(<RecallPage {...props} refreshKey={1} />);
+    expect(await screen.findByText(/Warning before/)).toBeTruthy();
+    expect(screen.queryByText("history unavailable")).toBeNull();
+  });
+
+  it("ignores a late failure from an older refresh", async () => {
+    let rejectOlder: (reason: unknown) => void = () => {};
+    invoke
+      .mockImplementationOnce(() => new Promise((_, reject) => { rejectOlder = reject; }))
+      .mockResolvedValueOnce([warning]);
+    const props = { overview, refresh: () => {}, go: () => {}, openRun: () => {} };
+
+    const { rerender } = render(<RecallPage {...props} refreshKey={0} />);
+    rerender(<RecallPage {...props} refreshKey={1} />);
+    expect(await screen.findByText(/Warning before/)).toBeTruthy();
+
+    await act(async () => {
+      rejectOlder("history unavailable");
+    });
+    expect(screen.queryByText("history unavailable")).toBeNull();
+    expect(screen.getByText(/Warning before/)).toBeTruthy();
   });
 });

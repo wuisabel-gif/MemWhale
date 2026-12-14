@@ -9,7 +9,20 @@ export function RecallPage({ overview, refreshKey }: PageProps) {
   const [error, setError] = useState("");
 
   useEffect(() => {
-    call<RecallEvent[]>("recall_history", { limit: 200 }).then(setEvents, (e) => setError(String(e)));
+    let stale = false;
+    call<RecallEvent[]>("recall_history", { limit: 200 }).then(
+      (next) => {
+        if (stale) return;
+        setEvents(next);
+        setError("");
+      },
+      (e) => {
+        if (!stale) setError(String(e));
+      }
+    );
+    return () => {
+      stale = true;
+    };
   }, [refreshKey]);
 
   const r = overview?.recall;
