@@ -173,3 +173,42 @@ fn preview_matches_stdio_and_cannot_write() {
     assert_eq!(response["result"]["content"][0]["text"], text, "{response}");
     assert!(text.contains("example failure"));
 }
+
+#[test]
+fn recap_recognizes_windows_executable_names() {
+    let store = Store::new("recap-windows");
+    assert!(store.run(&["recap"]).contains("No activity"));
+    store
+        .db()
+        .execute_batch(
+            "INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at,agent) VALUES
+        ('git.exe commit','[]','/win',0,datetime('now'),NULL),
+        ('cargo.exe test','[]','/win',0,datetime('now'),NULL),
+        ('npm.cmd test','[]','/win',0,datetime('now'),NULL),
+        ('C:\\tools\\Git.EXE status','[]','/win',0,datetime('now'),NULL),
+        ('cargo.exe','[\"cargo.exe\",\"test\",\"PRIVATE\"]','/win',0,datetime('now'),NULL);",
+        )
+        .unwrap();
+    let exe = r"C:\Program Files\Git\cmd\Git.EXE";
+    let line = r#""C:\Program Files\nodejs\npm.cmd" test PRIVATE"#;
+    for (command, argv) in [
+        (exe, json!([exe, "commit", "-m", "PRIVATE"])),
+        (line, json!([line])),
+        ("cargo test", json!(["cargo test"])),
+    ] {
+        store
+            .db()
+            .execute(
+                "INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at)
+             VALUES (?1,?2,'/win',0,datetime('now'))",
+                [command, &argv.to_string()],
+            )
+            .unwrap();
+    }
+    let text = store.run(&["recap"]);
+    assert!(text.contains("commit attempts ×2"), "{text}");
+    assert!(text.contains("tests ×5"), "{text}");
+    assert!(text.contains("version control ×1"), "{text}");
+    assert!(!text.contains("other ×"), "{text}");
+    assert!(!text.contains("PRIVATE"), "{text}");
+}
