@@ -175,8 +175,14 @@ fn onboard_json_reports_states_without_secrets_or_changes() {
     assert_eq!(hermes["suggested_command"], "mw integrate hermes");
     assert_eq!(clients.len(), 3, "{text}");
 
-    assert_eq!(std::fs::read_to_string(&settings_path).unwrap(), gemini_settings);
-    assert_eq!(std::fs::read_dir(store.0.join(".cursor")).unwrap().count(), 0);
+    assert_eq!(
+        std::fs::read_to_string(&settings_path).unwrap(),
+        gemini_settings
+    );
+    assert_eq!(
+        std::fs::read_dir(store.0.join(".cursor")).unwrap().count(),
+        0
+    );
     assert!(!store.0.join("data").exists());
 }
 
