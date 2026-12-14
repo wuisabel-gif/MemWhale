@@ -1,5 +1,5 @@
 import { Check, Trash2 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call } from "../api";
 import { Empty, PageHead } from "../components/bits";
 import type { Lesson, PageProps } from "../types";
@@ -27,8 +27,18 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
     }
   }
 
+  const saving = useRef(false);
+
   async function save() {
-    if (draft.trim() && (await act("add_lesson", { text: draft }))) setDraft("");
+    if (!draft.trim() || saving.current) return;
+    saving.current = true;
+    try {
+      if (await act("add_lesson", { text: draft })) {
+        setDraft((current) => current === draft ? "" : current);
+      }
+    } finally {
+      saving.current = false;
+    }
   }
 
   return (
@@ -49,13 +59,16 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              if (!e.repeat) void save();
+            }
           }}
           placeholder="On this Mac, cargo build needs xcode-select --install before the first build."
           rows={3}
         />
         <div className="composer-foot">
-          <span className="muted">Name the program or the error so it matches when it comes back. ⌘↩ saves.</span>
+          <span className="muted">Name the program or the error so it matches when it comes back. Ctrl+Enter or Command+Enter saves.</span>
           <button className="button primary" disabled={!draft.trim()} type="submit">
             Save lesson
           </button>

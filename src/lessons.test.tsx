@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { goTo, noRuns, overview, respond } from "./test/helpers";
@@ -73,6 +73,35 @@ describe("Lessons page", () => {
     expect(screen.getByText("claude-code · 2026-11-02")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Approve/ })).toHaveLength(1);
     expect(invoke).toHaveBeenCalledWith("list_lessons", undefined);
+  });
+
+  it("shows both Ctrl+Enter and Command+Enter save shortcuts in the composer hint", async () => {
+    respond({ overview, recall_history: [], list_runs: noRuns, list_lessons: [] });
+
+    render(<App />);
+    goTo("Lessons");
+
+    expect(await screen.findByText(/Ctrl\+Enter or Command\+Enter saves/)).toBeTruthy();
+  });
+
+  it.each(["ctrlKey", "metaKey"])("saves once with %s+Enter and leaves plain Enter alone", async (modifier) => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    respond({ overview, recall_history: [], list_runs: noRuns, list_lessons: [], add_lesson: pending });
+    render(<App />);
+    goTo("Lessons");
+    const field = await screen.findByPlaceholderText(/On this Mac/);
+    fireEvent.change(field, { target: { value: "First lesson" } });
+    const saves = () => invoke.mock.calls.filter(([name]) => name === "add_lesson");
+    expect(fireEvent.keyDown(field, { key: "Enter" })).toBe(true);
+    expect(saves()).toHaveLength(0);
+    const shortcut = { key: "Enter", [modifier]: true };
+    expect(fireEvent.keyDown(field, shortcut)).toBe(false);
+    fireEvent.keyDown(field, { ...shortcut, repeat: true });
+    fireEvent.keyDown(field, shortcut);
+    expect(saves()).toEqual([["add_lesson", { text: "First lesson" }]]);
+    finish();
+    await waitFor(() => expect((field as HTMLTextAreaElement).value).toBe(""));
   });
 
   it("shows an error banner when list_lessons rejects", async () => {
