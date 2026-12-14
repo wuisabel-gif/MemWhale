@@ -248,7 +248,10 @@ fn an_uppercase_zip_extension_is_discovered_and_imported() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(out.status.success(), "{text}");
-    assert!(text.contains("1 new statement(s) are waiting for review"), "{text}");
+    assert!(
+        text.contains("1 new statement(s) are waiting for review"),
+        "{text}"
+    );
 
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -300,7 +303,10 @@ fn a_mixed_case_zip_extension_is_discovered_and_imported() {
 
     let (ok, text) = import_with_empty_path(&home);
     assert!(ok, "{text}");
-    assert!(text.contains("1 new statement(s) are waiting for review"), "{text}");
+    assert!(
+        text.contains("1 new statement(s) are waiting for review"),
+        "{text}"
+    );
 
     let _ = std::fs::remove_dir_all(&home);
 }
@@ -314,8 +320,14 @@ fn a_zip_bak_suffix_is_not_discovered_as_a_chat_export() {
     write_export_zip(&downloads.join("Export.zip.bak"), "g4");
 
     let (_, text) = import_with_empty_path(&home);
-    assert!(text.contains("No ChatGPT or Claude chat export was found"), "{text}");
-    assert!(text.contains("0 new statement(s) are waiting for review"), "{text}");
+    assert!(
+        text.contains("No ChatGPT or Claude chat export was found"),
+        "{text}"
+    );
+    assert!(
+        text.contains("0 new statement(s) are waiting for review"),
+        "{text}"
+    );
 
     let _ = std::fs::remove_dir_all(&home);
 }

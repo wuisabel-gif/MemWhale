@@ -1835,7 +1835,8 @@ pub fn is_chat_export(path: &Path) -> bool {
 
 /// A `.zip` by extension, in any letter case (`export.ZIP`, `export.Zip`).
 fn is_zip(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
+    path.extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
 }
 
 #[cfg(test)]
