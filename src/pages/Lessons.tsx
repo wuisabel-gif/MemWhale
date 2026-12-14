@@ -49,13 +49,16 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void save();
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              e.preventDefault();
+              void save();
+            }
           }}
           placeholder="On this Mac, cargo build needs xcode-select --install before the first build."
           rows={3}
         />
         <div className="composer-foot">
-          <span className="muted">Name the program or the error so it matches when it comes back. ⌘↩ saves.</span>
+          <span className="muted">Name the program or the error so it matches when it comes back. Ctrl+Enter or Command+Enter saves.</span>
           <button className="button primary" disabled={!draft.trim()} type="submit">
             Save lesson
           </button>

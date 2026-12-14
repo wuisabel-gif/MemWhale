@@ -75,6 +75,15 @@ describe("Lessons page", () => {
     expect(invoke).toHaveBeenCalledWith("list_lessons", undefined);
   });
 
+  it("shows both Ctrl+Enter and Command+Enter save shortcuts in the composer hint", async () => {
+    respond({ overview, recall_history: [], list_runs: noRuns, list_lessons: [] });
+
+    render(<App />);
+    goTo("Lessons");
+
+    expect(await screen.findByText(/Ctrl\+Enter or Command\+Enter saves/)).toBeTruthy();
+  });
+
   it("shows an error banner when list_lessons rejects", async () => {
     invoke.mockImplementation(async (command: string) => {
       if (command === "overview") return overview;
