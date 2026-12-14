@@ -1732,7 +1732,7 @@ fn import_path_with<F: FnMut(&Path) -> String>(
         }
         return Ok(());
     }
-    if !path.is_dir() && path.extension().is_some_and(|ext| ext == "zip") {
+    if !path.is_dir() && is_zip(path) {
         return import_zip(conn, path, report, MAX_EXPORT_ENTRY_BYTES);
     }
     let documents = export_documents(path);
@@ -1811,7 +1811,7 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
         let is_export = if path.is_dir() {
             path.join("conversations.json").is_file()
         } else {
-            path.extension().is_some_and(|ext| ext == "zip")
+            is_zip(&path)
                 && open_zip(&path).is_some_and(|archive| {
                     archive
                         .file_names()
@@ -1830,7 +1830,12 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
 /// holds `conversations.json`. Transcripts (plain or `.jsonl.zst`), memory
 /// files, and a Waku home are not exports.
 pub fn is_chat_export(path: &Path) -> bool {
-    path.extension().is_some_and(|ext| ext == "zip") || path.join("conversations.json").is_file()
+    is_zip(path) || path.join("conversations.json").is_file()
+}
+
+/// A `.zip` by extension, in any letter case (`export.ZIP`, `export.Zip`).
+fn is_zip(path: &Path) -> bool {
+    path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
 }
 
 #[cfg(test)]
