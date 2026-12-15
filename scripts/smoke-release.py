@@ -80,6 +80,10 @@ def main():
         check(not data.exists(), "--version should not create a database")
         check("github context" in run("mw", "--help"), "new CLI help missing")
 
+        onboard = json.loads(run("mw", "onboard", "--json"))
+        check(onboard["settings_changed"] is False, "onboard unexpectedly changed settings")
+        check(not data.exists(), "onboard created a memory store")
+
         failure = "linker error: release smoke failure"
         run("mw-remember", "--from-hook", "claude", payload=json.dumps({
             "hook_event_name": "PostToolUseFailure", "tool_name": "Bash",
@@ -97,6 +101,9 @@ def main():
         check("[command · rho]" in run("mw", "search", "agent:rho"), "Rho provenance missing")
         check("[command · terminal]" in run("mw", "search", "agent:terminal"), "terminal provenance missing")
         check("claude" in run("mw", "recap", "--week"), "missing activity summary")
+        report = json.loads(run("mw", "recap", "--json", "--week"))
+        check(any(folder["sources"].get("rho") for folder in report["folders"]), "missing Rho activity")
+        check(failure not in json.dumps(report), "recap included raw failure output")
         check(json.loads(run("mw", "health", "--json"))["active_notes"] == 0, "unexpected notes")
         check("No settings changed" in run("mw", "onboard"), "onboarding summary missing")
         check("Help me debug" in run("mw", "ask", "--preview"), "missing ask preview")
@@ -117,17 +124,36 @@ def main():
             {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {
                 "name": "search_memory", "arguments": {"query": failure, "agent": "claude"}}},
         ]
+        requests.append({"jsonrpc": "2.0", "id": 4, "method": "prompts/list", "params": {}})
+        prompts = {
+            "search": {"query": "linker"},
+            "recall": {"project": "demo"},
+            "save": {"text": "project:demo todo: cancelled smoke note"},
+            "handoff": {"project": "demo"},
+            "failure": {"project": "demo", "error": failure},
+        }
+        for request_id, (name, arguments) in enumerate(prompts.items(), 5):
+            requests.append({"jsonrpc": "2.0", "id": request_id, "method": "prompts/get",
+                             "params": {"name": name, "arguments": arguments}})
         replies = [json.loads(line) for line in run("mw-mcp", payload="".join(
             json.dumps(request) + "\n" for request in requests
         )).splitlines() if line.strip()]
         by_id = {reply["id"]: reply for reply in replies}
-        check(set(by_id) == {1, 2, 3}, "missing MCP replies")
+        check(set(by_id) == set(range(1, 5 + len(prompts))), "missing MCP replies")
         for reply in replies:
             check("error" not in reply, f"MCP error: {reply}")
             check(not reply["result"].get("isError", False), f"MCP tool error: {reply}")
         check(by_id[1]["result"]["protocolVersion"] == "2025-11-25", "MCP negotiation failed")
         check(len(by_id[2]["result"]["tools"]) == 6, "MCP tool discovery failed")
         check("smoke-claude-failure" in by_id[3]["result"]["content"][0]["text"], "MCP recall failed")
+
+        names = {item["name"] for item in by_id[4]["result"]["prompts"]}
+        check(names >= set(prompts), "MCP prompt discovery incomplete")
+        for request_id, name in enumerate(prompts, 5):
+            message = by_id[request_id]["result"]["messages"][0]
+            check(message["content"]["text"].strip(), f"empty {name} prompt")
+        check(json.loads(run("mw", "health", "--json"))["active_notes"] == 0,
+              "prompt expansion saved a note without confirmation")
 
         # Choose a currently unused loopback port. Readiness is bounded and a
         # bind failure is reported rather than silently talking to another app.

@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 0286f524de348863feef9ee926a6ff3c6b9995ca40d3a441e40075060344f7a4 -->
+<!-- README-SOURCE-SHA256: 8a2751763904101bcc3b46188995636d6a69998849802db30f15b3006d446745 -->
 
 <div dir="rtl">
 
@@ -39,7 +39,7 @@
 > و**96%** منها مع الذاكرة. هذه مهام اصطناعية توضّح آلية العمل، وليست دراسة ميدانية؛
 > راجع [كيف أُجري القياس](../../benchmarks/README.md).
 
-**MemoryWhale 0.41.0: Pick Up Where You Left Off · 13 ديسمبر 2026.**
+**MemoryWhale 0.41.0: Pick Up Where You Left Off · 15 ديسمبر 2026.**
 تشترك واجهة سطر الأوامر وواجهة الويب وتطبيق سطح المكتب في إصدار المنتج 0.41.0،
 أما نواة Rust القابلة لإعادة الاستخدام فإصدارها 0.14.1. راجع
 [ملاحظات الإصدار](https://github.com/wuisabel-gif/MemWhale/blob/v0.41.0/docs/releases/0.41.0.md)

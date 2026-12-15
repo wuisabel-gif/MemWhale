@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 0286f524de348863feef9ee926a6ff3c6b9995ca40d3a441e40075060344f7a4 -->
+<!-- README-SOURCE-SHA256: 8a2751763904101bcc3b46188995636d6a69998849802db30f15b3006d446745 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale-Logo" width="160" />
@@ -38,7 +38,7 @@ wenn das Terminal, die SSH-Verbindung oder die Agentensitzung längst weg ist. �
 > synthetische Aufgaben, die den Mechanismus zeigen, nicht um eine Feldstudie; siehe
 > [so wurde gemessen](../../benchmarks/README.md).
 
-**MemoryWhale 0.41.0: Pick Up Where You Left Off · 13. Dezember 2026.**
+**MemoryWhale 0.41.0: Pick Up Where You Left Off · 15. Dezember 2026.**
 CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.41.0; der
 wiederverwendbare Rust-Kern hat die Version 0.14.1. Hinweise zum Upgrade findest
 du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.41.0/docs/releases/0.41.0.md).

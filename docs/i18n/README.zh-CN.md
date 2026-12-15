@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 0286f524de348863feef9ee926a6ff3c6b9995ca40d3a441e40075060344f7a4 -->
+<!-- README-SOURCE-SHA256: 8a2751763904101bcc3b46188995636d6a69998849802db30f15b3006d446745 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 标志" width="160" />
@@ -34,7 +34,7 @@ MemoryWhale 记录调试时真正发生过的事情：命令、输出、失败�
 > 在一项针对项目特定 bug 的对照评测中，智能体在没有记忆时解决了 **25%** 的问题，有记忆时解决了 **96%**。
 > 这些是用于演示其机制的合成任务，并非实地研究；详见[测评方法](../../benchmarks/README.md)。
 
-**MemoryWhale 0.41.0: Pick Up Where You Left Off · 2026 年 12 月 13 日。**
+**MemoryWhale 0.41.0: Pick Up Where You Left Off · 2026 年 12 月 15 日。**
 CLI、Web 界面和桌面应用共用产品版本号 0.41.0；可复用的 Rust 核心版本为 0.14.1。
 升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.41.0/docs/releases/0.41.0.md)。打开存储库时，其 schema 会从 10 迁移到 17。
 

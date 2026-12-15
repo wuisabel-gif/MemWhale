@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 0286f524de348863feef9ee926a6ff3c6b9995ca40d3a441e40075060344f7a4 -->
+<!-- README-SOURCE-SHA256: 8a2751763904101bcc3b46188995636d6a69998849802db30f15b3006d446745 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -34,7 +34,7 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 > プロジェクト固有のバグを対象にした統制された評価では、エージェントはメモリなしで **25%**、メモリありで **96%** の課題を解決しました。
 > これはメカニズムを示すための合成タスクであり、実環境での調査ではありません。詳しくは[測定方法](../../benchmarks/README.md)をご覧ください。
 
-**MemoryWhale 0.41.0: Pick Up Where You Left Off · 2026 年 12 月 13 日**
+**MemoryWhale 0.41.0: Pick Up Where You Left Off · 2026 年 12 月 15 日**
 CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.41.0 で、再利用可能な Rust コアのバージョンは 0.14.1 です。
 アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.41.0/docs/releases/0.41.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 17 に移行されます。
 

@@ -3,7 +3,7 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## [0.41.0] — Pick Up Where You Left Off — December 13, 2026
+## [0.41.0] — Pick Up Where You Left Off — December 15, 2026
 
 Product `0.41.0`; `memorywhale-core` `0.14.1`; SQLite schema `17`.
 
