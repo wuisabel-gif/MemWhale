@@ -34,6 +34,7 @@ complete -c mw -f -n '__fish_use_subcommand' -a mark -d 'bookmark the current de
 complete -c mw -f -n '__fish_use_subcommand' -a remember -d 'save a lesson or conclusion for later'
 complete -c mw -f -n '__fish_use_subcommand' -a memory -d 'publish, adopt, review, retire, or compact lessons'
 complete -c mw -f -n '__fish_use_subcommand' -a knowledge -d 'manage opt-in reviewed knowledge memory'
+complete -c mw -f -n '__fish_use_subcommand' -a playbook -d 'print the lessons saved for this repository'
 complete -c mw -f -n '__fish_use_subcommand' -a rm -d 'delete a saved session or command run'
 complete -c mw -f -n '__fish_use_subcommand' -a prune -d 'delete empty or old recorded sessions'
 complete -c mw -f -n '__fish_use_subcommand' -a audit -d 'inspect capture policy and retained volume'
@@ -122,6 +123,14 @@ complete -c mw -n '__fish_seen_subcommand_from memory; and __fish_seen_subcomman
 complete -c mw -n '__fish_seen_subcommand_from memory; and __fish_seen_subcommand_from compact' -l min-session-bytes -r -d 'minimum transcript bytes'
 complete -c mw -n '__fish_seen_subcommand_from memory; and __fish_seen_subcommand_from compact' -l stale-days -r -d 'age threshold in days'
 complete -c mw -n '__fish_seen_subcommand_from memory; and __fish_seen_subcommand_from compact' -l max-output-bytes -r -d 'retained command output bound'
+
+# ---- playbook ----
+complete -c mw -n '__fish_seen_subcommand_from playbook' -l repo -r -a '(__fish_complete_directories)' -d 'a directory inside the repository'
+complete -c mw -f -n '__fish_seen_subcommand_from playbook' -l limit -r -d 'how many lessons at most'
+complete -c mw -f -n '__fish_seen_subcommand_from playbook' -l max-chars -r -d 'how many characters of lessons at most'
+# `--explain` and `--json` are two ways to read it: offer neither once one is typed.
+complete -c mw -f -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json' -l explain -d 'say why each lesson is shown or left out'
+complete -c mw -f -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json' -l json -d 'emit machine-readable results'
 
 # ---- knowledge ----
 complete -c mw -f -n '__fish_seen_subcommand_from knowledge; and __mw_no_sub_of import pending approve keep reject add list search export rm doctor' -a import -d 'propose statements from your past conversations'
