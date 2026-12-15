@@ -243,7 +243,14 @@ fn is_memorywhale_hook_command(command: &str) -> bool {
     if !(rest.is_empty() || rest == "claude" || rest == "claude-code") {
         return false;
     }
-    Path::new(binary.trim().trim_matches('"'))
+    // Revert settings copied from Windows even on a Unix host.
+    let file = binary
+        .trim()
+        .trim_matches('"')
+        .rsplit(['/', '\\'])
+        .next()
+        .unwrap_or_default();
+    Path::new(file)
         .file_stem()
         .and_then(|name| name.to_str())
         .is_some_and(|name| name == "mw-remember")
@@ -555,9 +562,9 @@ mod tests {
         }
         // A settings file written on Windows, reverted anywhere.
         let windows = json!({"hooks": {"PostToolUse": [
-            {"matcher": "Bash", "hooks": [{"type": "command", "command": "\"/x/mw-remember\" --from-hook claude"}]},
+            {"matcher": "Bash", "hooks": [{"type": "command", "command": "\"C:\\Users\\Ada\\mw-remember.exe\" --from-hook claude"}]},
             {"matcher": "PowerShell", "hooks": [
-                {"type": "command", "command": "\"/x/mw-remember\" --from-hook claude"},
+                {"type": "command", "command": "\"C:\\Users\\Ada\\mw-remember.exe\" --from-hook claude"},
                 {"type": "command", "command": "echo other"}
             ]}
         ]}});

@@ -144,7 +144,9 @@ impl Client {
 /// installs can be compared apart from where `mw-remember` lives.
 fn without_executable(entries: &Value) -> Value {
     static EXE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
-    let exe = EXE.get_or_init(|| regex::Regex::new(r"'[^']*' --(from|before)-hook ").unwrap());
+    // A doubled apostrophe belongs to the PowerShell path, not the prefix.
+    let exe =
+        EXE.get_or_init(|| regex::Regex::new(r"'(?:[^']|'')*' --(from|before)-hook ").unwrap());
     match entries {
         Value::String(s) => Value::String(exe.replace(s, "'' --$1-hook ").into_owned()),
         Value::Array(items) => Value::Array(items.iter().map(without_executable).collect()),
@@ -530,4 +532,20 @@ fn run(client: &Client, args: &[String]) -> Result<(), String> {
         println!("Custom hooks file only; not automatically registered with {name}.");
     }
     Ok(())
+}
+
+#[test]
+fn path_refresh_preserves_powershell_data_directory() {
+    let entry = |data: &str, exe: &str| {
+        Value::String(format!(
+            "$env:MEMORYWHALE_DATA_DIR='{data}'; & '{exe}' --from-hook codex"
+        ))
+    };
+    let old = entry("Ada''s data", r"C:\Ada''s tools\mw-remember.exe");
+    let new = entry("Ada''s data", r"C:\new\mw-remember.exe");
+    assert_eq!(without_executable(&old), without_executable(&new));
+    assert_ne!(
+        without_executable(&old),
+        without_executable(&entry("other", r"C:\new\mw-remember.exe"))
+    );
 }
