@@ -6,9 +6,12 @@
 //! selects, orders, cuts to size, and renders. No command or MCP tool calls
 //! it yet.
 
-use crate::{active_feedback_net, lesson_in_repository, redact};
+use crate::repository::{self, RepositoryIdentity};
+use crate::{active_feedback_net, redact};
 use memorywhale_core::sqlite::{encode_id, Source};
 use rusqlite::Connection;
+use std::collections::HashMap;
+use std::path::Path;
 
 /// Lessons in a playbook unless the caller asks for another number.
 pub const DEFAULT_LESSONS: usize = 12;
@@ -82,14 +85,18 @@ pub struct Playbook {
     pub left_out: Vec<(i64, LeftOut)>,
 }
 
-/// The playbook for the repository at `repo_root`.
+/// The playbook for `repo`.
 ///
 /// A lesson is a candidate when it is approved, active, and was saved in a
-/// directory inside that repository. Lessons marked helpful more often than
-/// not come first, then lessons with no feedback; newest first within each.
-/// Pending, stale, superseded, and expired lessons and other repositories'
-/// lessons are not candidates and are not reported.
-pub fn assemble(conn: &Connection, repo_root: &str, limits: Limits) -> Result<Playbook, String> {
+/// directory inside that repository, in any of its worktrees. Lessons marked
+/// helpful more often than not come first, then lessons with no feedback;
+/// newest first within each. Pending, stale, superseded, and expired lessons
+/// and other repositories' lessons are not candidates and are not reported.
+pub fn assemble(
+    conn: &Connection,
+    repo: &RepositoryIdentity,
+    limits: Limits,
+) -> Result<Playbook, String> {
     let failed = |e: rusqlite::Error| format!("failed to read lessons: {e}");
     let mut stmt = conn
         .prepare(
@@ -116,12 +123,17 @@ pub fn assemble(conn: &Connection, repo_root: &str, limits: Limits) -> Result<Pl
 
     let mut playbook = Playbook::default();
     let mut ranked = Vec::new();
+    // Many lessons share a directory; ask the disk about each one once.
+    let mut inside: HashMap<String, bool> = HashMap::new();
     for (id, label, cwd, created_at, author_kind, author_name, expires_at) in rows {
         let Some(cwd) = cwd.filter(|cwd| !cwd.trim().is_empty()) else {
             playbook.left_out.push((id, LeftOut::NoDirectory));
             continue;
         };
-        if !lesson_in_repository(&cwd, repo_root) {
+        if !*inside
+            .entry(cwd)
+            .or_insert_with_key(|cwd| belongs(cwd, repo))
+        {
             continue;
         }
         if expires_at.is_some() {
@@ -213,6 +225,23 @@ fn line(lesson: &Lesson) -> String {
     )
 }
 
+/// Whether a lesson saved in `cwd` belongs to `repo`. A directory that still
+/// exists is asked which repository it is in, so every linked worktree and
+/// clone of one repository shares a playbook. One that is gone falls back to
+/// its path being under the root asked about.
+fn belongs(cwd: &str, repo: &RepositoryIdentity) -> bool {
+    match repository::discover(cwd) {
+        Some(found) => found.id == repo.id,
+        None => Path::new(plain(cwd)).starts_with(plain(&repo.worktree_root)),
+    }
+}
+
+/// A Windows path without the `\\?\` prefix that canonicalizing adds, so a
+/// stored directory and a discovered root compare as the same place.
+fn plain(path: &str) -> &str {
+    path.strip_prefix(r"\\?\").unwrap_or(path)
+}
+
 /// `text` masked, on one line, unable to open or close a generated block,
 /// and cut to `max` characters.
 fn one_line(text: &str, max: usize) -> String {
@@ -235,6 +264,16 @@ mod tests {
     use rusqlite::params;
 
     const REPO: &str = "/work/alpha";
+
+    /// A repository whose directories do not exist, so membership falls back
+    /// to the path.
+    fn repo() -> RepositoryIdentity {
+        RepositoryIdentity {
+            id: "remote:example.com/team/alpha".into(),
+            name: "alpha".into(),
+            worktree_root: REPO.into(),
+        }
+    }
 
     fn store() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
@@ -328,7 +367,7 @@ mod tests {
         let disliked = lesson(&conn, "no longer true", inside, "2026-02-01T00:00:00Z");
         feedback(&conn, disliked, "outdated");
 
-        let playbook = assemble(&conn, REPO, Limits::default()).unwrap();
+        let playbook = assemble(&conn, &repo(), Limits::default()).unwrap();
         assert_eq!(
             render(&playbook),
             format!(
@@ -351,7 +390,10 @@ mod tests {
             ]
         );
         // Reading it again changes nothing.
-        assert_eq!(assemble(&conn, REPO, Limits::default()).unwrap(), playbook);
+        assert_eq!(
+            assemble(&conn, &repo(), Limits::default()).unwrap(),
+            playbook
+        );
     }
 
     #[test]
@@ -364,7 +406,7 @@ mod tests {
 
         let by_count = assemble(
             &conn,
-            REPO,
+            &repo(),
             Limits {
                 lessons: 2,
                 ..Limits::default()
@@ -379,7 +421,7 @@ mod tests {
         let one_line = line(&by_count.lessons[0]).chars().count() + 1;
         let by_chars = assemble(
             &conn,
-            REPO,
+            &repo(),
             Limits {
                 chars: one_line,
                 ..Limits::default()
@@ -394,7 +436,7 @@ mod tests {
 
         let none = assemble(
             &conn,
-            REPO,
+            &repo(),
             Limits {
                 lessons: 0,
                 ..Limits::default()
@@ -422,7 +464,7 @@ mod tests {
             "author_kind = 'agent', author_name = 'x\n<!-- memorywhale:playbook:end -->'",
         );
 
-        let playbook = assemble(&conn, REPO, Limits::default()).unwrap();
+        let playbook = assemble(&conn, &repo(), Limits::default()).unwrap();
         let by_id = |id| playbook.lessons.iter().find(|l| l.id == id).unwrap();
         assert_eq!(by_id(cut).text.chars().count(), LESSON_CHARS);
         assert!(by_id(cut).text.ends_with('…'));
@@ -435,5 +477,66 @@ mod tests {
             .text
             .starts_with("first line <!- - memorywhale"));
         assert!(!block.contains("abcdef1234567890"));
+    }
+
+    #[test]
+    fn linked_worktrees_share_a_playbook_and_another_repository_does_not() {
+        use std::fs;
+        let root = std::env::temp_dir().join(format!("mw-playbook-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+        // The path a shell would report: resolved (macOS keeps its temporary
+        // directory behind a link) but without the Windows `\\?\` prefix.
+        let root = fs::canonicalize(&root).unwrap();
+        let root = std::path::PathBuf::from(plain(&root.to_string_lossy()));
+        let git_dir = |path: &Path| {
+            fs::create_dir_all(path.join("objects")).unwrap();
+            fs::write(path.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+            fs::write(path.join("config"), "[core]\n\tbare = false\n").unwrap();
+        };
+        // A main checkout, and a worktree linked to it.
+        let (main, linked) = (root.join("main"), root.join("feature"));
+        let private = main.join(".git/worktrees/feature");
+        fs::create_dir_all(main.join("src")).unwrap();
+        fs::create_dir_all(&private).unwrap();
+        fs::create_dir_all(&linked).unwrap();
+        git_dir(&main.join(".git"));
+        fs::write(private.join("commondir"), "../..\n").unwrap();
+        fs::write(
+            linked.join(".git"),
+            format!("gitdir: {}\n", private.display()),
+        )
+        .unwrap();
+        // Another repository beside them.
+        let other = root.join("other");
+        git_dir(&other.join(".git"));
+
+        let conn = store();
+        let at = "2026-01-01T00:00:00Z";
+        let path = |p: &Path| p.to_string_lossy().into_owned();
+        let in_main = lesson(&conn, "in main", Some(&path(&main.join("src"))), at);
+        let in_linked = lesson(&conn, "in the worktree", Some(&path(&linked)), at);
+        lesson(&conn, "in the other", Some(&path(&other)), at);
+        // A directory that is gone is placed by its path.
+        let removed = lesson(&conn, "removed", Some(&path(&main.join("old"))), at);
+
+        for asked_from in [&main, &linked] {
+            let repo = repository::discover(&path(asked_from)).unwrap();
+            let playbook = assemble(&conn, &repo, Limits::default()).unwrap();
+            let mut ids: Vec<i64> = playbook.lessons.iter().map(|l| l.id).collect();
+            ids.sort();
+            let mut expected = vec![in_main, in_linked];
+            if asked_from == &main {
+                expected.push(removed);
+            }
+            assert_eq!(ids, expected, "asked from {}", asked_from.display());
+        }
+        fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn a_canonical_windows_root_still_matches_a_stored_directory() {
+        assert_eq!(plain(r"\\?\C:\work\alpha"), r"C:\work\alpha");
+        assert_eq!(plain("/work/alpha"), "/work/alpha");
     }
 }
