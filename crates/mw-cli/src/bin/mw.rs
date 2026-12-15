@@ -3504,7 +3504,7 @@ fn playbook_into(file: &str, found: &memorywhale_cli::playbook::Playbook) -> Res
         Some(text) => {
             fs::write(file, text).map_err(|e| format!("failed to write {file}: {e}"))?;
             println!(
-                "mw: wrote the playbook block in {file} ({} lesson(s)); the rest of the file is unchanged.",
+                "mw: wrote the playbook block in {file} ({} lesson(s)); the rest of the file is unchanged. Read it before you commit the file.",
                 found.lessons.len()
             );
         }
