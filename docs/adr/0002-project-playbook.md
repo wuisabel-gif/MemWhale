@@ -197,10 +197,10 @@ each works without the next.
 2. **Keep an instruction file current.** `mw playbook --into AGENTS.md`
    writes the block between its markers, as `mw knowledge export --into`
    does. The code that replaces a block takes the marker pair as an argument
-   so both features share it. MemoryWhale edits a file only when the person names it. The
-   file is left alone when there is no lesson to show and it has no block,
-   when it is not text, and when it has a start marker with no end marker.
-   When nothing has changed it is not rewritten.
+   so both features share it. MemoryWhale edits a file only when the person
+   names it. The file is left alone when there is no lesson to show and it
+   has no block, when it is not text, and when it has a start marker with no
+   end marker. When nothing has changed it is not rewritten.
 3. **Serve it over MCP.** `get_context` gains an optional `view` argument;
    `view: "playbook"` returns the block for the repository the stdio server
    was started in, or the one named with `cwd`, which HTTP needs. With no
