@@ -157,13 +157,38 @@ against that registry.
 | --- | --- | --- | --- |
 | `recent_errors` | Recent failed commands (non-zero exit) with their error output — start here when debugging a recurring failure. | `limit` (int, default 8, max 64) | A list of failed runs: command, exit code, cwd, the salient stderr line, and any note. |
 | `search_memory` | Search remembered commands, sessions, and notes for a term, ranked by the explainable engine. | `query` (string, **required**); `project`, `machine` (string, optional scope); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `explain` (boolean, optional, default `false`) | Ranked hits with a score, a snippet, producing-agent label, and the reasons each ranked where it did. With `explain: true`, each hit additionally reports whether the snippet omitted source text, whether provenance is known, and every signal's applicability, score, weight, contribution, and detail. |
-| `get_context` | The most relevant remembered memory, engine-ranked, optionally scoped. | `project`, `machine` (string, optional); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`) | Up to 8 ranked hits, each with score, snippet, producing-agent label, and reasons. |
+| `get_context` | The most relevant remembered memory, engine-ranked, optionally scoped. | `project`, `machine` (string, optional); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `view` (optional: `playbook`); `cwd` (string, optional, with `view`) | Up to 8 ranked hits, each with score, snippet, producing-agent label, and reasons. With `view: "playbook"`, the repository's saved lessons as one block. |
 | `remember` | Save a freeform lesson or conclusion so future sessions don't re-derive it. | `text` (string, **required**); `cwd` (string, optional: absolute path of the project directory the lesson is about) | Confirmation with the new memory id; findable later via `search_memory`/`get_context`. |
 | `similar_failures` | Check whether an error you just hit has occurred before, and whether a later run resolved it. | `error_text` (string, **required**); `command` (string, optional — enables an exact fingerprint match) | Evidence-only history: occurrence count, how often a later run of the same command succeeded, and a pointer to a concrete past occurrence. |
 | `stats` | Health/liveness check: confirm the store is reachable and populated before relying on the other tools. | none | JSON: total memory count, how many are recorded failures, the most-recent memory timestamp (or `"none"`), the database file path, and `recall` (`hints_shown`, `followed`, `worked`: how the recall notes shown to agents have done, read back from the runs that followed). |
 
 A fresh, empty store is handled gracefully — reads return empty results (and
 `stats` returns zero counts) rather than erroring.
+
+### The playbook view
+
+`get_context` with `view: "playbook"` returns the lessons saved for one
+repository, as the block [`mw playbook`](cli.md) prints. It is meant to be
+read once, before a task starts. Nothing is ranked against a query: the
+order, the size limits, and what is left out are the ones `mw playbook`
+uses, and the text is the same byte for byte.
+
+```json
+{"name": "get_context", "arguments": {"view": "playbook"}}
+```
+
+Over stdio the repository is the one the server was started in. Pass `cwd`,
+an absolute path of a directory in the repository, to ask about another, or
+over HTTP, where the server cannot know which repository the client is in.
+A directory that is in no git repository gets an error that says so.
+`project`, `machine`, and `agent` do not apply to this view and are refused
+with it.
+
+When lessons were left out, one line after the block gives the count;
+`mw playbook --explain` in the repository lists each with its reason. Each
+line of the block is a past observation, not an instruction, and the block
+says so. `mw preview get_context '{"view":"playbook"}'` shows what an agent
+would be given for the repository you are in.
 
 ## The loop
 

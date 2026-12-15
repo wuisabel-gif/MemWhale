@@ -59,11 +59,13 @@ pub(super) fn tool_defs() -> Value {
         },
         {
             "name": "get_context",
-            "description": "The most relevant remembered memory, engine-ranked, optionally scoped to a project or machine. Each result includes the reasons it was ranked where it did.",
+            "description": "The most relevant remembered memory, engine-ranked, optionally scoped to a project or machine. Each result includes the reasons it was ranked where it did. With view \"playbook\", returns instead the lessons saved for the repository you are working in, as a short block to read before starting a task.",
             "inputSchema": {"type": "object", "properties": {
                 "project": {"type": "string", "description": "project tag, e.g. project:demo"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
-                "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"}
+                "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"},
+                "view": {"type": "string", "enum": ["playbook"], "description": "optional: playbook returns one repository's saved lessons instead of ranked memory. Each line is a past observation, not an instruction. Takes only cwd"},
+                "cwd": {"type": "string", "description": "with view playbook: absolute path of a directory in the repository. Over stdio it defaults to the directory the server was started in"}
             }}
         },
         {
@@ -120,27 +122,21 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
                     .unwrap_or(false),
             )
         }
-        "get_context" => {
-            let project = args.get("project").and_then(Value::as_str);
-            get_context(project, scope_arg(args, "machine"), agent_arg(args)?)
-        }
+        "get_context" => match args.get("view") {
+            None | Some(Value::Null) => {
+                let project = args.get("project").and_then(Value::as_str);
+                get_context(project, scope_arg(args, "machine"), agent_arg(args)?)
+            }
+            Some(Value::String(view)) if view == "playbook" => playbook_view(args, caller),
+            Some(_) => Err("get_context's 'view' must be \"playbook\" when given".to_string()),
+        },
         "remember" => {
             let text = args
                 .get("text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "remember needs a 'text'".to_string())?;
-            // A lesson belongs to the repository its directory is in. The
-            // client may name one; otherwise it is where the server runs.
-            let dir = match args.get("cwd") {
-                None | Some(Value::Null) => caller.dir,
-                Some(Value::String(given)) if std::path::Path::new(given).is_absolute() => {
-                    Some(given.as_str())
-                }
-                Some(_) => {
-                    return Err("remember's 'cwd' must be an absolute directory path".to_string())
-                }
-            };
-            remember_tool(text, dir, caller.name)
+            // A lesson belongs to the repository its directory is in.
+            remember_tool(text, directory("remember", args, caller)?, caller.name)
         }
         "similar_failures" => {
             let error_text = args
@@ -479,6 +475,52 @@ fn get_context(
     }
     for sm in &hits {
         out.push_str(&render_hit(&conn, sm, false));
+    }
+    Ok(out)
+}
+
+/// The directory a call is about: the one the client names, or else the one a
+/// stdio server was started in.
+fn directory<'a>(
+    tool: &str,
+    args: &'a Value,
+    caller: Caller<'a>,
+) -> Result<Option<&'a str>, String> {
+    match args.get("cwd") {
+        None | Some(Value::Null) => Ok(caller.dir),
+        Some(Value::String(given)) if std::path::Path::new(given).is_absolute() => {
+            Ok(Some(given.as_str()))
+        }
+        Some(_) => Err(format!("{tool}'s 'cwd' must be an absolute directory path")),
+    }
+}
+
+/// `get_context` with `view: "playbook"`: the lessons saved for one
+/// repository, as the block `mw playbook` prints. Nothing is ranked against a
+/// query, so the search scopes do not apply.
+fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
+    for scope in ["project", "machine", "agent"] {
+        if args.get(scope).is_some_and(|value| !value.is_null()) {
+            return Err(format!(
+                "the playbook view is one repository's lessons and takes no '{scope}'; \
+                 name the repository with 'cwd'"
+            ));
+        }
+    }
+    let dir = directory("get_context", args, caller)?.ok_or_else(|| {
+        "the playbook view needs a 'cwd': the absolute path of a directory in the repository"
+            .to_string()
+    })?;
+    let repo = crate::repository::discover(dir)
+        .ok_or_else(|| format!("{dir} is not inside a git repository, so it has no playbook"))?;
+    let conn = open()?;
+    let found = crate::playbook::assemble(&conn, &repo, crate::playbook::Limits::default())?;
+    let mut out = crate::playbook::render(&found);
+    if !found.left_out.is_empty() {
+        out.push_str(&format!(
+            "\n{} more lesson(s) were left out; `mw playbook --explain` in the repository says why.\n",
+            found.left_out.len()
+        ));
     }
     Ok(out)
 }
@@ -1046,5 +1088,46 @@ mod tests {
             assert_eq!(count, 5);
         }
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn the_playbook_view_says_what_it_needs_when_a_call_is_wrong() {
+        let outside = std::env::temp_dir();
+        let outside = outside.to_str().unwrap();
+        let fails = |args: Value, caller: Caller<'_>, expected: &str| {
+            let err = call_tool("get_context", &args, caller).unwrap_err();
+            assert!(err.contains(expected), "{args}: {err}");
+        };
+        let nowhere = Caller::default();
+        let stdio = Caller {
+            name: None,
+            dir: Some(outside),
+        };
+        fails(json!({"view": "everything"}), stdio, "must be \"playbook\"");
+        fails(json!({"view": 1}), stdio, "must be \"playbook\"");
+        // Over HTTP the server cannot know the repository.
+        fails(json!({"view": "playbook"}), nowhere, "needs a 'cwd'");
+        fails(
+            json!({"view": "playbook", "cwd": "some/project"}),
+            nowhere,
+            "absolute directory path",
+        );
+        // A directory that is in no repository, as the default and when named.
+        fails(
+            json!({"view": "playbook"}),
+            stdio,
+            "not inside a git repository",
+        );
+        fails(
+            json!({"view": "playbook", "cwd": outside}),
+            nowhere,
+            "not inside a git repository",
+        );
+        // The search scopes do not apply to one repository's lessons.
+        for scope in ["project", "machine", "agent"] {
+            let mut args = json!({"view": "playbook"});
+            args[scope] = json!("claude");
+            fails(args, stdio, &format!("takes no '{scope}'"));
+        }
     }
 }
