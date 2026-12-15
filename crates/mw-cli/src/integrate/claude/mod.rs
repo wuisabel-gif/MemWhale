@@ -271,26 +271,47 @@ fn serialize_settings(root: &ClaudeSettings) -> Result<String, String> {
         .map_err(|err| format!("failed to serialize settings.json: {err}"))
 }
 
-fn upsert_bash_hook(groups: &mut Vec<HookGroup>, entry: HookEntry) {
-    remove_memorywhale_bash_hooks(groups);
+/// Claude Code's shell tools. On Windows it also has a PowerShell tool, the
+/// only one when Git Bash is missing, and a `Bash` matcher never sees it.
+const SHELL_TOOLS: &[&str] = if cfg!(windows) {
+    &["Bash", "PowerShell"]
+} else {
+    &["Bash"]
+};
 
-    if let Some(group) = groups
-        .iter_mut()
-        .find(|group| group.matcher.as_deref() == Some("Bash"))
-    {
-        group.hooks.get_or_insert_with(Vec::new).push(entry);
-    } else {
-        groups.push(HookGroup {
-            matcher: Some("Bash".to_string()),
-            hooks: Some(vec![entry]),
-            extra: Map::new(),
-        });
+/// Every tool matcher a MemoryWhale hook may sit under, on any platform, so
+/// a revert removes all of them.
+const ANY_SHELL_TOOL: &[&str] = &["Bash", "PowerShell"];
+
+fn upsert_shell_hooks(groups: &mut Vec<HookGroup>, entry: HookEntry) {
+    for tool in ANY_SHELL_TOOL {
+        remove_memorywhale_hooks(groups, tool);
+    }
+    for tool in SHELL_TOOLS {
+        if let Some(group) = groups
+            .iter_mut()
+            .find(|group| group.matcher.as_deref() == Some(*tool))
+        {
+            group.hooks.get_or_insert_with(Vec::new).push(entry.clone());
+        } else {
+            groups.push(HookGroup {
+                matcher: Some(tool.to_string()),
+                hooks: Some(vec![entry.clone()]),
+                extra: Map::new(),
+            });
+        }
     }
 }
 
-fn remove_memorywhale_bash_hooks(groups: &mut Vec<HookGroup>) {
+fn remove_memorywhale_shell_hooks(groups: &mut Vec<HookGroup>) {
+    for tool in ANY_SHELL_TOOL {
+        remove_memorywhale_hooks(groups, tool);
+    }
+}
+
+fn remove_memorywhale_hooks(groups: &mut Vec<HookGroup>, tool: &str) {
     groups.retain_mut(|group| {
-        if group.matcher.as_deref() != Some("Bash") {
+        if group.matcher.as_deref() != Some(tool) {
             return true;
         }
         let Some(list) = group.hooks.as_mut() else {
@@ -307,9 +328,9 @@ fn merge_settings(existing: &str, remember_path: &Path) -> Result<(String, bool)
     let entry = HookEntry::command(remember_path);
 
     let hooks = root.hooks.get_or_insert_with(Hooks::default);
-    upsert_bash_hook(&mut hooks.pre_tool_use, HookEntry::before(remember_path));
-    upsert_bash_hook(&mut hooks.post_tool_use, entry.clone());
-    upsert_bash_hook(&mut hooks.post_tool_use_failure, entry);
+    upsert_shell_hooks(&mut hooks.pre_tool_use, HookEntry::before(remember_path));
+    upsert_shell_hooks(&mut hooks.post_tool_use, entry.clone());
+    upsert_shell_hooks(&mut hooks.post_tool_use_failure, entry);
 
     if root == before {
         return Ok((existing.to_string(), false));
@@ -328,9 +349,9 @@ fn unmerge_settings(existing: &str) -> Result<(String, bool), String> {
         return Ok((existing.to_string(), false));
     };
 
-    remove_memorywhale_bash_hooks(&mut hooks.pre_tool_use);
-    remove_memorywhale_bash_hooks(&mut hooks.post_tool_use);
-    remove_memorywhale_bash_hooks(&mut hooks.post_tool_use_failure);
+    remove_memorywhale_shell_hooks(&mut hooks.pre_tool_use);
+    remove_memorywhale_shell_hooks(&mut hooks.post_tool_use);
+    remove_memorywhale_shell_hooks(&mut hooks.post_tool_use_failure);
     if hooks.is_empty() {
         root.hooks = None;
     }
@@ -514,6 +535,42 @@ mod tests {
     use serde_json::json;
 
     #[test]
+    fn merge_settings_matches_powershell_only_on_windows_and_revert_removes_both() {
+        let hook = PathBuf::from("/home/me/.local/bin/mw-remember");
+        let (merged, _) = merge_settings("", &hook).unwrap();
+        let value: Value = serde_json::from_str(&merged).unwrap();
+        for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure"] {
+            let matchers: Vec<&str> = value["hooks"][event]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|group| group["matcher"].as_str().unwrap())
+                .collect();
+            let expected: &[&str] = if cfg!(windows) {
+                &["Bash", "PowerShell"]
+            } else {
+                &["Bash"]
+            };
+            assert_eq!(matchers, expected, "{event}");
+        }
+        // A settings file written on Windows, reverted anywhere.
+        let windows = json!({"hooks": {"PostToolUse": [
+            {"matcher": "Bash", "hooks": [{"type": "command", "command": "\"/x/mw-remember\" --from-hook claude"}]},
+            {"matcher": "PowerShell", "hooks": [
+                {"type": "command", "command": "\"/x/mw-remember\" --from-hook claude"},
+                {"type": "command", "command": "echo other"}
+            ]}
+        ]}});
+        let (reverted, changed) = unmerge_settings(&windows.to_string()).unwrap();
+        assert!(changed);
+        let reverted: Value = serde_json::from_str(&reverted).unwrap();
+        assert_eq!(
+            reverted["hooks"]["PostToolUse"],
+            json!([{"matcher": "PowerShell", "hooks": [{"type": "command", "command": "echo other"}]}])
+        );
+    }
+
+    #[test]
     fn merge_settings_adds_bash_hook_to_empty_config() {
         let hook = PathBuf::from("/home/me/.local/bin/mw-remember");
         let (merged, changed) = merge_settings("", &hook).unwrap();
@@ -548,7 +605,10 @@ mod tests {
         assert!(changed_once);
         let parsed: Value = serde_json::from_str(&once).unwrap();
         assert_eq!(parsed["theme"], "dark");
-        assert_eq!(parsed["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
+        assert_eq!(
+            parsed["hooks"]["PostToolUse"].as_array().unwrap().len(),
+            1 + SHELL_TOOLS.len()
+        );
 
         let (twice, changed_twice) = merge_settings(&once, &hook).unwrap();
         assert!(!changed_twice);

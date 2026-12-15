@@ -1,5 +1,8 @@
 //! Capture-only hook configuration adapter for Cursor, Codex, and Gemini CLI
 //! (Interfaces).
+//! On Linux and macOS each client runs a hook's `command` with `sh -c`; on
+//! Windows all three run it with PowerShell (`-Command`), so the command is
+//! written in PowerShell syntax there.
 //! Never executes a client. Reuses the MCP installer's generic guarded file
 //! transaction, not MCP setup.
 use super::mcp_client::{
@@ -59,8 +62,31 @@ struct Owner {
     entries: Value,
 }
 
+/// `text` as one single-quoted word for the shell that runs hooks.
+#[cfg(not(windows))]
 fn quote(text: &str) -> String {
     format!("'{}'", text.replace('\'', "'\"'\"'"))
+}
+
+/// PowerShell treats the curly single quotes like `'`; doubling any of them
+/// keeps it literal inside a single-quoted string.
+#[cfg(windows)]
+fn is_ps_quote(c: char) -> bool {
+    matches!(c, '\'' | '\u{2018}' | '\u{2019}' | '\u{201A}' | '\u{201B}')
+}
+
+/// `text` as one single-quoted word for the shell that runs hooks.
+#[cfg(windows)]
+fn quote(text: &str) -> String {
+    let mut out = String::from("'");
+    for c in text.chars() {
+        if is_ps_quote(c) {
+            out.push(c);
+        }
+        out.push(c);
+    }
+    out.push('\'');
+    out
 }
 
 fn desired(client: &Client) -> Result<Value, String> {
@@ -78,9 +104,16 @@ fn desired(client: &Client) -> Result<Value, String> {
                 .map_err(|_| invalid(client))?
                 .join(dir)
         };
-        command.push_str("MEMORYWHALE_DATA_DIR=");
-        command.push_str(&quote(dir.to_str().ok_or("Data directory is not UTF-8")?));
-        command.push(' ');
+        let dir = quote(dir.to_str().ok_or("Data directory is not UTF-8")?);
+        if cfg!(windows) {
+            command.push_str(&format!("$env:MEMORYWHALE_DATA_DIR={dir}; "));
+        } else {
+            command.push_str(&format!("MEMORYWHALE_DATA_DIR={dir} "));
+        }
+    }
+    // PowerShell prints a quoted path instead of running it without `&`.
+    if cfg!(windows) {
+        command.push_str("& ");
     }
     command.push_str(&quote(exe.to_str().ok_or("mw-remember path is not UTF-8")?));
     let capture = (client.entry)(format!("{command} --from-hook {}", client.flag));
@@ -226,7 +259,7 @@ pub(super) fn installed_commands(flag: &str) -> Result<Vec<String>, String> {
 /// Every `mw-remember` path named by hook commands inside `entries`.
 fn hook_executables(entries: &Value) -> Vec<String> {
     match entries {
-        Value::String(s) => hook_executable(s).map(str::to_string).into_iter().collect(),
+        Value::String(s) => hook_executable(s).into_iter().collect(),
         Value::Array(items) => items.iter().flat_map(hook_executables).collect(),
         Value::Object(map) => map.values().flat_map(hook_executables).collect(),
         _ => Vec::new(),
@@ -234,12 +267,45 @@ fn hook_executables(entries: &Value) -> Vec<String> {
 }
 
 /// The quoted `mw-remember` path in a hook command this adapter wrote.
-pub(super) fn hook_executable(command: &str) -> Option<&str> {
-    let start = command
+pub(super) fn hook_executable(command: &str) -> Option<String> {
+    let end = command
         .find("' --from-hook ")
         .or_else(|| command.find("' --before-hook "))?;
-    let quote = command[..start].rfind('\'')?;
-    Some(&command[quote + 1..start])
+    unquote_tail(&command[..end])
+}
+
+#[cfg(not(windows))]
+fn unquote_tail(quoted: &str) -> Option<String> {
+    let quote = quoted.rfind('\'')?;
+    Some(quoted[quote + 1..].to_string())
+}
+
+/// The PowerShell single-quoted word that `quoted` ends with, minus its
+/// opening quote: walk back past doubled quotes to the one that opens it.
+#[cfg(windows)]
+fn unquote_tail(quoted: &str) -> Option<String> {
+    let chars: Vec<char> = quoted.chars().collect();
+    let mut i = chars.len();
+    while i > 0 {
+        i -= 1;
+        if !is_ps_quote(chars[i]) {
+            continue;
+        }
+        if i > 0 && is_ps_quote(chars[i - 1]) {
+            i -= 1;
+            continue;
+        }
+        let mut out = String::new();
+        let mut rest = chars[i + 1..].iter().peekable();
+        while let Some(&c) = rest.next() {
+            out.push(c);
+            if is_ps_quote(c) {
+                rest.next();
+            }
+        }
+        return Some(out);
+    }
+    None
 }
 
 // https://geminicli.com/docs/hooks/: matcher groups like Codex; `matcher` is a
@@ -270,9 +336,9 @@ pub fn codex_cli(args: &[String]) -> Result<(), String> {
 
 fn run(client: &Client, args: &[String]) -> Result<(), String> {
     let name = client.name;
-    if !cfg!(any(target_os = "linux", target_os = "macos")) {
+    if !cfg!(any(target_os = "linux", target_os = "macos", windows)) {
         return Err(format!(
-            "{name} capture installation supports local Linux, macOS and WSL only"
+            "{name} capture installation supports local Linux, macOS, Windows and WSL only"
         ));
     }
     let mut config = None;

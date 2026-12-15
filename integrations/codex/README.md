@@ -53,6 +53,12 @@ This adds one `PostToolUse` hook for Codex's `Bash` tool
 with its working directory and output. Your other hooks are kept; `--dry-run`
 shows the change without writing, and `--hooks-file PATH` edits another file.
 
+On native Windows, Codex runs hook commands with PowerShell, so the installer
+writes the command in PowerShell syntax
+(`& 'C:\...\mw-remember.exe' --from-hook codex`). This was tested by running
+the installed command through PowerShell 5.1 the way Codex does, not in a live
+Codex session.
+
 When the output contains an error that a later command fixed before, Codex
 gets one line in its context naming that fix, the same note Claude Code and
 Cursor get. A second hook on `PreToolUse` (`mw-remember --before-hook codex`)
