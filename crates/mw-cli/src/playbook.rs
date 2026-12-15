@@ -7,7 +7,7 @@
 //! result.
 
 use crate::repository::{self, RepositoryIdentity};
-use crate::{active_feedback_net, redact};
+use crate::{active_feedback_net, generated_block, redact};
 use memorywhale_core::sqlite::{encode_id, Source};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -207,6 +207,30 @@ pub fn render(playbook: &Playbook) -> String {
     out.push_str(END);
     out.push('\n');
     out
+}
+
+/// The text a file holding `document` should have so that it carries this
+/// playbook, or `None` when it already does. Only the generated block is
+/// replaced; everything else is kept byte for byte.
+///
+/// A file with no block is left alone while there is no lesson to show, so
+/// running this in every repository does not add an empty block to each.
+pub fn into_document(document: &str, playbook: &Playbook) -> Result<Option<String>, String> {
+    if generated_block::unclosed(document, START, END) {
+        return Err(format!(
+            "it has a playbook start marker with no end marker after it; \
+             remove that line, or put back the line `{END}`"
+        ));
+    }
+    if playbook.lessons.is_empty() && !document.contains(START) {
+        return Ok(None);
+    }
+    let mut block = render(playbook);
+    if document.contains("\r\n") {
+        block = block.replace('\n', "\r\n");
+    }
+    let written = generated_block::write_into(document, &block, START, END);
+    Ok((written != document).then_some(written))
 }
 
 fn line(lesson: &Lesson) -> String {
@@ -622,6 +646,59 @@ mod tests {
     fn a_canonical_windows_root_still_matches_a_stored_directory() {
         assert_eq!(plain(r"\\?\C:\work\alpha"), r"C:\work\alpha");
         assert_eq!(plain("/work/alpha"), "/work/alpha");
+    }
+
+    #[test]
+    fn writing_into_a_file_replaces_the_block_and_nothing_else() {
+        let conn = store();
+        let nothing = assemble(&conn, &repo(), Limits::default()).unwrap();
+        let mine = "# Rules\n\nUse tabs.\n";
+        // Nothing learned yet: a file with no block is left as it is.
+        assert_eq!(into_document(mine, &nothing), Ok(None));
+        assert_eq!(into_document("", &nothing), Ok(None));
+
+        lesson(&conn, "first", Some(REPO), "2026-01-01T00:00:00Z");
+        let one = assemble(&conn, &repo(), Limits::default()).unwrap();
+        let written = into_document(mine, &one).unwrap().unwrap();
+        assert_eq!(written, format!("{mine}\n{}", render(&one)));
+        // Written again, nothing changes.
+        assert_eq!(into_document(&written, &one), Ok(None));
+
+        // A new lesson and my own text after the block: only the block moves.
+        let edited = format!("{written}\nMore rules.\n");
+        lesson(&conn, "second", Some(REPO), "2026-01-02T00:00:00Z");
+        let two = assemble(&conn, &repo(), Limits::default()).unwrap();
+        assert_eq!(
+            into_document(&edited, &two).unwrap().unwrap(),
+            format!("{mine}\n{}\nMore rules.\n", render(&two))
+        );
+
+        // Once a file has a block, an empty playbook empties it.
+        let emptied = into_document(&written, &nothing).unwrap().unwrap();
+        assert_eq!(emptied, format!("{mine}\n{}", render(&nothing)));
+    }
+
+    #[test]
+    fn a_file_with_windows_line_endings_keeps_them() {
+        let conn = store();
+        lesson(&conn, "first", Some(REPO), "2026-01-01T00:00:00Z");
+        let one = assemble(&conn, &repo(), Limits::default()).unwrap();
+        let mine = "# Rules\r\n\r\nUse tabs.\r\n";
+        let written = into_document(mine, &one).unwrap().unwrap();
+        assert!(written.starts_with(mine), "{written:?}");
+        assert!(!written.replace("\r\n", "").contains('\n'), "{written:?}");
+        let after = format!("{written}\r\nMore rules.\r\n");
+        assert_eq!(into_document(&after, &one), Ok(None));
+    }
+
+    #[test]
+    fn a_block_someone_cut_in_half_is_refused_not_guessed_at() {
+        let conn = store();
+        lesson(&conn, "first", Some(REPO), "2026-01-01T00:00:00Z");
+        let one = assemble(&conn, &repo(), Limits::default()).unwrap();
+        let broken = format!("# Rules\n\n{START} (generated) -->\n- #1 old\n\nMy own notes.\n");
+        let refused = into_document(&broken, &one).unwrap_err();
+        assert!(refused.contains("no end marker"), "{refused}");
     }
 
     #[test]

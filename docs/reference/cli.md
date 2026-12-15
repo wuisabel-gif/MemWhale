@@ -171,6 +171,7 @@ mw memory approve <id>                # use a pending lesson in notes, warnings,
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
 mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]  # print this repository's lessons as a short block for an agent
+mw playbook --into AGENTS.md          # keep that block current in a file you also write in
 mw knowledge import [PATH...]         # propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports (see knowledge.md)
 mw knowledge pending                  # list statements waiting for your review
 mw knowledge approve <id...|all>      # approve statements so agents and context packs may use them
@@ -350,6 +351,29 @@ out: no directory, an expiry date, negative feedback, or the size limit.
 `--json` gives the same as data, with the rendered block. Without either, the
 block goes to standard output and a one-line count of what was left out goes
 to standard error, so the block can be piped into a file as it is.
+
+`--into FILE` keeps the block current in a file an agent already reads, such
+as `AGENTS.md` or `CLAUDE.md`. `FILE` is read from the directory you run the
+command in. Only the text between the two generated markers is replaced; the
+rest of the file is written back byte for byte, and a file with Windows line
+endings keeps them. A file with no block gets one at the end. Run it again
+after saving or retiring a lesson: when nothing has changed, the file is not
+rewritten.
+
+```bash
+mw playbook --into AGENTS.md
+```
+
+It leaves the file alone in three cases. While the repository has no lesson
+to show, a file with no block is not created or changed, so the command can
+run in every repository without adding an empty block to each. A file that
+is not text is refused. So is a file with a start marker and no end marker
+after it, because the command cannot tell where the block was meant to stop;
+remove the marker or put the end line back. The same file can also hold a
+`mw knowledge export --into` block; each command replaces only its own.
+
+The block holds lesson text. It is masked, but read it before you commit the
+file, as you would `.memorywhale/lessons.md`.
 
 A lesson an agent saved through the MCP `remember` tool has no directory, so
 it belongs to no repository and is left out; `--explain` lists it. Lesson text

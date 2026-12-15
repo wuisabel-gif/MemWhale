@@ -5,6 +5,7 @@ pub mod case_files;
 pub mod cmd_hook;
 #[cfg(windows)]
 pub mod conpty;
+pub mod generated_block;
 pub mod github;
 pub mod handoff;
 pub mod integrate;

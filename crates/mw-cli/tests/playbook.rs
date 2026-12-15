@@ -143,3 +143,73 @@ fn a_mistake_on_the_command_line_says_what_to_type() {
     fails_with(&repo, &["playbook", "--explain", "--json"], "use one");
     assert!(mw(&store, &repo, &["playbook", "--help"]).starts_with("usage: mw playbook"));
 }
+
+#[test]
+fn into_keeps_one_block_current_in_a_file_the_person_also_writes() {
+    let (repo, store) = (dir("into-repo"), dir("into-store"));
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status()
+        .unwrap()
+        .success());
+    let file = repo.join("AGENTS.md");
+    let into = ["playbook", "--into", "AGENTS.md"];
+    let read = || std::fs::read_to_string(&file).unwrap();
+
+    // Nothing learned yet: no file is made, and one that exists is not touched.
+    let said = mw(&store, &repo, &into);
+    assert!(said.contains("was left alone"), "{said}");
+    assert!(!file.exists());
+    let mine = "# Rules for agents\n\nUse tabs.\n";
+    std::fs::write(&file, mine).unwrap();
+    mw(&store, &repo, &into);
+    assert_eq!(read(), mine);
+
+    mw(
+        &store,
+        &repo,
+        &["remember", "run the tests with one thread"],
+    );
+    let said = mw(&store, &repo, &into);
+    assert!(said.contains("wrote the playbook block"), "{said}");
+    assert!(!said.contains("memorywhale:playbook"), "{said}");
+    let block = mw(&store, &repo, &["playbook"]);
+    assert_eq!(read(), format!("{mine}\n{block}"));
+
+    // Again with nothing new: the file is not rewritten.
+    let said = mw(&store, &repo, &into);
+    assert!(said.contains("already current"), "{said}");
+    assert_eq!(read(), format!("{mine}\n{block}"));
+
+    // My own text after the block, then a new lesson: only the block changes.
+    std::fs::write(&file, format!("{mine}\n{block}\nMore rules.\n")).unwrap();
+    mw(&store, &repo, &["remember", "generated code goes in gen/"]);
+    mw(&store, &repo, &into);
+    let block = mw(&store, &repo, &["playbook"]);
+    assert_eq!(lesson_lines(&block), 2);
+    assert_eq!(read(), format!("{mine}\n{block}\nMore rules.\n"));
+
+    // A block cut in half, or a file that is not text, is refused and kept.
+    let refused = |expected: &str| {
+        let before = std::fs::read(&file).unwrap();
+        let out = run(&store, &repo, &into);
+        let said = String::from_utf8_lossy(&out.stderr);
+        assert!(!out.status.success(), "{out:?}");
+        assert!(said.contains(expected), "{said}");
+        assert_eq!(std::fs::read(&file).unwrap(), before);
+    };
+    let cut = read().replace("<!-- memorywhale:playbook:end -->\n", "");
+    std::fs::write(&file, cut).unwrap();
+    refused("no end marker");
+    std::fs::write(&file, [0xff, 0xfe, 0x00, 0xff]).unwrap();
+    refused("was left alone");
+
+    // --into does not mix with the two ways of reading.
+    for other in ["--explain", "--json"] {
+        let out = run(&store, &repo, &["playbook", "--into", "AGENTS.md", other]);
+        assert!(!out.status.success(), "{out:?}");
+    }
+    let out = run(&store, &repo, &["playbook", "--into"]);
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--into needs a file"));
+}

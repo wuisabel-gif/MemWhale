@@ -524,7 +524,7 @@ fn print_help() {
          mw knowledge import [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
          mw knowledge pending|approve|keep|reject  review proposed statements (approve: agents may see it; keep: private)\n\
          mw knowledge add|list|search|export|rm|doctor  manage approved statements and write a context pack\n\
-         mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]  print this repository's lessons as a short block for an agent to read before it starts\n\
+         mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json|--into FILE]  print this repository's lessons as a short block for an agent to read before it starts, or keep that block current in a file such as AGENTS.md\n\
          mw rm [session|command] <id>  delete a saved item and its transcript\n\
          mw prune [--min-bytes N] [--dry-run]  delete empty auto-recorded sessions (noise cleanup)\n\
          mw prune --older-than <7d|24h|2w> [--dry-run]  delete sessions and command runs older than a window\n\
@@ -3402,14 +3402,16 @@ fn import_memory(args: &[String]) -> Result<(), String> {
 }
 
 const PLAYBOOK_USAGE: &str =
-    "usage: mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]";
+    "usage: mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json|--into FILE]";
 
 /// `mw playbook`: the lessons saved for one repository as a short block, for
 /// an agent to read before it starts work (see `memorywhale_cli::playbook`).
-/// It changes nothing in the store.
+/// It changes nothing in the store. `--into FILE` keeps the block current in
+/// a file the person also writes in, and touches nothing else in it.
 fn playbook_cmd(args: &[String]) -> Result<(), String> {
     use memorywhale_cli::playbook::{self, Limits};
     let (mut dir, mut limits, mut explain, mut json) = (None, Limits::default(), false, false);
+    let mut into = None;
     let number = |flag: &str, value: Option<&String>| -> Result<usize, String> {
         value
             .and_then(|value| value.parse().ok())
@@ -3429,6 +3431,13 @@ fn playbook_cmd(args: &[String]) -> Result<(), String> {
             "--max-chars" => limits.chars = number("--max-chars", rest.next())?,
             "--explain" => explain = true,
             "--json" => json = true,
+            "--into" => {
+                into = Some(
+                    rest.next()
+                        .ok_or_else(|| format!("--into needs a file\n{PLAYBOOK_USAGE}"))?
+                        .clone(),
+                )
+            }
             "--help" | "-h" => {
                 println!("{PLAYBOOK_USAGE}");
                 return Ok(());
@@ -3439,6 +3448,11 @@ fn playbook_cmd(args: &[String]) -> Result<(), String> {
     if explain && json {
         return Err(format!(
             "--explain and --json are two ways to read the same thing; use one\n{PLAYBOOK_USAGE}"
+        ));
+    }
+    if into.is_some() && (explain || json) {
+        return Err(format!(
+            "--into writes the block into a file; use it without --explain or --json\n{PLAYBOOK_USAGE}"
         ));
     }
     let dir = match dir {
@@ -3461,7 +3475,10 @@ fn playbook_cmd(args: &[String]) -> Result<(), String> {
     } else if explain {
         print!("{}", playbook::explain(&found, &repo));
     } else {
-        print!("{}", playbook::render(&found));
+        match &into {
+            Some(file) => playbook_into(file, &found)?,
+            None => print!("{}", playbook::render(&found)),
+        }
         // On stderr, so the block can be piped into a file as it is.
         if !found.left_out.is_empty() {
             eprintln!(
@@ -3469,6 +3486,32 @@ fn playbook_cmd(args: &[String]) -> Result<(), String> {
                 found.left_out.len()
             );
         }
+    }
+    Ok(())
+}
+
+/// Put the playbook block in `file`, replacing the one a previous run left.
+/// A file that cannot be read as text is never overwritten.
+fn playbook_into(file: &str, found: &memorywhale_cli::playbook::Playbook) -> Result<(), String> {
+    let existing = match fs::read_to_string(file) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        Err(e) => return Err(format!("cannot read {file}, so it was left alone: {e}")),
+    };
+    let written = memorywhale_cli::playbook::into_document(&existing, found)
+        .map_err(|why| format!("{file} was left alone: {why}"))?;
+    match written {
+        Some(text) => {
+            fs::write(file, text).map_err(|e| format!("failed to write {file}: {e}"))?;
+            println!(
+                "mw: wrote the playbook block in {file} ({} lesson(s)); the rest of the file is unchanged.",
+                found.lessons.len()
+            );
+        }
+        None if found.lessons.is_empty() => {
+            println!("mw: no lessons saved for this repository yet; {file} was left alone.")
+        }
+        None => println!("mw: the playbook block in {file} is already current."),
     }
     Ok(())
 }

@@ -27,8 +27,9 @@ compare timeline recall recipe retention contradictions recap health preview onb
     playbook)
       case "$prev" in
         --repo) COMPREPLY=( $(compgen -d -- "$cur") ) ;;
+        --into) COMPREPLY=( $(compgen -f -- "$cur") ) ;;
         --limit|--max-chars) ;;
-        *) COMPREPLY=( $(compgen -W "--repo --limit --max-chars --explain --json" -- "$cur") ) ;;
+        *) COMPREPLY=( $(compgen -W "--repo --limit --max-chars --explain --json --into" -- "$cur") ) ;;
       esac
       ;;
     recap|health|preview)

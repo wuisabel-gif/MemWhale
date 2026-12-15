@@ -24,7 +24,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
             'ask'       { '--preview', '--no-open', '--chat', '--session' }
             'hooks'     { 'install', 'uninstall', 'remove', 'status' }
             'global'    { 'on', 'off', 'status' }
-            'playbook'  { '--repo', '--limit', '--max-chars', '--explain', '--json' }
+            'playbook'  { '--repo', '--limit', '--max-chars', '--explain', '--json', '--into' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }
             'feedback'  { 'add', 'list', 'show', 'undo' }
             'case'      { 'create', 'show', 'list', 'export' }

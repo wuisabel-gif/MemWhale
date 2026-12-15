@@ -128,9 +128,10 @@ complete -c mw -n '__fish_seen_subcommand_from memory; and __fish_seen_subcomman
 complete -c mw -n '__fish_seen_subcommand_from playbook' -l repo -r -a '(__fish_complete_directories)' -d 'a directory inside the repository'
 complete -c mw -f -n '__fish_seen_subcommand_from playbook' -l limit -r -d 'how many lessons at most'
 complete -c mw -f -n '__fish_seen_subcommand_from playbook' -l max-chars -r -d 'how many characters of lessons at most'
-# `--explain` and `--json` are two ways to read it: offer neither once one is typed.
-complete -c mw -f -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json' -l explain -d 'say why each lesson is shown or left out'
-complete -c mw -f -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json' -l json -d 'emit machine-readable results'
+complete -c mw -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json -l into' -l into -rF -d 'keep the block current in this file'
+# `--explain`, `--json` and `--into` do not combine: offer none once one is typed.
+complete -c mw -f -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json -l into' -l explain -d 'say why each lesson is shown or left out'
+complete -c mw -f -n '__fish_seen_subcommand_from playbook; and not __fish_seen_argument -l explain -l json -l into' -l json -d 'emit machine-readable results'
 
 # ---- knowledge ----
 complete -c mw -f -n '__fish_seen_subcommand_from knowledge; and __mw_no_sub_of import pending approve keep reject add list search export rm doctor' -a import -d 'propose statements from your past conversations'
