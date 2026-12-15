@@ -1,6 +1,6 @@
 # ADR 0002: A project playbook, handed to an agent when a task starts
 
-- Status: **proposed**. Items 1 and 2 of section 10 are merged; items 3 to 5
+- Status: **proposed**. Items 1 and 2 of section 10 are merged; items 3 to 6
   are open as pull requests, listed there.
 - Date proposed: 2026-12-15
 - Baseline: main at `2ae02b9`, product 0.40.0, `memorywhale-core` 0.14.1,
@@ -221,8 +221,16 @@ version first.
 To let #853 score a lesson by what happened after it was shown, a hint has to
 say which lesson it showed. Migration 18 adds a nullable `lesson_id` to
 `recall_hints`, filled when `matching_lesson` or `lesson_before` shows a
-lesson and when a playbook is delivered over MCP (kind `playbook`, one row
-per lesson). Old rows keep null.
+lesson. Old rows keep null.
+
+A playbook delivered over MCP is recorded in a table of its own,
+`playbook_deliveries`, one row per lesson. The first draft of this record
+put these rows in `recall_hints` with kind `playbook`. That table requires a
+command run for every row, and a delivery has none; and `mw recall`, the
+dashboard, and the desktop tray show every hint that is not a draft, so a
+binary from before the migration would have shown each delivery as a
+warning. A separate table has neither problem, and an older binary ignores
+it.
 
 A delivery is recorded as a delivery and nothing more. A task that goes well
 after a playbook was shown is not counted as the playbook working: there is
@@ -279,7 +287,8 @@ tasks, a model as judge, run-to-run variance, and no field claim.
 5. The `remember` tool records a directory (section 3). Open as #860, on
    `main`.
 6. Migration 18 and `lesson_id` on hints (section 7), with migration and
-   older-binary tests.
+   older-binary tests. Open as #863, on top of #861. Decision 8 recommends
+   merging it only after the eval.
 7. The eval arm and its report (section 8).
 8. Docs: a reference page, the CLI reference, the README and
    `docs/concepts/memory.md` wording (section 2).
