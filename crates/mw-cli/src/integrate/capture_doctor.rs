@@ -49,7 +49,7 @@ fn hook_status(commands: Result<Vec<String>, String>) -> PieceStatus {
         Ok(commands)
             if commands.iter().all(|command| {
                 hook_capture::hook_executable(command)
-                    .is_some_and(|exe| current(exe, "mw-remember"))
+                    .is_some_and(|exe| current(&exe, "mw-remember"))
             }) =>
         {
             PieceStatus::Installed

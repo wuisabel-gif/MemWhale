@@ -117,7 +117,12 @@ fn installing_memorywhale_preserves_existing_claude_settings() {
     let updated: serde_json::Value =
         serde_json::from_str(&std::fs::read_to_string(settings_path).unwrap()).unwrap();
     assert_eq!(updated["theme"], "dark");
-    assert_eq!(updated["hooks"]["PostToolUse"].as_array().unwrap().len(), 2);
+    // The user's group, then ours for Bash, and for PowerShell on Windows.
+    let ours = if cfg!(windows) { 2 } else { 1 };
+    assert_eq!(
+        updated["hooks"]["PostToolUse"].as_array().unwrap().len(),
+        1 + ours
+    );
 }
 
 #[test]
