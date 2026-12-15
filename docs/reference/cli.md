@@ -373,7 +373,8 @@ remove the marker or put the end line back. The same file can also hold a
 `mw knowledge export --into` block; each command replaces only its own.
 
 The block holds lesson text. It is masked, but read it before you commit the
-file, as you would `.memorywhale/lessons.md`.
+file, as you would `.memorywhale/lessons.md`; the command says so each time
+it writes.
 
 A lesson an agent saved through the MCP `remember` tool has no directory, so
 it belongs to no repository and is left out; `--explain` lists it. Lesson text
