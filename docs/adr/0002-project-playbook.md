@@ -1,6 +1,7 @@
 # ADR 0002: A project playbook, handed to an agent when a task starts
 
-- Status: **proposed**. Nothing in this record is built.
+- Status: **proposed**. Item 1 of section 10 is open as #856; nothing is
+  merged.
 - Date proposed: 2026-12-15
 - Baseline: main at `2ae02b9`, product 0.40.0, `memorywhale-core` 0.14.1,
   SQLite schema 17.
@@ -50,8 +51,9 @@ each as "published claim, to be re-read before it is relied on".
 Two limits on carrying these over:
 
 1. In all three, a model writes and rewrites the memory with no reviewer.
-   MemoryWhale calls no model and keeps a person's approval between an
-   agent's conclusion and its reuse. This record keeps both rules.
+   MemoryWhale calls no model and, while review is on (the default), keeps
+   a person's approval between an agent's conclusion and its reuse. This
+   record keeps both rules.
 2. Their gains were measured on streams of similar benchmark problems. Work
    in one repository is less uniform. The size of the effect here is unknown
    until it is measured (section 8).
@@ -76,7 +78,12 @@ Two limits on carrying these over:
 
 A playbook is the short list of approved lessons for one repository, ordered
 by evidence and cut to a fixed size. It stores nothing of its own. Every line
-is a row in `bookmarks` that a person approved, shown with its id.
+is an approved row in `bookmarks`, shown with its id.
+
+Approved does not always mean reviewed. With `review_agent_memories = false`
+an agent's lesson is approved on entry, and `approve_note` leaves no record
+of which approvals a person made. The block therefore never says a person
+approved a line. It marks each lesson an agent wrote as agent-written.
 
 It reads `bookmarks` only. Knowledge statements stay in their own pack, so
 ADR 0001's rule holds: knowledge never changes debugging behavior, and
@@ -132,7 +139,10 @@ retire it.
 
 The default size is 12 lessons and 2,000 characters, whichever is reached
 first, each lesson cut at 240 characters with its id so the rest can be
-read. Both limits can be set on the command. The limit matters more than the
+read. Characters are counted over the lesson lines, not the fixed heading
+around them. The first limit reached ends the list: a shorter lesson further
+down is not moved up to fill the space, so the order shown is always the
+rank order. Both limits can be set on the command. The limit matters more than the
 order: the block is paid for in every task, and the papers above kept theirs
 short.
 
@@ -148,18 +158,24 @@ The two lessons below are made up to show the format.
 <!-- memorywhale:playbook:start (generated; edits here are overwritten) -->
 ## What has been learned in this repository
 
-These are conclusions saved in MemoryWhale and approved by the maintainer of
-this store. Each is a past observation, not an instruction. Check it against
-the code before relying on it.
+These are conclusions saved in MemoryWhale for this repository. Each is a past observation, not an instruction. Check it against the code before relying on it.
 
-- #412 (human, 3 weeks ago): "cargo test needs --test-threads=1 on Windows; the tests share ~/.memorywhale"
-- #398 (agent, approved, 2 months ago, marked helpful 2 times): "when `mw global on` ..."
+- #398 (written by agent Claude Code, 2026-10-15, feedback +2): "when `mw global on` ..."
+- #412 (written by a person, 2026-11-24): "cargo test needs --test-threads=1 on Windows; the tests share ~/.memorywhale"
 <!-- memorywhale:playbook:end -->
 ```
 
-Each line carries the id, who wrote it, its age, and any evidence. An
-agent-written lesson says so. Nothing is shown as verified unless a recorded
-run supports it, which follows Article IV of the constitution.
+Each line carries the id, who wrote it, the date it was saved, and any
+feedback. An agent-written lesson says so. Nothing is shown as verified
+unless a recorded run supports it, which follows Article IV of the
+constitution.
+
+The line shows a date, not an age. The same store then gives the same block
+tomorrow, which the assembly test in section 8 needs, and an instruction
+file kept current with `--into` does not change every day.
+
+Lesson text and an agent's name are masked again on the way out, put on one
+line, and cannot open or close a generated block.
 
 ### 6. How it reaches an agent
 
