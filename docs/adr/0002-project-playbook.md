@@ -1,7 +1,7 @@
 # ADR 0002: A project playbook, handed to an agent when a task starts
 
-- Status: **proposed**. Items 1 to 5 of section 10 are open as pull requests,
-  listed there; nothing is merged.
+- Status: **proposed**. Items 1 and 2 of section 10 are merged; items 3 to 5
+  are open as pull requests, listed there.
 - Date proposed: 2026-12-15
 - Baseline: main at `2ae02b9`, product 0.40.0, `memorywhale-core` 0.14.1,
   SQLite schema 17.
@@ -199,8 +199,8 @@ each works without the next.
    does. The code that replaces a block takes the marker pair as an argument
    so both features share it. MemoryWhale edits a file only when the person
    names it. The file is left alone when there is no lesson to show and it
-   has no block, when it is not text, and when it has a start marker with no
-   end marker. When nothing has changed it is not rewritten.
+   has no block, when it is not text, and when its markers are not one
+   matching pair. When nothing has changed it is not rewritten.
 3. **Serve it over MCP.** `get_context` gains an optional `view` argument;
    `view: "playbook"` returns the block for the repository the stdio server
    was started in, or the one named with `cwd`, which HTTP needs. With no
@@ -269,11 +269,11 @@ tasks, a model as judge, run-to-run variance, and no field claim.
 ### 10. Cut into pull requests
 
 1. `playbook.rs`: selection, order, size, and rendering as functions over a
-   connection, with the assembly test from section 8. Open as #856.
+   connection, with the assembly test from section 8. Merged as #856.
 2. `mw playbook` with `--repo`, `--limit`, `--max-chars`, `--explain`,
-   `--json`, and shell completions. Open as #858, on top of #856.
+   `--json`, and shell completions. Merged as #858.
 3. `--into <file>`, with the marker replacement taking its markers as an
-   argument and the knowledge tests unchanged. Open as #859, on top of #858.
+   argument and the knowledge tests unchanged. Open as #859.
 4. `get_context` with `view: "playbook"`, and `docs/reference/mcp.md`. Open
    as #861, on top of #859 and #860.
 5. The `remember` tool records a directory (section 3). Open as #860, on
