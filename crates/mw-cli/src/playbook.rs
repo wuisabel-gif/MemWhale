@@ -216,6 +216,12 @@ pub fn render(playbook: &Playbook) -> String {
 /// A file with no block is left alone while there is no lesson to show, so
 /// running this in every repository does not add an empty block to each.
 pub fn into_document(document: &str, playbook: &Playbook) -> Result<Option<String>, String> {
+    if document.matches(START).count() > 1
+        || document.matches(END).count() > 1
+        || (document.contains(END) && !document.contains(START))
+    {
+        return Err("ambiguous playbook markers, expected one matching pair".into());
+    }
     if generated_block::unclosed(document, START, END) {
         return Err(format!(
             "it has a playbook start marker with no end marker after it; \
@@ -676,6 +682,26 @@ mod tests {
         // Once a file has a block, an empty playbook empties it.
         let emptied = into_document(&written, &nothing).unwrap().unwrap();
         assert_eq!(emptied, format!("{mine}\n{}", render(&nothing)));
+    }
+
+    #[test]
+    fn appending_preserves_whitespace_and_refuses_ambiguous_markers() {
+        let conn = store();
+        lesson(&conn, "first", Some(REPO), "2026-01-01T00:00:00Z");
+        let one = assemble(&conn, &repo(), Limits::default()).unwrap();
+        for prefix in ["  \t", "Keep  \n", "Keep\n\n\n", "Keep  \r\n\r\n\r\n"] {
+            let written = into_document(prefix, &one).unwrap().unwrap();
+            assert!(written.starts_with(prefix));
+            assert_eq!(into_document(&written, &one), Ok(None));
+        }
+        let block = render(&one);
+        for malformed in [
+            format!("{START} -->\nMine\n{block}"),
+            format!("{block}{block}"),
+            END.into(),
+        ] {
+            assert!(into_document(&malformed, &one).is_err());
+        }
     }
 
     #[test]
