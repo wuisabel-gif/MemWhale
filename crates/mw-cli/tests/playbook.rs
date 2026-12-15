@@ -173,6 +173,7 @@ fn into_keeps_one_block_current_in_a_file_the_person_also_writes() {
     );
     let said = mw(&store, &repo, &into);
     assert!(said.contains("wrote the playbook block"), "{said}");
+    assert!(said.contains("Read it before you commit"), "{said}");
     assert!(!said.contains("memorywhale:playbook"), "{said}");
     let block = mw(&store, &repo, &["playbook"]);
     assert_eq!(read(), format!("{mine}\n{block}"));
