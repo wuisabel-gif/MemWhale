@@ -319,7 +319,9 @@ memories from normal retrieval.
 
 `mw playbook` prints the lessons saved for the repository you are in as one
 short Markdown block, for an agent to read before it starts work. It is a
-view of the same lessons and changes nothing in the store.
+view of the same lessons and changes nothing in the store. The
+[playbook reference](playbook.md) covers saving lessons for a repository,
+the three ways to give the block to an agent, and what it is not.
 
 ```text
 <!-- memorywhale:playbook:start (generated; edits here are overwritten) -->
