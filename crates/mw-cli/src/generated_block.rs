@@ -20,14 +20,23 @@ pub fn write_into(document: &str, block: &str, start: &str, end: &str) -> String
                 .unwrap_or(after);
             format!("{}{block}{after}", &document[..from])
         }
-        None if document.trim().is_empty() => block.to_string(),
+        None if document.is_empty() => block.to_string(),
         None => {
             let line_end = if document.contains("\r\n") {
                 "\r\n"
             } else {
                 "\n"
             };
-            format!("{}{line_end}{line_end}{block}", document.trim_end())
+            // Preserve Markdown hard breaks and all existing blank lines.
+            let mut written = document.to_owned();
+            if !written.ends_with('\n') {
+                written.push_str(line_end);
+            }
+            if !written.ends_with("\n\n") && !written.ends_with("\n\r\n") {
+                written.push_str(line_end);
+            }
+            written.push_str(block);
+            written
         }
     }
 }
