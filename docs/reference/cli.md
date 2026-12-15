@@ -369,7 +369,9 @@ to show, a file with no block is not created or changed, so the command can
 run in every repository without adding an empty block to each. A file that
 is not text is refused. So is a file with a start marker and no end marker
 after it, because the command cannot tell where the block was meant to stop;
-remove the marker or put the end line back. The same file can also hold a
+remove the marker or put the end line back. A file with more than one start
+or end marker, or an end marker with no start, is refused for the same
+reason. The same file can also hold a
 `mw knowledge export --into` block; each command replaces only its own.
 
 The block holds lesson text. It is masked, but read it before you commit the
