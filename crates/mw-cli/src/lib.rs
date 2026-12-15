@@ -10,6 +10,7 @@ pub mod handoff;
 pub mod integrate;
 pub mod knowledge;
 pub mod mcp;
+pub mod playbook;
 pub mod remember;
 pub mod repository;
 pub mod serve_auth;
