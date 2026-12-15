@@ -347,7 +347,11 @@ limit reached ends the list, so what is shown is always the top of the order.
 `--repo DIR` asks about the repository containing another directory.
 
 `--explain` says why each lesson is shown and why each of the others was left
-out: no directory, an expiry date, negative feedback, or the size limit.
+out: no directory, an expiry date, negative feedback, or the size limit. For
+a lesson an agent has been given over MCP it also says how many times and
+when last; `--json` carries the same as `delivered` and `last_delivered`.
+That is a count of deliveries, not a sign the lesson helped, and it does not
+change the order.
 `--json` gives the same as data, with the rendered block. Without either, the
 block goes to standard output and a one-line count of what was left out goes
 to standard error, so the block can be piped into a file as it is.

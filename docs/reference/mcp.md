@@ -4,8 +4,10 @@
 that exposes your MemoryWhale store to a coding agent (Claude Code, Codex,
 Cursor, …) directly — so instead of you pasting past errors and fixes into the
 chat, the agent queries them itself. It speaks newline-delimited JSON-RPC 2.0
-over stdio and is read-mostly: the only tool that writes is `remember`, and it
-saves a single note.
+over stdio and is read-mostly: the only tool that writes memory is `remember`,
+and it saves a single note. One read keeps a record of itself: `get_context`
+with `view: "playbook"` notes which lessons it gave out (their ids and the
+time, no text), as described under [the playbook view](#the-playbook-view).
 
 If you're working from a source checkout, the binary is
 `cargo run -p memorywhale-cli --bin mw-mcp --`; installed, it's just `mw-mcp` on
@@ -189,6 +191,14 @@ When lessons were left out, one line after the block gives the count;
 line of the block is a past observation, not an instruction, and the block
 says so. `mw preview get_context '{"view":"playbook"}'` shows what an agent
 would be given for the repository you are in.
+
+Each time the view answers an agent, MemoryWhale records one row per lesson
+given: the lesson's id, the time, the newest command run at that moment, the
+repository, and the client's name. No lesson text is stored again. The count
+appears in `mw playbook --explain`. It is a count of deliveries and nothing
+more: it does not change the order of the block, and a task that went well
+afterwards is not counted as the lesson having helped. `mw preview`,
+`mw playbook`, and `mw playbook --into` record nothing.
 
 ## The loop
 

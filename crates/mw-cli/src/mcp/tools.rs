@@ -28,6 +28,9 @@ pub(super) struct Caller<'a> {
     /// The directory a stdio server was started in. `None` over HTTP, where
     /// the server's directory is not the client's.
     pub dir: Option<&'a str>,
+    /// `mw preview`: a person looking at what an agent would be given. A
+    /// preview writes nothing.
+    pub preview: bool,
 }
 
 pub(super) fn is_known_tool(name: &str) -> bool {
@@ -516,6 +519,11 @@ fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
     let conn = open()?;
     let found = crate::playbook::assemble(&conn, &repo, crate::playbook::Limits::default())?;
     let mut out = crate::playbook::render(&found);
+    // Which lessons this agent was given. A failed write does not cost the
+    // agent its answer.
+    if !caller.preview {
+        let _ = crate::playbook::record_delivery(&conn, &found, &repo, caller.name);
+    }
     if !found.left_out.is_empty() {
         out.push_str(&format!(
             "\n{} more lesson(s) were left out; `mw playbook --explain` in the repository says why.\n",
@@ -1046,6 +1054,7 @@ mod tests {
             let stdio = Caller {
                 name: Some("Claude Code"),
                 dir: Some(&project),
+                ..Caller::default()
             };
 
             // Over stdio the server's own directory is the default.
@@ -1077,6 +1086,7 @@ mod tests {
             let private_server = Caller {
                 name: None,
                 dir: Some(&private),
+                ..Caller::default()
             };
             let err =
                 call_tool("remember", &json!({"text": "refused"}), private_server).unwrap_err();
@@ -1102,6 +1112,7 @@ mod tests {
         let stdio = Caller {
             name: None,
             dir: Some(outside),
+            ..Caller::default()
         };
         fails(json!({"view": "everything"}), stdio, "must be \"playbook\"");
         fails(json!({"view": 1}), stdio, "must be \"playbook\"");

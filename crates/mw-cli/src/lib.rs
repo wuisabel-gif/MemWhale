@@ -234,7 +234,7 @@ const BOOKMARKS_BASE: &str = "CREATE TABLE IF NOT EXISTS bookmarks (
      CREATE INDEX IF NOT EXISTS idx_bookmarks_created_at ON bookmarks(created_at);";
 
 /// Schema version `migrate` brings a database up to.
-pub const LATEST_SCHEMA_VERSION: i64 = 17;
+pub const LATEST_SCHEMA_VERSION: i64 = 18;
 
 /// Apply numbered schema migrations to a MemoryWhale database. Idempotent and
 /// cheap (a `user_version` check), so callers run it before touching bookmarks.
@@ -279,6 +279,12 @@ pub const LATEST_SCHEMA_VERSION: i64 = 17;
 /// Migration 13 — command recipes: `command_recipes` stores a self-contained
 /// payload; `command_recipe_sources` links it to its ordered source runs.
 /// Deleting a source run only drops that provenance link, never the recipe.
+///
+/// Migration 18 — which lesson was shown: adds nullable `lesson_id` to
+/// `recall_hints`, filled when a note, warning, or stop quotes a saved lesson,
+/// and creates `playbook_deliveries`, one row per lesson each time a playbook
+/// is given to an agent over MCP. Existing hints keep NULL. Deleting a lesson
+/// clears both, so a reused row id cannot inherit another lesson's history.
 pub fn migrate(conn: &Connection) -> Result<(), String> {
     let version: i64 = conn
         .query_row("PRAGMA user_version", [], |r| r.get(0))
@@ -466,7 +472,66 @@ pub fn migrate(conn: &Connection) -> Result<(), String> {
         conn.execute_batch("PRAGMA user_version = 17;")
             .map_err(|e| format!("failed to bump schema version: {e}"))?;
     }
+    if version < 18 {
+        // Which saved lesson a hint quoted, and which lessons a playbook gave
+        // an agent. A delivery has no command run to hang off, so it gets a
+        // table of its own instead of a row in `recall_hints`.
+        if table_exists(conn, "recall_hints")? {
+            add_column_if_missing(conn, "recall_hints", "lesson_id", "INTEGER")?;
+            conn.execute_batch(
+                "CREATE INDEX IF NOT EXISTS idx_recall_hints_lesson_id ON recall_hints(lesson_id);",
+            )
+            .map_err(|e| format!("failed to migrate recall hint lessons: {e}"))?;
+        }
+        conn.execute_batch(
+            "CREATE TABLE IF NOT EXISTS playbook_deliveries (
+                 id INTEGER PRIMARY KEY,
+                 lesson_id INTEGER NOT NULL,
+                 delivered_at TEXT NOT NULL,
+                 since_run_id INTEGER NOT NULL DEFAULT 0,
+                 repository TEXT,
+                 client TEXT
+             );
+             CREATE INDEX IF NOT EXISTS idx_playbook_deliveries_lesson_id
+                 ON playbook_deliveries(lesson_id);
+             PRAGMA user_version = 18;",
+        )
+        .map_err(|e| format!("failed to migrate playbook deliveries: {e}"))?;
+    }
     ensure_memory_ref_cleanup(conn)?;
+    ensure_lesson_ref_cleanup(conn)?;
+    Ok(())
+}
+
+/// Forget which lesson a hint quoted, and drop a lesson's deliveries, when the
+/// lesson's row goes. Its id can be given to a later lesson, which must not
+/// inherit that history. The hints themselves stay. Run on every open, not
+/// inside migration 18: a store can reach 18 before it has a `bookmarks`
+/// table to hang the triggers on.
+fn ensure_lesson_ref_cleanup(conn: &Connection) -> Result<(), String> {
+    if !table_exists(conn, "bookmarks")? {
+        return Ok(());
+    }
+    for (table, trigger, action) in [
+        (
+            "recall_hints",
+            "trg_bookmarks_hint_lesson_cleanup",
+            "UPDATE recall_hints SET lesson_id = NULL WHERE lesson_id = OLD.id",
+        ),
+        (
+            "playbook_deliveries",
+            "trg_bookmarks_playbook_delivery_cleanup",
+            "DELETE FROM playbook_deliveries WHERE lesson_id = OLD.id",
+        ),
+    ] {
+        if table_exists(conn, table)? {
+            conn.execute_batch(&format!(
+                "CREATE TRIGGER IF NOT EXISTS {trigger}
+                 AFTER DELETE ON bookmarks BEGIN {action}; END;"
+            ))
+            .map_err(|e| format!("failed to add lesson cleanup for {table}: {e}"))?;
+        }
+    }
     Ok(())
 }
 
@@ -1631,6 +1696,16 @@ pub fn matching_lesson(
     stem: &str,
     error_line: &str,
 ) -> Option<(String, String)> {
+    matching_lesson_row(conn, stem, error_line).map(|(_, label, when)| (label, when))
+}
+
+/// [`matching_lesson`] with the lesson's row id first, so a hint can record
+/// which lesson it quoted.
+fn matching_lesson_row(
+    conn: &Connection,
+    stem: &str,
+    error_line: &str,
+) -> Option<(i64, String, String)> {
     // Letters, digits, and single spaces only, so `linker \`cc\` not found`
     // matches a lesson written as "linker cc not found".
     let squash = |text: &str| -> String {
@@ -1663,16 +1738,16 @@ pub fn matching_lesson(
     }
     let mut stmt = conn
         .prepare(
-            "SELECT label, created_at FROM bookmarks
+            "SELECT id, label, created_at FROM bookmarks
              WHERE status = 'active' AND approved = 1 ORDER BY id DESC LIMIT 500",
         )
         .ok()?;
-    let rows: Vec<(String, String)> = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    let rows: Vec<(i64, String, String)> = stmt
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
         .ok()?
         .filter_map(Result::ok)
         .collect();
-    rows.into_iter().find(|(label, _)| {
+    rows.into_iter().find(|(_, label, _)| {
         let label = squash(label);
         // The stem must match whole words: `f p` is not in "pkill f pgrep f".
         // A bare program name is an ordinary word too often (a scratch
@@ -1706,15 +1781,21 @@ pub fn lesson_before(conn: &Connection, command: &str) -> Option<String> {
     let line = without_heredoc_bodies(command);
     let mut stmt = conn
         .prepare(
-            "SELECT label, created_at FROM bookmarks
+            "SELECT id, label, created_at FROM bookmarks
              WHERE status = 'active' AND approved = 1 ORDER BY id DESC LIMIT 500",
         )
         .ok()?;
-    let (label, when) = stmt
-        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+    let (lesson_id, label, when) = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+            ))
+        })
         .ok()?
         .filter_map(Result::ok)
-        .find(|(label, _)| lesson_trigger(label).is_some_and(|t| line.contains(t)))?;
+        .find(|(_, label, _)| lesson_trigger(label).is_some_and(|t| line.contains(t)))?;
     let sent = serde_json::json!([command]).to_string();
     let now = chrono::Utc::now();
     let resent: bool = conn
@@ -1737,10 +1818,11 @@ pub fn lesson_before(conn: &Connection, command: &str) -> Option<String> {
     // remembered, so nothing is stopped.
     let recorded = conn
         .execute(
-            "INSERT INTO recall_hints (run_id, fix_argv_json, created_at, kind, since_run_id, text)
-             SELECT MAX(id), ?1, ?2, 'stopped', MAX(id), ?3 FROM command_runs
+            "INSERT INTO recall_hints
+                 (run_id, fix_argv_json, created_at, kind, since_run_id, text, lesson_id)
+             SELECT MAX(id), ?1, ?2, 'stopped', MAX(id), ?3, ?4 FROM command_runs
              HAVING MAX(id) IS NOT NULL",
-            params![sent, now.to_rfc3339(), text],
+            params![sent, now.to_rfc3339(), text, lesson_id],
         )
         .unwrap_or(0);
     (recorded == 1).then_some(text)
@@ -1981,7 +2063,7 @@ pub fn recall_before(conn: &Connection, command: &str, cwd: Option<&str>) -> Opt
         })
         .unwrap_or("")
         .trim();
-    let lesson = matching_lesson(conn, &stem, line);
+    let lesson = matching_lesson_row(conn, &stem, line);
     let fix = if line.is_empty() {
         None
     } else {
@@ -2003,7 +2085,7 @@ pub fn recall_before(conn: &Connection, command: &str, cwd: Option<&str>) -> Opt
     } else {
         format!(" with `{shown}`.")
     });
-    if let Some((label, when)) = &lesson {
+    if let Some((_, label, when)) = &lesson {
         text.push_str(&format!(" Saved lesson ({}): {label}.", relative_age(when)));
     }
     if let Some(fix) = &fix {
@@ -2023,14 +2105,16 @@ pub fn recall_before(conn: &Connection, command: &str, cwd: Option<&str>) -> Opt
     }
     text.push_str(" Consider that before retrying.");
     let _ = conn.execute(
-        "INSERT INTO recall_hints (run_id, fix_argv_json, fix_run_id, created_at, kind, since_run_id, text)
-         VALUES (?1, ?2, ?3, ?4, 'warning', (SELECT COALESCE(MAX(id), 0) FROM command_runs), ?5)",
+        "INSERT INTO recall_hints
+             (run_id, fix_argv_json, fix_run_id, created_at, kind, since_run_id, text, lesson_id)
+         VALUES (?1, ?2, ?3, ?4, 'warning', (SELECT COALESCE(MAX(id), 0) FROM command_runs), ?5, ?6)",
         params![
             failure_id,
             fix.as_ref().map(|f| f.argv_json.clone()).unwrap_or_else(|| "[]".into()),
             fix.as_ref().map(|f| f.run_id),
             chrono::Utc::now().to_rfc3339(),
-            text
+            text,
+            lesson.as_ref().map(|(id, _, _)| *id)
         ],
     );
     Some(text)
@@ -2207,7 +2291,7 @@ pub fn hook_feedback(conn: &Connection, run_id: i64) -> Result<Option<String>, S
             // A failure is when an error can cross three days; the draft goes
             // to the person's review queue, which `mw doctor` reports.
             let _ = draft_recurring_lessons(conn);
-            let lesson = matching_lesson(conn, &program_stem_for_failure(&argv, &stderr), line);
+            let lesson = matching_lesson_row(conn, &program_stem_for_failure(&argv, &stderr), line);
             let best = best_fix_before(conn, line, run_id)?;
             let (seen, best) = match best {
                 Some((seen, Some(best))) => (seen, Some(best)),
@@ -2219,7 +2303,7 @@ pub fn hook_feedback(conn: &Connection, run_id: i64) -> Result<Option<String>, S
             }
             // A saved lesson is what someone concluded; it leads.
             let mut text = String::from("MemoryWhale:");
-            if let Some((label, when)) = &lesson {
+            if let Some((_, label, when)) = &lesson {
                 text.push_str(&format!(" saved lesson ({}): {label}.", relative_age(when)));
             }
             if let Some(best) = &best {
@@ -2232,8 +2316,9 @@ pub fn hook_feedback(conn: &Connection, run_id: i64) -> Result<Option<String>, S
             // Remember that this note was shown, so recall_stats can tell
             // later whether the agent followed it and whether it worked.
             let _ = conn.execute(
-                "INSERT INTO recall_hints (run_id, fix_argv_json, fix_run_id, created_at, text)
-                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO recall_hints
+                     (run_id, fix_argv_json, fix_run_id, created_at, text, lesson_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                 params![
                     run_id,
                     best.as_ref()
@@ -2241,7 +2326,8 @@ pub fn hook_feedback(conn: &Connection, run_id: i64) -> Result<Option<String>, S
                         .unwrap_or_else(|| "[]".into()),
                     best.as_ref().map(|b| b.run_id),
                     at,
-                    text
+                    text,
+                    lesson.as_ref().map(|(id, _, _)| *id)
                 ],
             );
             Ok(Some(text))
@@ -5897,6 +5983,169 @@ mod tests {
             provenance_label("agent", None, "2026-07-12", None),
             "remembered by agent on 2026-07-12"
         );
+    }
+
+    /// A store as schema 17 left it: no `lesson_id`, no deliveries table.
+    fn store_at_17() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        storage::initialize(&conn).unwrap();
+        conn.execute_batch(
+            "DROP TRIGGER trg_bookmarks_hint_lesson_cleanup;
+             DROP TRIGGER trg_bookmarks_playbook_delivery_cleanup;
+             DROP INDEX idx_recall_hints_lesson_id;
+             ALTER TABLE recall_hints DROP COLUMN lesson_id;
+             DROP TABLE playbook_deliveries;
+             PRAGMA user_version = 17;",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn migration_18_keeps_old_hints_and_adds_where_a_lesson_id_goes() {
+        let conn = store_at_17();
+        conn.execute_batch(
+            "INSERT INTO command_runs (id, command, argv_json, cwd, exit_code, created_at)
+                 VALUES (1, 'cargo', '[\"cargo\",\"build\"]', '/p', 101, '2026-01-01T00:00:00Z');
+             INSERT INTO recall_hints (run_id, fix_argv_json, created_at, kind, since_run_id, text)
+                 VALUES (1, '[\"brew\",\"install\",\"cmake\"]', '2026-01-01T00:00:00Z', 'warning', 1, 'as shown');",
+        )
+        .unwrap();
+        let before = recall_stats(&conn);
+
+        migrate(&conn).unwrap();
+        let version = |conn: &Connection| -> i64 {
+            conn.query_row("PRAGMA user_version", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(version(&conn), 18);
+        // The hint written before the migration is whole, with no lesson.
+        let old: (String, String, Option<i64>) = conn
+            .query_row("SELECT kind, text, lesson_id FROM recall_hints", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(old, ("warning".to_string(), "as shown".to_string(), None));
+        assert_eq!(recall_stats(&conn), before);
+        let deliveries: i64 = conn
+            .query_row("SELECT COUNT(*) FROM playbook_deliveries", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(deliveries, 0);
+
+        // Running it again changes nothing.
+        migrate(&conn).unwrap();
+        assert_eq!(version(&conn), 18);
+        let hints: i64 = conn
+            .query_row("SELECT COUNT(*) FROM recall_hints", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hints, 1);
+    }
+
+    #[test]
+    fn a_binary_from_before_migration_18_still_reads_and_writes_the_store() {
+        let conn = Connection::open_in_memory().unwrap();
+        storage::initialize(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO command_runs (id, command, argv_json, cwd, exit_code, created_at)
+                 VALUES (1, 'cargo', '[\"cargo\",\"build\"]', '/p', 101, '2026-01-01T00:00:00Z');
+             INSERT INTO bookmarks (id, label, cwd, created_at) VALUES (7, 'a lesson', '/p', '2026-01-01T00:00:00Z');
+             INSERT INTO playbook_deliveries (lesson_id, delivered_at, since_run_id, repository, client)
+                 VALUES (7, '2026-01-02T00:00:00Z', 1, 'repo', 'Claude Code');",
+        )
+        .unwrap();
+
+        // The three statements 0.40 writes hints with name no `lesson_id`.
+        conn.execute_batch(
+            "INSERT INTO recall_hints (run_id, fix_argv_json, fix_run_id, created_at, text)
+                 VALUES (1, '[]', NULL, '2026-01-03T00:00:00Z', 'a note');
+             INSERT INTO recall_hints (run_id, fix_argv_json, fix_run_id, created_at, kind, since_run_id, text)
+                 VALUES (1, '[]', NULL, '2026-01-03T00:00:00Z', 'warning', 1, 'a warning');
+             INSERT INTO recall_hints (run_id, fix_argv_json, created_at, kind, since_run_id, text)
+                 SELECT MAX(id), '[\"x\"]', '2026-01-03T00:00:00Z', 'stopped', MAX(id), 'a stop'
+                 FROM command_runs HAVING MAX(id) IS NOT NULL;",
+        )
+        .unwrap();
+        let with_lesson: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM recall_hints WHERE lesson_id IS NOT NULL",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(with_lesson, 0);
+
+        // What 0.40 reads for `mw recall`, the dashboard, and the tray shows
+        // its own three events and nothing for the delivery.
+        let events: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM recall_hints h JOIN command_runs r ON r.id = h.run_id
+                 WHERE h.kind != 'drafted'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(events, 3);
+        assert_eq!(recall_history(&conn, 10).unwrap().len(), 3);
+        let stats = recall_stats(&conn);
+        assert_eq!((stats.shown, stats.warnings, stats.stopped), (1, 1, 1));
+    }
+
+    #[test]
+    fn a_note_a_warning_and_a_stop_say_which_lesson_they_quoted() {
+        let conn = Connection::open_in_memory().unwrap();
+        storage::initialize(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO bookmarks (id, label, created_at) VALUES
+                 (11, 'linker cc not found means the Command Line Tools are missing: xcode-select --install', '2026-01-01T00:00:00Z'),
+                 (12, 'when `echo =====`: zsh reads =word as a lookup; quote it', '2026-01-01T00:00:00Z');
+             INSERT INTO command_runs (id, command, argv_json, cwd, exit_code, stderr, created_at, agent)
+                 VALUES (1, 'cargo', '[\"cargo\",\"build\"]', '/p', 101, 'error: linker `cc` not found', '2026-01-02T00:00:00Z', 'claude');",
+        )
+        .unwrap();
+        assert!(hook_feedback(&conn, 1).unwrap().is_some());
+        assert!(recall_before(&conn, "cargo build", Some("/p")).is_some());
+        assert!(lesson_before(&conn, "echo =====; pwd").is_some());
+        let quoted = |conn: &Connection| -> Vec<(String, Option<i64>)> {
+            conn.prepare("SELECT kind, lesson_id FROM recall_hints ORDER BY id")
+                .unwrap()
+                .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect()
+        };
+        assert_eq!(
+            quoted(&conn),
+            [
+                ("note".to_string(), Some(11)),
+                ("warning".to_string(), Some(11)),
+                ("stopped".to_string(), Some(12)),
+            ]
+        );
+
+        // A deleted lesson's id can be given to a new lesson, so nothing may
+        // keep pointing at it. The hints themselves stay.
+        conn.execute_batch(
+            "INSERT INTO playbook_deliveries (lesson_id, delivered_at) VALUES
+                 (11, '2026-01-03T00:00:00Z'), (12, '2026-01-03T00:00:00Z');
+             DELETE FROM bookmarks WHERE id = 11;",
+        )
+        .unwrap();
+        assert_eq!(
+            quoted(&conn),
+            [
+                ("note".to_string(), None),
+                ("warning".to_string(), None),
+                ("stopped".to_string(), Some(12)),
+            ]
+        );
+        let left: Vec<i64> = conn
+            .prepare("SELECT lesson_id FROM playbook_deliveries")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(left, [12]);
     }
 }
 

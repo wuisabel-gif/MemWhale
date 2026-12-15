@@ -119,3 +119,48 @@ fn an_agent_is_given_the_block_mw_playbook_prints() {
     assert!(!error, "{text}");
     assert!(text.starts_with("Most relevant memory"), "{text}");
 }
+
+#[test]
+fn giving_an_agent_the_playbook_is_recorded_and_a_preview_is_not() {
+    let (repo, store) = (repository("recorded"), dir("recorded-store"));
+    mw(
+        &store,
+        &repo,
+        &["remember", "run the tests with one thread"],
+    );
+    let explain = |store: &Path| mw(store, &repo, &["playbook", "--explain"]);
+    assert!(!explain(&store).contains("given to an agent"));
+
+    // Reading it at the terminal, or previewing the tool, records nothing.
+    mw(&store, &repo, &["playbook"]);
+    let preview = mw(
+        &store,
+        &repo,
+        &["preview", "get_context", r#"{"view":"playbook"}"#],
+    );
+    assert!(
+        preview.contains("run the tests with one thread"),
+        "{preview}"
+    );
+    assert!(!explain(&store).contains("given to an agent"));
+
+    // An agent asking over MCP does, once per lesson each time.
+    let view = json!({"view": "playbook"});
+    let (error, block) = get_context(&store, &repo, view.clone());
+    assert!(!error, "{block}");
+    let explained = explain(&store);
+    assert!(
+        explained.contains("; given to an agent once, on "),
+        "{explained}"
+    );
+    get_context(&store, &repo, view);
+    let explained = explain(&store);
+    assert!(
+        explained.contains("; given to an agent 2 times, last on "),
+        "{explained}"
+    );
+    // The block an agent is given does not change for having been given.
+    assert_eq!(mw(&store, &repo, &["playbook"]), block);
+    let json: Value = serde_json::from_str(&mw(&store, &repo, &["playbook", "--json"])).unwrap();
+    assert_eq!(json["lessons"][0]["delivered"], 2);
+}
