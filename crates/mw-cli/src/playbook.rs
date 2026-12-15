@@ -3,13 +3,14 @@
 //! starts work.
 //!
 //! It is a view of `bookmarks` and stores nothing of its own. This module
-//! selects, orders, cuts to size, and renders. No command or MCP tool calls
-//! it yet.
+//! selects, orders, cuts to size, and renders; `mw playbook` prints the
+//! result.
 
 use crate::repository::{self, RepositoryIdentity};
 use crate::{active_feedback_net, redact};
 use memorywhale_core::sqlite::{encode_id, Source};
 use rusqlite::Connection;
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::path::Path;
 
@@ -17,8 +18,8 @@ use std::path::Path;
 pub const DEFAULT_LESSONS: usize = 12;
 /// Characters of lesson lines in a playbook unless the caller asks otherwise.
 pub const DEFAULT_CHARS: usize = 2_000;
-/// Where one lesson's text is cut. Its id is on the line, so the rest can be
-/// read with `mw search`.
+/// Where one lesson's text is cut. Searching for its first words with
+/// `mw search` shows the rest.
 pub const LESSON_CHARS: usize = 240;
 /// Where an agent's name is cut. A client sends its own name over MCP.
 const AUTHOR_CHARS: usize = 40;
@@ -223,6 +224,89 @@ fn line(lesson: &Lesson) -> String {
         "- #{} ({who}, {}{helpful}): \"{}\"",
         lesson.id, lesson.saved_on, lesson.text
     )
+}
+
+impl LeftOut {
+    /// The stable name `mw playbook --json` uses.
+    pub fn name(self) -> &'static str {
+        match self {
+            LeftOut::NoDirectory => "no_directory",
+            LeftOut::Temporary => "temporary",
+            LeftOut::NegativeFeedback => "negative_feedback",
+            LeftOut::OverLimit => "over_limit",
+        }
+    }
+
+    /// The reason in a person's words.
+    pub fn reason(self) -> &'static str {
+        match self {
+            LeftOut::NoDirectory => "saved with no directory, so it belongs to no repository",
+            LeftOut::Temporary => "temporary: it has an expiry date",
+            LeftOut::NegativeFeedback => {
+                "marked irrelevant, outdated, or contradicted more often than helpful"
+            }
+            LeftOut::OverLimit => "ranked below the last lesson that fit the size limit",
+        }
+    }
+}
+
+/// Why each lesson is in the playbook and where, and what was left out, for
+/// a person to read.
+pub fn explain(playbook: &Playbook, repo: &RepositoryIdentity) -> String {
+    let mut out = format!(
+        "Playbook for {}: {} lesson(s) shown, {} left out.\n",
+        one_line(&repo.name, AUTHOR_CHARS),
+        playbook.lessons.len(),
+        playbook.left_out.len()
+    );
+    if !playbook.lessons.is_empty() {
+        out.push_str("\nShown, in this order:\n");
+    }
+    for (at, lesson) in playbook.lessons.iter().enumerate() {
+        let why = if lesson.feedback > 0 {
+            format!(
+                "marked helpful more often than not (feedback +{})",
+                lesson.feedback
+            )
+        } else {
+            "no feedback yet".to_string()
+        };
+        out.push_str(&format!(
+            "  {}. #{}  {why}; saved {}\n",
+            at + 1,
+            lesson.id,
+            lesson.saved_on
+        ));
+    }
+    if !playbook.left_out.is_empty() {
+        out.push_str("\nLeft out:\n");
+    }
+    for (id, why) in &playbook.left_out {
+        out.push_str(&format!("  #{id}  {}\n", why.reason()));
+    }
+    out
+}
+
+/// The playbook as JSON: the repository asked about, the limits used, each
+/// lesson, what was left out, and the rendered block.
+pub fn to_json(playbook: &Playbook, repo: &RepositoryIdentity, limits: Limits) -> Value {
+    json!({
+        "repository": { "name": repo.name, "root": plain(&repo.worktree_root) },
+        "limits": { "lessons": limits.lessons, "chars": limits.chars },
+        "lessons": playbook.lessons.iter().map(|lesson| json!({
+            "id": lesson.id,
+            "text": lesson.text,
+            "written_by": if lesson.by_agent { "agent" } else { "person" },
+            "agent": lesson.author,
+            "saved_on": lesson.saved_on,
+            "feedback": lesson.feedback,
+        })).collect::<Vec<_>>(),
+        "left_out": playbook.left_out.iter().map(|(id, why)| json!({
+            "id": id,
+            "reason": why.name(),
+        })).collect::<Vec<_>>(),
+        "block": render(playbook),
+    })
 }
 
 /// Whether a lesson saved in `cwd` belongs to `repo`. A directory that still
@@ -538,5 +622,61 @@ mod tests {
     fn a_canonical_windows_root_still_matches_a_stored_directory() {
         assert_eq!(plain(r"\\?\C:\work\alpha"), r"C:\work\alpha");
         assert_eq!(plain("/work/alpha"), "/work/alpha");
+    }
+
+    #[test]
+    fn explain_and_json_say_what_is_shown_and_why_the_rest_is_not() {
+        let conn = store();
+        let plain_lesson = lesson(&conn, "no feedback", Some(REPO), "2026-01-01T00:00:00Z");
+        let helpful = lesson(&conn, "helpful", Some(REPO), "2026-01-02T00:00:00Z");
+        feedback(&conn, helpful, "helpful");
+        let over = lesson(&conn, "one too many", Some(REPO), "2025-12-01T00:00:00Z");
+        let nowhere = lesson(&conn, "no directory", None, "2026-01-03T00:00:00Z");
+        let limits = Limits {
+            lessons: 2,
+            ..Limits::default()
+        };
+        let playbook = assemble(&conn, &repo(), limits).unwrap();
+
+        assert_eq!(
+            explain(&playbook, &repo()),
+            format!(
+                "Playbook for alpha: 2 lesson(s) shown, 2 left out.\n\
+                 \n\
+                 Shown, in this order:\n  \
+                 1. #{helpful}  marked helpful more often than not (feedback +1); saved 2026-01-02\n  \
+                 2. #{plain_lesson}  no feedback yet; saved 2026-01-01\n\
+                 \n\
+                 Left out:\n  \
+                 #{nowhere}  saved with no directory, so it belongs to no repository\n  \
+                 #{over}  ranked below the last lesson that fit the size limit\n"
+            )
+        );
+        assert_eq!(
+            explain(&Playbook::default(), &repo()),
+            "Playbook for alpha: 0 lesson(s) shown, 0 left out.\n"
+        );
+
+        let value = to_json(&playbook, &repo(), limits);
+        assert_eq!(value["repository"], json!({"name": "alpha", "root": REPO}));
+        assert_eq!(
+            value["limits"],
+            json!({"lessons": 2, "chars": DEFAULT_CHARS})
+        );
+        assert_eq!(
+            value["lessons"][0],
+            json!({
+                "id": helpful, "text": "helpful", "written_by": "person",
+                "agent": null, "saved_on": "2026-01-02", "feedback": 1,
+            })
+        );
+        assert_eq!(
+            value["left_out"],
+            json!([
+                {"id": nowhere, "reason": "no_directory"},
+                {"id": over, "reason": "over_limit"},
+            ])
+        );
+        assert_eq!(value["block"], render(&playbook));
     }
 }

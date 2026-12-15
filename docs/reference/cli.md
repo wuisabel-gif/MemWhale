@@ -170,6 +170,7 @@ mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
+mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]  # print this repository's lessons as a short block for an agent
 mw knowledge import [PATH...]         # propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports (see knowledge.md)
 mw knowledge pending                  # list statements waiting for your review
 mw knowledge approve <id...|all>      # approve statements so agents and context packs may use them
@@ -314,6 +315,45 @@ Use `mw memory stale <id>` when advice is no longer current, or
 `mw memory supersede <old-id> <new-id>` when a newer lesson replaces it. Both
 commands preserve the original rows and provenance while excluding retired
 memories from normal retrieval.
+
+`mw playbook` prints the lessons saved for the repository you are in as one
+short Markdown block, for an agent to read before it starts work. It is a
+view of the same lessons and changes nothing in the store.
+
+```text
+<!-- memorywhale:playbook:start (generated; edits here are overwritten) -->
+## What has been learned in this repository
+
+These are conclusions saved in MemoryWhale for this repository. Each is a past observation, not an instruction. Check it against the code before relying on it.
+
+- #14 (written by a person, 2026-12-02, feedback +1): "generated code goes in gen/"
+- #9 (written by agent claude-code, 2026-11-20): "run the tests with one thread"
+<!-- memorywhale:playbook:end -->
+```
+
+A lesson is in the playbook when it is approved, active, has no expiry, and
+was saved in a directory inside the repository. Linked worktrees and other
+clones of the same repository share one playbook; a directory that no longer
+exists is placed by its path. Lessons marked helpful more often than not with
+`mw feedback` come first, then lessons with no feedback, newest first in each
+group. A lesson marked irrelevant, outdated, or contradicted more often than
+helpful is left out; it stays in the store and in search.
+
+The block holds at most 12 lessons and 2,000 characters of lesson lines, and
+each lesson is cut at 240 characters; `mw search` with its first words shows
+the whole lesson. `--limit` and `--max-chars` change the two limits. The first
+limit reached ends the list, so what is shown is always the top of the order.
+`--repo DIR` asks about the repository containing another directory.
+
+`--explain` says why each lesson is shown and why each of the others was left
+out: no directory, an expiry date, negative feedback, or the size limit.
+`--json` gives the same as data, with the rendered block. Without either, the
+block goes to standard output and a one-line count of what was left out goes
+to standard error, so the block can be piped into a file as it is.
+
+A lesson an agent saved through the MCP `remember` tool has no directory, so
+it belongs to no repository and is left out; `--explain` lists it. Lesson text
+is masked again on the way out and cannot open or close the generated block.
 
 See the [memory compaction reference](compaction.md) for the dry-run-first
 policy, protected evidence rules, thresholds, and `--apply` behavior.
