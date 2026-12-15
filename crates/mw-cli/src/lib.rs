@@ -10,6 +10,7 @@ pub mod handoff;
 pub mod integrate;
 pub mod knowledge;
 pub mod mcp;
+pub mod playbook;
 pub mod remember;
 pub mod repository;
 pub mod serve_auth;
@@ -3439,6 +3440,16 @@ pub fn reject_note(conn: &Connection, id: i64) -> Result<(), String> {
         .map_err(|e| format!("failed to reject note: {e}"))
 }
 
+/// Whether a lesson saved in `cwd` belongs to the repository at `repo_root`:
+/// its directory resolves to that repository, or, when the directory no
+/// longer exists, its path is under the root.
+pub fn lesson_in_repository(cwd: &str, repo_root: &str) -> bool {
+    match repository::discover(cwd) {
+        Some(repo) => repo.worktree_root == repo_root,
+        None => std::path::Path::new(cwd).starts_with(repo_root),
+    }
+}
+
 /// Where a repository keeps the lessons it shares, relative to its root.
 pub const REPO_LESSONS_FILE: &str = ".memorywhale/lessons.md";
 
@@ -3477,12 +3488,7 @@ pub fn publish_repo_lessons(
         .collect::<Result<Vec<_>, _>>()
         .map_err(|e| format!("failed to read lessons: {e}"))?;
     for (label, cwd) in rows {
-        // A lesson belongs to the repository its directory resolves to; a
-        // directory that no longer exists falls back to its path.
-        let inside = match repository::discover(&cwd) {
-            Some(repo) => repo.worktree_root == repo_root,
-            None => std::path::Path::new(&cwd).starts_with(repo_root),
-        };
+        let inside = lesson_in_repository(&cwd, repo_root);
         let line = redact(&label)
             .split_whitespace()
             .collect::<Vec<_>>()
