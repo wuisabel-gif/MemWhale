@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { goTo, noRuns, overview, respond } from "./test/helpers";
@@ -154,13 +154,17 @@ describe("Commands page", () => {
     goTo("Commands");
     await screen.findByText("cargo test");
 
-    // Hold the Failures request open so the old rows are visible during loading.
+    fireEvent.focus(window);
+    expect(screen.getByText("cargo test")).toBeTruthy();
+
+    // Keep the first Failures request pending while the query changes.
     let resolveFailures: (runs: Run[]) => void = () => {};
-    invoke.mockImplementation(async (command: string, args?: { failuresOnly?: boolean; limit?: number }) => {
+    invoke.mockImplementation(async (command: string, args?: { failuresOnly?: boolean; limit?: number; query?: string }) => {
       if (command === "overview") return overview;
       if (command === "recall_history") return [];
       if (command === "list_lessons") return [];
       if (command === "list_runs" && args?.failuresOnly && args?.limit === 300) {
+        if (args.query === "build") return [sampleRuns[1]];
         return new Promise<Run[]>((resolve) => (resolveFailures = resolve));
       }
       if (command === "list_runs") return sampleRuns;
@@ -175,8 +179,12 @@ describe("Commands page", () => {
     expect(screen.queryByText("cargo build --release")).toBeNull();
     expect(screen.queryByText(/No commands/)).toBeNull();
 
-    resolveFailures([sampleRuns[1]]);
-    expect(await screen.findByText("cargo build --release")).toBeTruthy();
+    fireEvent.change(screen.getByPlaceholderText("Filter by command, error, folder…"), {
+      target: { value: "build" },
+    });
+    await screen.findByText("cargo build --release");
+    await act(async () => resolveFailures([]));
+    expect(screen.getByText("cargo build --release")).toBeTruthy();
   });
 
   it("shows an error banner when list_runs rejects", async () => {
