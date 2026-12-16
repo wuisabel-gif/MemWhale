@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 8a2751763904101bcc3b46188995636d6a69998849802db30f15b3006d446745 -->
+<!-- README-SOURCE-SHA256: 86e1b46f302f2254cc710b60929a6371cc3baf72eab48b43a63784b1676c646b -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logotipo de MemoryWhale" width="160" />
@@ -39,10 +39,10 @@ código a través de MCP, sin cuenta y sin subir nada.
 > demuestran el mecanismo, no un estudio de campo; consulta
 > [cómo se midió](../../benchmarks/README.md).
 
-**MemoryWhale 0.41.0: Pick Up Where You Left Off · 15 de diciembre de 2026.**
+**MemoryWhale 0.42.0: Lessons Up Front · 15 de diciembre de 2026.**
 La CLI, la interfaz web y la aplicación de escritorio comparten la versión de
-producto 0.41.0; el núcleo reutilizable en Rust está en la versión 0.14.1. Consulta las [notas de la versión](https://github.com/wuisabel-gif/MemWhale/blob/v0.41.0/docs/releases/0.41.0.md)
-para ver la guía de actualización. Al abrir un almacén, se migra del esquema 10 al 17.
+producto 0.42.0; el núcleo reutilizable en Rust está en la versión 0.14.1. Consulta las [notas de la versión](https://github.com/wuisabel-gif/MemWhale/blob/v0.42.0/docs/releases/0.42.0.md)
+para ver la guía de actualización. Al abrir un almacén, se migra del esquema 10 al 18.
 
 **Memoria de conocimiento, opcional.** `mw knowledge import` trae lo que ya les dijiste a Claude Code, Codex, ChatGPT y Claude, y propone afirmaciones para que las apruebes. Consulta [memoria de conocimiento](../../docs/reference/knowledge.md).
 
