@@ -609,6 +609,8 @@ mw-serve [--lan | --host addr] [--port n] [--token secret] [--print-token] [--ap
 mw-view <id>                                        # open one memory directly
 mw-recover                                          # recover interrupted recordings
 mw-mcp                                              # MCP server for AI agents (stdio): recent_errors, search_memory, get_context, remember, similar_failures, stats — see docs/reference/mcp.md
+mw-mcp --expect-machine build-a                     # refuse to start unless the canonical machine identity is build-a
+mw-mcp --list-tools                                 # print the MCP tool names
 ```
 
 The opt-in `/api/v1` JSON API is enabled with `mw-serve --api`. See the

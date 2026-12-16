@@ -2617,25 +2617,125 @@ pub fn project_of(notes: &str) -> Option<String> {
 /// from a teammate (or your other box) stays distinguishable. `MW_MACHINE`
 /// wins, then `machine = "..."` in `<data dir>/config.toml`, then the hostname.
 pub fn machine_name() -> String {
-    if let Ok(v) = std::env::var("MW_MACHINE") {
-        if !v.trim().is_empty() {
-            return v.trim().to_string();
-        }
+    match std::env::var("MW_MACHINE") {
+        Ok(v) if !v.trim().is_empty() => return v.trim().to_string(),
+        _ => {}
     }
     if let Some(v) = config_value("machine") {
-        return v;
+        let v = v.trim();
+        if !v.is_empty() {
+            return v.to_string();
+        }
     }
-    // ponytail: shelling out to `hostname` beats a dep; falls back to the env.
+    short_hostname()
+}
+
+/// Normalized short hostname used for canonical identity fallback and diagnostics.
+pub fn short_hostname() -> String {
+    // shelling out to `hostname` keeps this dependency-free and matches prior behavior.
     std::process::Command::new("hostname")
         .output()
         .ok()
         .and_then(|o| String::from_utf8(o.stdout).ok())
-        // macOS reports an FQDN, Linux the short name — keep the first label so
-        // the filter value is the same short name you'd type on either.
-        .map(|s| s.trim().split('.').next().unwrap_or("").to_string())
+        .map(|s| normalize_short_hostname(s.trim()))
         .filter(|s| !s.is_empty())
-        .or_else(|| std::env::var("HOSTNAME").ok())
+        .or_else(|| {
+            std::env::var("HOSTNAME")
+                .ok()
+                .map(|v| normalize_short_hostname(v.trim()))
+                .filter(|v| !v.is_empty())
+        })
         .unwrap_or_else(|| "unknown".to_string())
+}
+
+fn normalize_short_hostname(value: &str) -> String {
+    value
+        .trim()
+        .split('.')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+pub fn machine_source() -> &'static str {
+    if let Ok(v) = std::env::var("MW_MACHINE") {
+        if !v.trim().is_empty() {
+            return "env";
+        }
+    }
+    if let Some(v) = config_value("machine") {
+        if !v.trim().is_empty() {
+            return "config";
+        }
+    }
+    "hostname"
+}
+
+pub fn resolve_expected_machine(flag: Option<&str>) -> Option<String> {
+    let value = flag
+        .map(str::trim)
+        .filter(|v| !v.is_empty())
+        .map(str::to_string)
+        .or_else(|| {
+            std::env::var("MEMORYWHALE_EXPECT_MACHINE")
+                .ok()
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty())
+        });
+    value
+}
+
+/// Parse `--expect-machine` and reject a missing or option-shaped flag value.
+pub fn parse_expected_machine_flag(args: &[String]) -> Result<Option<String>, String> {
+    let mut seen = false;
+    let mut result = None;
+    for (index, arg) in args.iter().enumerate() {
+        if arg == "--expect-machine" {
+            if seen {
+                return Err("duplicate --expect-machine argument".to_string());
+            }
+            seen = true;
+            let value = args
+                .get(index + 1)
+                .ok_or_else(|| "--expect-machine requires a machine name".to_string())?;
+            if value.trim().is_empty() {
+                result = None;
+                continue;
+            }
+            if value.starts_with('-') {
+                return Err(
+                    "--expect-machine requires a machine name (found another option)".to_string(),
+                );
+            }
+            result = Some(value.trim().to_string());
+        }
+        if let Some(value) = arg.strip_prefix("--expect-machine=") {
+            if seen {
+                return Err("duplicate --expect-machine argument".to_string());
+            }
+            seen = true;
+            let value = value.trim();
+            if value.is_empty() {
+                result = None;
+            } else {
+                result = Some(value.to_string());
+            }
+        }
+    }
+    Ok(result)
+}
+
+pub fn validate_expected_machine(flag: Option<&str>) -> Result<String, String> {
+    let actual = machine_name();
+    if let Some(expected) = resolve_expected_machine(flag) {
+        if expected != actual {
+            return Err(format!(
+                "machine scope mismatch: expected {expected:?}, but this process is on canonical machine {actual:?}"
+            ));
+        }
+    }
+    Ok(actual)
 }
 
 /// A `key = "value"` line from `<data dir>/config.toml`, unquoted.
@@ -3019,45 +3119,151 @@ pub fn scope_memories(
     conn: &Connection,
     mut mems: Vec<memorywhale_core::Memory>,
     project: Option<&str>,
+    project_path: Option<&std::path::Path>,
     machine: Option<&str>,
     since: Option<chrono::DateTime<Utc>>,
-) -> Vec<memorywhale_core::Memory> {
+) -> Result<Vec<memorywhale_core::Memory>, String> {
     use memorywhale_core::sqlite::{decode_id, Source};
 
     if let Some(cutoff) = since {
         mems.retain(|m| m.created_at >= cutoff);
     }
-    if project.is_none() && machine.is_none() {
-        return mems;
+    if project.is_none() && project_path.is_none() && machine.is_none() {
+        return Ok(mems);
     }
 
-    let ids = |sql: &str, p: &[&dyn rusqlite::ToSql]| -> std::collections::HashSet<i64> {
-        conn.prepare(sql)
-            .and_then(|mut s| {
-                s.query_map(p, |r| r.get::<_, i64>(0))
-                    .map(|rows| rows.flatten().collect())
+    let normalized_project_path = project_path
+        .map(crate::mcp::scope::normalize_absolute_path)
+        .transpose()
+        .map_err(|e| format!("failed to normalize project_path: {e}"))?;
+    let path_scoped = normalized_project_path.is_some();
+    let mut sessions = std::collections::HashSet::new();
+    {
+        let sql = if path_scoped {
+            "SELECT id, project, machine, cwd, worktree_root FROM sessions"
+        } else {
+            "SELECT id, project, machine, NULL, NULL FROM sessions"
+        };
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| format!("failed to prepare session scope query: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, Option<String>>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, Option<String>>(4)?,
+                ))
             })
-            .unwrap_or_default()
-    };
-    let sessions = ids(
-        "SELECT id FROM sessions
-         WHERE (?1 IS NULL OR project = ?1) AND (?2 IS NULL OR machine = ?2)",
-        params![project, machine],
-    );
-    // command_runs never carried a machine, so a machine filter excludes them.
-    let commands = match (project, machine) {
-        (Some(p), None) => ids(
-            "SELECT id FROM command_runs WHERE notes LIKE '%project:' || ?1 || '%'",
-            params![p],
-        ),
-        _ => Default::default(),
-    };
+            .map_err(|e| format!("failed to query session scope: {e}"))?;
+        for row in rows {
+            let row = row.map_err(|e| format!("failed to read session scope row: {e}"))?;
+            let (id, session_project, session_machine, cwd, worktree) = row;
+            if project.is_some_and(|p| session_project.as_deref() != Some(p)) {
+                continue;
+            }
+            if machine.is_some_and(|m| session_machine.as_deref() != Some(m)) {
+                continue;
+            }
+            if let Some(root) = normalized_project_path.as_deref() {
+                let matches = [cwd.as_deref(), worktree.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|candidate| {
+                        crate::mcp::scope::path_is_within_normalized(
+                            root,
+                            std::path::Path::new(candidate),
+                        )
+                    });
+                if !matches {
+                    continue;
+                }
+            }
+            sessions.insert(id);
+        }
+    }
+
+    let mut commands = std::collections::HashSet::new();
+    if machine.is_none() {
+        let sql = if path_scoped {
+            "SELECT id, notes, cwd, worktree_root FROM command_runs"
+        } else {
+            "SELECT id, notes, NULL, NULL FROM command_runs"
+        };
+        let mut stmt = conn
+            .prepare(sql)
+            .map_err(|e| format!("failed to prepare command scope query: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, Option<String>>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                ))
+            })
+            .map_err(|e| format!("failed to query command scope: {e}"))?;
+        for row in rows {
+            let row = row.map_err(|e| format!("failed to read command scope row: {e}"))?;
+            let (id, notes, cwd, worktree) = row;
+            if let Some(p) = project {
+                if !notes.contains(&format!("project:{p}")) {
+                    continue;
+                }
+            }
+            if let Some(root) = normalized_project_path.as_deref() {
+                let matches = [cwd.as_deref(), worktree.as_deref()]
+                    .into_iter()
+                    .flatten()
+                    .any(|candidate| {
+                        crate::mcp::scope::path_is_within_normalized(
+                            root,
+                            std::path::Path::new(candidate),
+                        )
+                    });
+                if !matches {
+                    continue;
+                }
+            }
+            commands.insert(id);
+        }
+    }
+
+    let mut notes = std::collections::HashSet::new();
+    if machine.is_none() && project.is_none() {
+        let mut stmt = conn
+            .prepare("SELECT id, cwd FROM bookmarks")
+            .map_err(|e| format!("failed to prepare bookmark scope query: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .map_err(|e| format!("failed to query bookmark scope: {e}"))?;
+        for row in rows {
+            let row = row.map_err(|e| format!("failed to read bookmark scope row: {e}"))?;
+            let (id, cwd) = row;
+            if let Some(root) = normalized_project_path.as_deref() {
+                if !cwd.as_deref().is_some_and(|candidate| {
+                    crate::mcp::scope::path_is_within_normalized(
+                        root,
+                        std::path::Path::new(candidate),
+                    )
+                }) {
+                    continue;
+                }
+            }
+            notes.insert(id);
+        }
+    }
     mems.retain(|m| match decode_id(m.id) {
         (Source::Session, id) => sessions.contains(&id),
         (Source::Command, id) => commands.contains(&id),
+        (Source::Note, id) => notes.contains(&id),
         _ => false,
     });
-    mems
+    Ok(mems)
 }
 
 /// Word set (lowercased, alphanumeric tokens) for textual-overlap comparison.
@@ -3983,6 +4189,110 @@ pub const PDEATH_FD_ENV: &str = "MW_PDEATH_FD";
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct EnvGuard {
+        name: &'static str,
+        previous: Option<std::ffi::OsString>,
+    }
+
+    impl EnvGuard {
+        fn set(name: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+            let previous = std::env::var_os(name);
+            std::env::set_var(name, value);
+            Self { name, previous }
+        }
+    }
+
+    impl Drop for EnvGuard {
+        fn drop(&mut self) {
+            match &self.previous {
+                Some(value) => std::env::set_var(self.name, value),
+                None => std::env::remove_var(self.name),
+            }
+        }
+    }
+
+    #[test]
+    fn hostname_fallback_normalizes_fqdn_to_short_name() {
+        assert_eq!(normalize_short_hostname("build-a.example.test"), "build-a");
+        assert_eq!(normalize_short_hostname("  host-a  "), "host-a");
+    }
+
+    #[test]
+    fn machine_identity_precedence_expected_values_and_parser() {
+        let _lock = TEST_ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let dir = fresh_data_dir("machine-identity");
+        let _data = EnvGuard::set("MEMORYWHALE_DATA_DIR", &dir);
+        let _machine = EnvGuard::set("MW_MACHINE", "  build-a  ");
+        let _expected = EnvGuard::set("MEMORYWHALE_EXPECT_MACHINE", "  build-a  ");
+        std::fs::write(dir.join("config.toml"), "machine = \"config-a\"\n").unwrap();
+
+        assert_eq!(machine_name(), "build-a");
+        assert_eq!(machine_source(), "env");
+        assert_eq!(resolve_expected_machine(None), Some("build-a".to_string()));
+        assert_eq!(
+            validate_expected_machine(None).unwrap(),
+            "build-a".to_string()
+        );
+        assert_eq!(
+            validate_expected_machine(Some("  build-a  ")).unwrap(),
+            "build-a".to_string()
+        );
+        assert!(validate_expected_machine(Some(" build-b ")).is_err());
+        std::env::remove_var("MW_MACHINE");
+        assert_eq!(machine_name(), "config-a");
+        assert_eq!(machine_source(), "config");
+        std::fs::remove_file(dir.join("config.toml")).unwrap();
+        assert_ne!(machine_name(), "config-a");
+        assert_eq!(machine_source(), "hostname");
+
+        assert_eq!(
+            resolve_expected_machine(Some("  build-b  ")),
+            Some("build-b".to_string())
+        );
+
+        let args = vec!["--expect-machine".to_string(), " build-a ".to_string()];
+        assert_eq!(
+            parse_expected_machine_flag(&args).unwrap(),
+            Some("build-a".to_string())
+        );
+        assert_eq!(
+            parse_expected_machine_flag(&["--expect-machine=".to_string()]).unwrap(),
+            None
+        );
+        assert!(parse_expected_machine_flag(&[
+            "--expect-machine".to_string(),
+            "--list-tools".to_string()
+        ])
+        .is_err());
+        assert!(parse_expected_machine_flag(&["--expect-machine".to_string()]).is_err());
+        assert!(parse_expected_machine_flag(&[
+            "--expect-machine".to_string(),
+            "build-a".to_string(),
+            "--expect-machine=build-b".to_string()
+        ])
+        .is_err());
+        assert!(parse_expected_machine_flag(&[
+            "--expect-machine=build-a".to_string(),
+            "--expect-machine".to_string(),
+            "build-b".to_string()
+        ])
+        .is_err());
+        assert!(parse_expected_machine_flag(&[
+            "--expect-machine".to_string(),
+            "".to_string(),
+            "--expect-machine=build-b".to_string()
+        ])
+        .is_err());
+        assert!(parse_expected_machine_flag(&[
+            "--expect-machine=".to_string(),
+            "--expect-machine".to_string(),
+            "build-b".to_string()
+        ])
+        .is_err());
+
+        let _ = std::fs::remove_dir_all(dir);
+    }
 
     #[test]
     fn fix_marker_requires_a_token_boundary() {
@@ -5715,6 +6025,100 @@ mod tests {
         assert_eq!(total, 3, "lifecycle changes preserve every source row");
     }
 
+    #[test]
+    fn scope_filter_returns_database_errors_instead_of_silent_incomplete_results() {
+        let conn = Connection::open_in_memory().unwrap();
+        let mems = Vec::new();
+        let err = scope_memories(
+            &conn,
+            mems,
+            None,
+            Some(std::path::Path::new("/work/app")),
+            None,
+            None,
+        )
+        .unwrap_err();
+        assert!(err.contains("session scope"));
+    }
+
+    #[test]
+    fn tag_and_project_path_filters_intersect_and_no_cwd_bookmarks_are_excluded() {
+        let conn = Connection::open_in_memory().unwrap();
+        storage::initialize(&conn).unwrap();
+        let app = if cfg!(windows) {
+            "C:/work/app"
+        } else {
+            "/work/app"
+        };
+        conn.execute(
+            "INSERT INTO sessions
+             (transcript_path, transcript, started_at, ended_at, project, machine, cwd, worktree_root)
+             VALUES ('', 'matching session', '2026-01-01', '2026-01-01', 'demo', 'build-a', ?1, ?1)",
+            [app],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions
+             (transcript_path, transcript, started_at, ended_at, project, machine, cwd, worktree_root)
+             VALUES ('', 'wrong tag', '2026-01-01', '2026-01-01', 'other', 'build-a', ?1, ?1)",
+            [app],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO sessions
+             (transcript_path, transcript, started_at, ended_at, project, machine, cwd, worktree_root)
+             VALUES ('', 'neighbor directory', '2026-01-01', '2026-01-01', 'demo', 'build-a', ?1, ?1)",
+            [&format!("{app}-backup")],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, created_at, approved)
+             VALUES ('path note', ?1, '2026-01-01', 1)",
+            [&format!("{app}/src")],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, created_at, approved)
+             VALUES ('no cwd note', '2026-01-01', 1)",
+            [],
+        )
+        .unwrap();
+
+        let mems = memorywhale_core::sqlite::load_memories(&conn).unwrap();
+        let path_only = scope_memories(
+            &conn,
+            mems.clone(),
+            None,
+            Some(std::path::Path::new(app)),
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(path_only
+            .iter()
+            .all(|memory| !memory.text.contains("no cwd note")));
+        assert!(path_only
+            .iter()
+            .any(|memory| memory.text.contains("path note")));
+        assert!(path_only
+            .iter()
+            .any(|memory| memory.text.contains("matching session")));
+        assert!(path_only
+            .iter()
+            .all(|memory| !memory.text.contains("neighbor directory")));
+        let scoped = scope_memories(
+            &conn,
+            mems,
+            Some("demo"),
+            Some(std::path::Path::new(app)),
+            Some("build-a"),
+            None,
+        )
+        .unwrap();
+        assert_eq!(scoped.len(), 1);
+        assert!(scoped[0].text.contains("matching session"));
+    }
+
     // Migration 2 round-trip on a populated pre-scope DB: the legacy
     // `project:` note convention becomes a real column, the notes themselves
     // are untouched, and scoped queries then work.
@@ -5755,11 +6159,17 @@ mod tests {
         // Scoped retrieval now works through the shared loader + scope filter.
         let mems = memorywhale_core::sqlite::load_memories(&conn).unwrap();
         assert_eq!(mems.len(), 2);
-        let scoped = scope_memories(&conn, mems.clone(), Some("camera-driver"), None, None);
+        let scoped =
+            scope_memories(&conn, mems.clone(), Some("camera-driver"), None, None, None).unwrap();
         assert_eq!(scoped.len(), 1);
         assert!(scoped[0].text.contains("linker failed"));
         // Unscoped is untouched — the byte-identical guarantee for old users.
-        assert_eq!(scope_memories(&conn, mems, None, None, None).len(), 2);
+        assert_eq!(
+            scope_memories(&conn, mems, None, None, None, None)
+                .unwrap()
+                .len(),
+            2
+        );
 
         migrate(&conn).unwrap(); // idempotent
         let version: i64 = conn

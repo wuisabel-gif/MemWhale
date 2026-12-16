@@ -163,6 +163,71 @@ Personal alternatives are `~/.rho/skills/memorywhale/` and the shared
 profile/project. Existing personal or built-in skills may take precedence over
 a project copy. Verify the selected source with the client.
 
+### Rho UI over SSH
+
+For a Rho UI session, install MemoryWhale and run `mw integrate rho` on each
+remote host. The Rho daemon starts `mw-mcp` on the selected host, so the MCP
+command should be the absolute `mw-mcp` path if the daemon's non-interactive
+`PATH` differs from your shell. Do not add an SSH wrapper around `mw-mcp`; Rho
+already owns the SSH connection.
+
+Set `MW_MACHINE` in the host's `mw-mcp` environment when the hostname is not
+stable or does not match the Rho UI machine label. Set
+`MEMORYWHALE_EXPECT_MACHINE` or launch with `--expect-machine` to reject a
+wrong-host daemon before it opens or creates a database. The CLI flag wins over
+the environment variable.
+
+Stdio MCP can request the Rho session's single `file://` root after initialize
+and use it as the default `project_path`. A zero-, multiple-, or invalid-root
+workspace blocks memory calls until the client supplies one valid root. The current HTTP MCP
+transport has no roots session, so HTTP deployments must provide
+`project_path` explicitly.
+
+Databases, MCP credentials, and Rho secrets remain on their original hosts.
+MemoryWhale does not copy stores or credentials across hosts.
+
+Call `stats` after connecting and display `machine`, `machine_source`,
+`workspace`, and `db`. Request:
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"stats","arguments":{}}}
+```
+
+Response (`result.content[0].text` is a JSON string; values are illustrative;
+keys are alphabetical in the actual payload):
+
+```json
+{"jsonrpc":"2.0","id":7,"result":{"content":[{"type":"text","text":"{\"db\":\"/home/you/.local/share/MemoryWhale/memorywhale.sqlite3\",\"errors\":1,\"hostname\":\"build-a\",\"latest\":\"2026-12-14T09:31:00Z\",\"machine\":\"build-a\",\"machine_source\":\"env\",\"memories\":12,\"recall\":{\"followed\":2,\"hints_shown\":3,\"warned_then_passed\":0,\"warnings\":0,\"worked\":1},\"scope\":{\"database\":\"/home/you/.local/share/MemoryWhale/memorywhale.sqlite3\",\"machine\":\"build-a\",\"workspace\":\"/srv/app\"},\"workspace\":\"/srv/app\",\"workspace_error\":null,\"workspace_source\":\"roots\"}"}]}}
+```
+
+A disconnect or a different machine/database is wrong-scope and must be
+displayed as unavailable rather than as memory from the selected host. These
+are Rho UI responsibilities: never query the laptop's local `mw-mcp` after the
+selected host becomes unreachable.
+
+The automated regression in `crates/mw-cli/tests/mcp_server.rs` is
+**simulated**: it uses two local data directories with the same project path
+and distinct memories. `two_isolated_homes_do_not_cross_return_search_results`
+covers explicit `project_path`, Roots-based scope, disconnecting, reconnecting,
+and switching hosts; it does not drive a live Rho UI or a real SSH connection.
+Verification status:
+
+| Check | Status |
+| --- | --- |
+| Automated two-home disconnect/reconnect/switch regression (simulated) | Passed |
+| Live Rho UI SSH verification | Not performed (pending) |
+
+To verify live:
+
+1. On two hosts, create the same project path and run `mw integrate rho`.
+2. On each host, set a distinct `MW_MACHINE` and send the `stats` request
+   above. Confirm `machine`, `db`, and `workspace` match that host.
+3. Connect Rho UI to host A, search for a memory unique to A, then disconnect.
+   Confirm the UI marks memory unavailable and shows no host B or laptop
+   results.
+4. Connect to host B, repeat, then reconnect to A and confirm the scope changes
+   back with A's database.
+
 ## Verify
 
 ```bash

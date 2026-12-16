@@ -6,6 +6,27 @@ nothing syncs automatically in the background. When you move memory with
 destination store and skips records that are already there. It never
 replaces a store.
 
+## Rho UI SSH sessions
+
+When Rho UI connects to a host, run `mw-mcp` on that host; do not launch a
+local copy and do not add a cross-host SSH wrapper. The Rho daemon starts the
+remote binary, so use `command -v mw-mcp` on the host and configure an absolute
+path if the daemon's `PATH` does not include it.
+
+Set `MW_MACHINE` to a stable Rho UI label when the hostname is unstable or does
+not match the label. `MEMORYWHALE_EXPECT_MACHINE` or
+`mw-mcp --expect-machine NAME` prevents a mismatched daemon from opening any
+database. The CLI flag wins over the environment variable.
+
+Call `stats` after connection and display `machine`, `workspace`, and `db`.
+Stdio Rho sessions may receive one workspace root and use it as the default
+`project_path`; current HTTP MCP deployments must pass `project_path`
+explicitly. Wait for one valid root before making memory calls.
+The [Rho integration guide](../../integrations/rho/README.md#rho-ui-over-ssh)
+has an example `stats` request and response plus a manual two-host check. The
+automated regression uses two local data directories and covers disconnect,
+reconnect, and host switching; it is simulated, not a live Rho UI SSH run.
+
 ## A two-machine workflow
 
 Suppose you work on a laptop and a server named `server` in `~/.ssh/config`,
@@ -151,9 +172,15 @@ or for a client that takes JSON:
 claude mcp add memorywhale-laptop -- ssh laptop ~/.local/bin/mw-mcp
 ```
 
-
 ```json
-{"mcpServers": {"memorywhale-laptop": {"command": "ssh", "args": ["laptop", "~/.local/bin/mw-mcp"]}}}
+{
+  "mcpServers": {
+    "memorywhale-laptop": {
+      "command": "ssh",
+      "args": ["laptop", "~/.local/bin/mw-mcp"]
+    }
+  }
+}
 ```
 
 The agent now has two memory servers, each named for its machine, and the

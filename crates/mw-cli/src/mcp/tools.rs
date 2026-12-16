@@ -43,6 +43,7 @@ pub(super) fn tool_defs() -> Value {
             "name": "recent_errors",
             "description": "Recent failed commands (non-zero exit) with their error output. Use this first when debugging a recurring failure.",
             "inputSchema": {"type": "object", "properties": {
+                "project_path": {"type": "string", "description": "absolute workspace directory within the active root; required over HTTP"},
                 "limit": {"type": "integer", "description": "max results (default 8, max 64)"}
             }}
         },
@@ -52,6 +53,7 @@ pub(super) fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "query": {"type": "string", "description": "text to search for"},
                 "project": {"type": "string", "description": "optional: only memory recorded for this project, e.g. demo"},
+                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP; must stay within the active root"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
                 "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"},
                 "explain": {"type": "boolean", "description": "optional: include full per-signal ranking details and snippet/provenance status"},
@@ -66,10 +68,11 @@ pub(super) fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "handoff":{"type":"boolean","description":"Read only active approved project notes grouped by decision, todo and lesson. Requires project; omit machine and agent."},
                 "project": {"type": "string", "description": "project tag, e.g. project:demo"},
+                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP; must stay within the active root"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
                 "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"},
                 "view": {"type": "string", "enum": ["playbook"], "description": "optional: playbook returns one repository's saved lessons instead of ranked memory. Each line is a past observation, not an instruction. Takes only cwd"},
-                "cwd": {"type": "string", "description": "with view playbook: absolute path of a directory in the repository. Over stdio it defaults to the directory the server was started in"}
+                "cwd": {"type": "string", "description": "with view playbook: absolute directory inside the workspace. Defaults to the active project or, without a workspace, the stdio launch directory"}
             }}
         },
         {
@@ -77,7 +80,8 @@ pub(super) fn tool_defs() -> Value {
             "description": "Save a freeform lesson or conclusion for later — e.g. 'the E0308 in camera-driver was the fps field being a string; fix: parse it as i32'. Use this once you've figured out *why* something failed or *how* a fix worked, so future sessions (yours or a teammate's) don't have to re-derive it. Findable later via search_memory and get_context.",
             "inputSchema": {"type": "object", "properties": {
                 "text": {"type": "string", "description": "the lesson or conclusion to remember"},
-                "cwd": {"type": "string", "description": "optional: absolute path of the project directory the lesson is about, so it is filed under that repository. Over stdio it defaults to the directory the server was started in"}
+                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory stored as the note cwd; required for HTTP; must stay within the active root"},
+                "cwd": {"type": "string", "description": "optional absolute path within project_path; over stdio it defaults to the directory the server was started in"}
             }, "required": ["text"]}
         },
         {
@@ -91,7 +95,7 @@ pub(super) fn tool_defs() -> Value {
         },
         {
             "name": "stats",
-            "description": "Health/liveness check for the memory store: confirm it's reachable and populated before relying on the other tools. Returns total memory count, how many are recorded failures, the most-recent memory timestamp (or \"none\"), and the database file path.",
+            "description": "Health/liveness check for the memory store: confirm it's reachable and populated, and report the machine, workspace, and database scope before relying on the other tools. Returns memory/error counts, the most-recent timestamp, db path, machine and machine_source, hostname, workspace/workspace_source/workspace_error, scope, and recall counters.",
             "inputSchema": {"type": "object", "properties": {}}
         }
     ])
@@ -102,10 +106,32 @@ fn open() -> Result<Connection, String> {
 }
 
 pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<String, String> {
+    call_tool_scoped(name, args, caller, &super::scope::ScopeContext::no_roots())
+}
+
+pub(super) fn call_tool_scoped(
+    name: &str,
+    args: &Value,
+    caller: Caller<'_>,
+    scope_context: &super::scope::ScopeContext,
+) -> Result<String, String> {
+    let client_name = caller.name;
+    // Resolve once, before dispatch, so special views cannot bypass a Roots change.
+    // Stats must remain available to diagnose a missing workspace.
+    if name == "stats" {
+        return stats(scope_context);
+    }
+    let project_path = resolved_project_path(args, scope_context)?;
+    if project_path.is_some()
+        && (name == "similar_failures"
+            || (name == "get_context" && args.get("handoff") == Some(&Value::Bool(true))))
+    {
+        return Err("similar_failures and project handoff cannot be limited to a workspace; use search_memory instead".into());
+    }
     match name {
         "recent_errors" => {
             let limit = recent_errors_limit(args)?;
-            recent_errors(limit)
+            recent_errors(limit, project_path.as_deref())
         }
         "search_memory" => {
             let q = args
@@ -115,6 +141,7 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
             search_memory(
                 q,
                 scope_arg(args, "project"),
+                project_path.as_deref(),
                 scope_arg(args, "machine"),
                 agent_arg(args)?,
                 args.get("explain")
@@ -141,13 +168,18 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
                         );
                     }
                 }
-                get_context(project, scope_arg(args, "machine"), agent_arg(args)?)
+                get_context(
+                    project,
+                    project_path.as_deref(),
+                    scope_arg(args, "machine"),
+                    agent_arg(args)?,
+                )
             }
             Some(Value::String(view)) if view == "playbook" => {
                 if args.get("handoff").is_some() {
                     return Err("playbook takes no 'handoff'".into());
                 }
-                playbook_view(args, caller)
+                playbook_view(args, caller, project_path.as_deref())
             }
             Some(_) => Err("get_context's 'view' must be \"playbook\" when given".to_string()),
         },
@@ -156,8 +188,24 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
                 .get("text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "remember needs a 'text'".to_string())?;
-            // A lesson belongs to the repository its directory is in.
-            remember_tool(text, directory("remember", args, caller)?, caller.name)
+            let explicit_cwd = args.get("cwd").is_some_and(|value| !value.is_null());
+            let cwd = directory("remember", args, caller)?;
+            let mut cwd = cwd
+                .map(std::path::PathBuf::from)
+                .map(|path| super::scope::normalize_absolute_path(&path))
+                .transpose()?;
+            if let Some(root) = project_path.as_deref() {
+                if let Some(candidate) = cwd.as_deref() {
+                    if !super::scope::path_is_within(root, candidate) {
+                        if explicit_cwd {
+                            return Err("remember's cwd must be within project_path".to_string());
+                        }
+                        cwd = None;
+                    }
+                }
+            }
+            let cwd = cwd.as_deref().or(project_path.as_deref());
+            remember_tool(text, cwd, client_name)
         }
         "similar_failures" => {
             let error_text = args
@@ -178,7 +226,6 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
                 scope_arg(args, "command"),
             ))
         }
-        "stats" => stats(),
         other => Err(format!("unknown tool: {other}")),
     }
 }
@@ -198,7 +245,7 @@ fn recent_errors_limit(args: &Value) -> Result<i64, String> {
     Ok(limit)
 }
 
-fn recent_errors(limit: i64) -> Result<String, String> {
+fn recent_errors(limit: i64, root: Option<&std::path::Path>) -> Result<String, String> {
     let conn = open()?;
     let has_command_runs: bool = conn
         .query_row(
@@ -224,8 +271,10 @@ fn recent_errors(limit: i64) -> Result<String, String> {
              ORDER BY id DESC LIMIT ?1",
         )
         .map_err(|e| e.to_string())?;
+    // Stream newest first. An out-of-scope row must not consume a result slot.
+    let sql_limit = if root.is_some() { -1 } else { limit };
     let rows = stmt
-        .query_map(params![limit], |r| {
+        .query_map(params![sql_limit], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, Option<String>>(1)?,
@@ -238,11 +287,18 @@ fn recent_errors(limit: i64) -> Result<String, String> {
         })
         .map_err(|e| e.to_string())?;
     let mut out = String::new();
+    let mut remaining = limit;
     for row in rows {
         let (argv_json, cwd, exit_code, stderr, notes, created_at, agent) =
             row.map_err(|e| e.to_string())?;
         if !memorywhale_core::provenance::is_valid(agent.as_deref()) {
             continue;
+        }
+        if let Some(root) = root {
+            let Some(dir) = cwd.as_deref() else { continue };
+            if !super::scope::path_is_within_normalized(root, std::path::Path::new(dir)) {
+                continue;
+            }
         }
         let argv: Vec<String> = serde_json::from_str(&argv_json).unwrap_or_default();
         out.push_str(&format!(
@@ -255,6 +311,10 @@ fn recent_errors(limit: i64) -> Result<String, String> {
             last_line(&stderr, 240),
             notes.trim()
         ));
+        remaining -= 1;
+        if remaining == 0 {
+            break;
+        }
     }
     Ok(if out.is_empty() {
         "(no failed commands recorded)".to_string()
@@ -363,6 +423,7 @@ fn note_provenance(conn: &Connection, id: i64) -> Option<String> {
 fn search_memory(
     query: &str,
     project: Option<&str>,
+    project_path: Option<&std::path::Path>,
     machine: Option<&str>,
     agent: Option<String>,
     explain: bool,
@@ -378,9 +439,10 @@ fn search_memory(
         memorywhale_core::sqlite::load_memories(&conn)
             .map_err(|e| format!("failed to load memories: {e}"))?,
         project,
+        project_path,
         machine,
         None,
-    );
+    )?;
     let filters = crate::SearchFilters {
         agents: agent.into_iter().collect(),
         ..Default::default()
@@ -445,6 +507,55 @@ fn scope_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
         .filter(|s| !s.is_empty())
 }
 
+fn resolved_project_path(
+    args: &Value,
+    scope_context: &super::scope::ScopeContext,
+) -> Result<Option<std::path::PathBuf>, String> {
+    if let Some(error) = scope_context
+        .workspace_error
+        .as_deref()
+        .filter(|_| !scope_context.requires_explicit_project_path)
+    {
+        return Err(format!("workspace scope unavailable: {error}"));
+    }
+    let root = if let Some(workspace) = scope_context.workspace.as_deref() {
+        let workspace = super::scope::normalize_absolute_path(workspace)
+            .map_err(|e| format!("invalid workspace scope: {e}"))?;
+        if !workspace.is_dir() {
+            return Err("workspace scope must point to an existing directory".to_string());
+        }
+        Some(workspace)
+    } else {
+        None
+    };
+    if let Some(raw) = args.get("project_path") {
+        let raw = raw
+            .as_str()
+            .ok_or_else(|| "project_path must be a string".to_string())?
+            .trim();
+        if raw.is_empty() {
+            return Err("project_path must not be empty".to_string());
+        }
+        let path = std::path::Path::new(raw);
+        if !path.is_absolute() {
+            return Err("project_path must be an absolute path".to_string());
+        }
+        let path = super::scope::normalize_absolute_path(path)
+            .map_err(|e| format!("invalid project_path: {e}"))?;
+        if !path.is_dir() {
+            return Err("project_path must point to an existing directory".to_string());
+        }
+        if root.as_ref().is_some_and(|root| !path.starts_with(root)) {
+            return Err("project_path must be within the active workspace".into());
+        }
+        return Ok(Some(path));
+    }
+    if scope_context.requires_explicit_project_path {
+        return Err("HTTP MCP requires an explicit absolute project_path".to_string());
+    }
+    Ok(root)
+}
+
 /// Optional `ranking`; omitted means default. Anything but `"default"` or
 /// `"bayesian"` (including a non-string) is rejected rather than ignored.
 fn ranking_arg(args: &Value) -> Result<memorywhale_core::Ranking, String> {
@@ -466,6 +577,7 @@ fn agent_arg(args: &Value) -> Result<Option<String>, String> {
 
 fn get_context(
     project: Option<&str>,
+    project_path: Option<&std::path::Path>,
     machine: Option<&str>,
     agent: Option<String>,
 ) -> Result<String, String> {
@@ -478,9 +590,10 @@ fn get_context(
         memorywhale_core::sqlite::load_memories(&conn)
             .map_err(|e| format!("failed to load memories: {e}"))?,
         scope.filter(|s| !s.is_empty()),
+        project_path,
         machine,
         None,
-    );
+    )?;
     let filters = crate::SearchFilters {
         agents: agent.into_iter().collect(),
         ..Default::default()
@@ -526,7 +639,11 @@ fn directory<'a>(
 /// `get_context` with `view: "playbook"`: the lessons saved for one
 /// repository, as the block `mw playbook` prints. Nothing is ranked against a
 /// query, so the search scopes do not apply.
-fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
+fn playbook_view(
+    args: &Value,
+    caller: Caller<'_>,
+    root: Option<&std::path::Path>,
+) -> Result<String, String> {
     for scope in ["project", "machine", "agent"] {
         if args.get(scope).is_some_and(|value| !value.is_null()) {
             return Err(format!(
@@ -535,10 +652,28 @@ fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
             ));
         }
     }
-    let dir = directory("get_context", args, caller)?.ok_or_else(|| {
+    let default_dir = match root {
+        Some(path) => Some(path.to_str().ok_or("workspace path is not UTF-8")?),
+        None => caller.dir,
+    };
+    let dir = directory(
+        "get_context",
+        args,
+        Caller {
+            dir: default_dir,
+            ..caller
+        },
+    )?
+    .ok_or_else(|| {
         "the playbook view needs a 'cwd': the absolute path of a directory in the repository"
             .to_string()
     })?;
+    if let Some(root) = root {
+        let path = std::path::Path::new(dir);
+        if !path.is_dir() || !super::scope::path_is_within_normalized(root, path) {
+            return Err("playbook cwd must be an existing directory within the workspace".into());
+        }
+    }
     let repo = crate::repository::discover(dir)
         .ok_or_else(|| format!("{dir} is not inside a git repository, so it has no playbook"))?;
     let conn = open()?;
@@ -560,10 +695,11 @@ fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
 
 fn remember_tool(
     text: &str,
-    dir: Option<&str>,
+    dir: Option<&std::path::Path>,
     client_name: Option<&str>,
 ) -> Result<String, String> {
-    let id = crate::remember_as(text, dir, "agent", client_name, None)?;
+    let dir = dir.map(|path| path.to_string_lossy().into_owned());
+    let id = crate::remember_as(text, dir.as_deref(), "agent", client_name, None)?;
     Ok(format!(
         "Saved as memory #{id}. Future search_memory/get_context calls (yours or a teammate's) will find it."
     ))
@@ -572,16 +708,24 @@ fn remember_tool(
 /// Liveness/health summary an agent can call to confirm the store is reachable
 /// and populated. Reads only counts and timestamps — never memory text — so it
 /// leaks nothing beyond how much is stored and when it was last written.
-fn stats() -> Result<String, String> {
+fn stats(scope_context: &super::scope::ScopeContext) -> Result<String, String> {
     let path = crate::database_path()?;
     let conn = open()?;
-    Ok(stats_summary(&conn, &path.display().to_string()))
+    Ok(stats_summary(
+        &conn,
+        &path.display().to_string(),
+        scope_context,
+    ))
 }
 
 /// The stats payload as compact JSON. Counts are cheap (`COUNT(*)`, `MAX`) and
 /// tolerate a fresh DB where `command_runs` doesn't exist yet: a failed query
 /// (missing table) reads as zero / "none" rather than an error.
-fn stats_summary(conn: &Connection, db_path: &str) -> String {
+fn stats_summary(
+    conn: &Connection,
+    db_path: &str,
+    scope_context: &super::scope::ScopeContext,
+) -> String {
     let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap_or(0);
     let max_ts = |sql: &str| {
         conn.query_row(sql, [], |r| r.get::<_, Option<String>>(0))
@@ -603,11 +747,30 @@ fn stats_summary(conn: &Connection, db_path: &str) -> String {
     .max()
     .unwrap_or_else(|| "none".to_string());
     let recall = crate::recall_stats(conn);
+    let machine = crate::machine_name();
+    let workspace = scope_context
+        .workspace
+        .as_ref()
+        .map(|p| p.display().to_string());
+    let mut scope = json!({
+        "machine": machine,
+        "database": db_path,
+    });
+    if let Some(workspace) = &workspace {
+        scope["workspace"] = json!(workspace);
+    }
     json!({
         "memories": memories,
         "errors": errors,
         "latest": latest,
         "db": db_path,
+        "machine": machine,
+        "machine_source": crate::machine_source(),
+        "hostname": crate::short_hostname(),
+        "workspace": workspace,
+        "workspace_source": scope_context.workspace_source,
+        "workspace_error": scope_context.workspace_error,
+        "scope": scope,
         "recall": {
             "hints_shown": recall.shown,
             "followed": recall.followed,
@@ -750,7 +913,68 @@ fn last_line(text: &str, max: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rusqlite::Connection;
+    use rusqlite::{Connection, OptionalExtension};
+
+    #[test]
+    fn stale_explicit_path_cannot_override_pending_roots() {
+        let args = json!({"project_path": std::env::current_dir().unwrap()});
+        assert!(
+            resolved_project_path(&args, &super::super::scope::ScopeContext::pending())
+                .unwrap_err()
+                .contains("pending")
+        );
+    }
+
+    #[test]
+    fn project_path_must_be_an_existing_directory() {
+        let file = std::env::current_exe().unwrap();
+        let args = json!({"project_path": file});
+        let error = resolved_project_path(&args, &super::super::scope::ScopeContext::no_roots())
+            .unwrap_err();
+        assert!(error.contains("existing directory"), "{error}");
+    }
+
+    #[test]
+    fn relative_project_path_is_rejected() {
+        let args = json!({"project_path": "../app"});
+        assert!(
+            resolved_project_path(&args, &super::super::scope::ScopeContext::no_roots()).is_err()
+        );
+    }
+
+    #[test]
+    fn invalid_project_path_types_and_empty_values_are_rejected() {
+        for args in [
+            json!({"project_path": 123}),
+            json!({"project_path": null}),
+            json!({"project_path": ""}),
+            json!({"project_path": "   "}),
+        ] {
+            assert!(
+                resolved_project_path(
+                    &args,
+                    &super::super::scope::ScopeContext::resolved(std::env::temp_dir())
+                )
+                .is_err(),
+                "{args}"
+            );
+        }
+    }
+
+    #[test]
+    fn stdio_without_roots_has_no_default_workspace() {
+        for args in [
+            json!({"query": "linker"}),
+            json!({}),
+            json!({"text": "lesson"}),
+        ] {
+            assert_eq!(
+                resolved_project_path(&args, &super::super::scope::ScopeContext::no_roots())
+                    .unwrap(),
+                None
+            );
+        }
+    }
 
     #[test]
     fn malformed_mode_is_an_input_error() {
@@ -833,7 +1057,11 @@ mod tests {
     fn stats_summarizes_counts_and_empty_db() {
         // Empty DB: no tables at all → graceful zeros and "none".
         let empty = Connection::open_in_memory().unwrap();
-        let out = stats_summary(&empty, "/tmp/mw.sqlite3");
+        let out = stats_summary(
+            &empty,
+            "/tmp/mw.sqlite3",
+            &crate::mcp::scope::ScopeContext::no_roots(),
+        );
         let v: Value = serde_json::from_str(&out).unwrap();
         assert_eq!(v["memories"], 0);
         assert_eq!(v["errors"], 0);
@@ -850,7 +1078,12 @@ mod tests {
                  VALUES ('cargo build', '[]', 101, '2026-07-21T10:00:00Z');",
         )
         .unwrap();
-        let v: Value = serde_json::from_str(&stats_summary(&conn, "/tmp/mw.sqlite3")).unwrap();
+        let v: Value = serde_json::from_str(&stats_summary(
+            &conn,
+            "/tmp/mw.sqlite3",
+            &crate::mcp::scope::ScopeContext::no_roots(),
+        ))
+        .unwrap();
         assert_eq!(v["memories"], 2);
         assert_eq!(v["errors"], 1);
         assert_eq!(v["latest"], "2026-07-21T10:00:00Z");
@@ -982,7 +1215,11 @@ mod tests {
         assert!(ranking_arg(&json!({"ranking": true})).is_err());
         let err = call_tool(
             "search_memory",
-            &json!({"query": "x", "ranking": "posterior"}),
+            &json!({
+                "query": "x",
+                "ranking": "posterior",
+                "project_path": std::env::current_dir().unwrap()
+            }),
             Caller::default(),
         )
         .unwrap_err();
@@ -997,17 +1234,26 @@ mod tests {
             let _lock = crate::TEST_ENV_LOCK.lock().unwrap();
             let _env = EnvVarGuard::set("MEMORYWHALE_DATA_DIR", &dir);
             let conn = open().unwrap();
-            conn.execute("INSERT INTO bookmarks (label, created_at, approved) VALUES ('synthetic quasar repair', '2026-11-01T00:00:00Z', 1)", []).unwrap();
+            let workspace = std::env::current_dir().unwrap();
+            conn.execute(
+                "INSERT INTO bookmarks (label, cwd, created_at, approved)
+                 VALUES ('synthetic quasar repair', ?1, '2026-11-01T00:00:00Z', 1)",
+                [workspace.to_string_lossy().as_ref()],
+            )
+            .unwrap();
             let positive = call_tool(
                 "search_memory",
-                &json!({"query": "quasar"}),
+                &json!({"query": "quasar", "project_path": workspace}),
                 Caller::default(),
             )
             .unwrap();
             assert!(positive.contains("synthetic quasar"), "{positive}");
             let negative = call_tool(
                 "search_memory",
-                &json!({"query": "xylophonium"}),
+                &json!({
+                    "query": "xylophonium",
+                    "project_path": std::env::current_dir().unwrap()
+                }),
                 Caller::default(),
             )
             .unwrap();
@@ -1025,21 +1271,32 @@ mod tests {
         {
             let _lock = crate::TEST_ENV_LOCK.lock().unwrap();
             let _env = EnvVarGuard::set("MEMORYWHALE_DATA_DIR", &dir);
+            let project_path = std::env::current_dir().unwrap();
             call_tool(
                 "remember",
-                &json!({"text": "production parser regression"}),
+                &json!({
+                    "text": "production parser regression",
+                    "project_path": project_path
+                }),
                 Caller::default(),
             )
             .unwrap();
             let omitted = call_tool(
                 "search_memory",
-                &json!({"query": "production parser regression"}),
+                &json!({
+                    "query": "production parser regression",
+                    "project_path": project_path
+                }),
                 Caller::default(),
             )
             .unwrap();
             let explicit_false = call_tool(
                 "search_memory",
-                &json!({"query": "production parser regression", "explain": false}),
+                &json!({
+                    "query": "production parser regression",
+                    "project_path": project_path,
+                    "explain": false
+                }),
                 Caller::default(),
             )
             .unwrap();
@@ -1056,7 +1313,7 @@ mod tests {
         let folder = |name: &str| {
             let dir = root.join(name);
             std::fs::create_dir_all(&dir).unwrap();
-            dir.to_str().unwrap().to_string()
+            dir.canonicalize().unwrap().to_str().unwrap().to_string()
         };
         let (store, project, other, private) = (
             folder("store"),
@@ -1068,12 +1325,14 @@ mod tests {
         {
             let _lock = crate::TEST_ENV_LOCK.lock().unwrap();
             let _env = EnvVarGuard::set("MEMORYWHALE_DATA_DIR", std::path::Path::new(&store));
+            let scope = super::super::scope::ScopeContext::resolved(root.clone());
             let saved_in = |text: &str| -> Option<String> {
                 open()
                     .unwrap()
                     .query_row("SELECT cwd FROM bookmarks WHERE label = ?1", [text], |r| {
                         r.get(0)
                     })
+                    .optional()
                     .unwrap()
             };
             let stdio = Caller {
@@ -1083,44 +1342,90 @@ mod tests {
             };
 
             // Over stdio the server's own directory is the default.
-            call_tool("remember", &json!({"text": "from the server"}), stdio).unwrap();
+            call_tool_scoped(
+                "remember",
+                &json!({"text": "from the server"}),
+                stdio,
+                &scope,
+            )
+            .unwrap();
             assert_eq!(saved_in("from the server"), Some(project.clone()));
             // A directory the client names wins, on either transport.
-            let named = json!({"text": "named over stdio", "cwd": other});
-            call_tool("remember", &named, stdio).unwrap();
+            let named = json!({
+                "text": "named over stdio",
+                "cwd": other,
+                "project_path": root
+            });
+            call_tool_scoped("remember", &named, stdio, &scope).unwrap();
             assert_eq!(saved_in("named over stdio"), Some(other.clone()));
-            let named = json!({"text": "named over http", "cwd": other});
-            call_tool("remember", &named, Caller::default()).unwrap();
+            let named = json!({
+                "text": "named over http",
+                "cwd": other,
+                "project_path": root
+            });
+            call_tool_scoped(
+                "remember",
+                &named,
+                Caller::default(),
+                &super::super::scope::ScopeContext::http_required(),
+            )
+            .unwrap();
             assert_eq!(saved_in("named over http"), Some(other.clone()));
             // Over HTTP with none named, no directory is guessed.
-            call_tool("remember", &json!({"text": "over http"}), Caller::default()).unwrap();
+            assert!(call_tool_scoped(
+                "remember",
+                &json!({"text": "over http"}),
+                Caller::default(),
+                &super::super::scope::ScopeContext::http_required(),
+            )
+            .is_err());
             assert_eq!(saved_in("over http"), None);
-            call_tool("remember", &json!({"text": "null", "cwd": null}), stdio).unwrap();
+            call_tool_scoped(
+                "remember",
+                &json!({"text": "null", "cwd": null}),
+                stdio,
+                &scope,
+            )
+            .unwrap();
             assert_eq!(saved_in("null"), Some(project.clone()));
 
             // Refused, with nothing saved: a path that is not absolute, a
             // value that is not a path, and a directory with capture off.
             for cwd in [json!("some/project"), json!(7), json!("")] {
-                let err = call_tool("remember", &json!({"text": "refused", "cwd": cwd}), stdio)
-                    .unwrap_err();
+                let err = call_tool_scoped(
+                    "remember",
+                    &json!({"text": "refused", "cwd": cwd, "project_path": root}),
+                    stdio,
+                    &scope,
+                )
+                .unwrap_err();
                 assert!(err.contains("absolute directory path"), "{err}");
             }
-            let off = json!({"text": "refused", "cwd": private});
-            let err = call_tool("remember", &off, stdio).unwrap_err();
+            let off = json!({
+                "text": "refused",
+                "cwd": private,
+                "project_path": root
+            });
+            let err = call_tool_scoped("remember", &off, stdio, &scope).unwrap_err();
             assert!(err.contains("capture is off"), "{err}");
             let private_server = Caller {
                 name: None,
                 dir: Some(&private),
                 ..Caller::default()
             };
-            let err =
-                call_tool("remember", &json!({"text": "refused"}), private_server).unwrap_err();
+            let err = call_tool_scoped(
+                "remember",
+                &json!({"text": "refused", "project_path": root}),
+                private_server,
+                &scope,
+            )
+            .unwrap_err();
             assert!(err.contains("capture is off"), "{err}");
             let count: i64 = open()
                 .unwrap()
                 .query_row("SELECT COUNT(*) FROM bookmarks", [], |r| r.get(0))
                 .unwrap();
-            assert_eq!(count, 5);
+            assert_eq!(count, 4);
         }
         let _ = std::fs::remove_dir_all(&root);
     }

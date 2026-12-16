@@ -4915,9 +4915,11 @@ fn search_memory(args: &[String]) -> Result<(), String> {
         &conn,
         mems,
         scope.project.as_deref(),
+        None,
         scope.machine.as_deref(),
         scope.cutoff(now),
-    );
+    )
+    .map_err(|e| format!("failed to apply memory scope: {e}"))?;
     let mems = if let Some(mode) = mode {
         mode.apply(mems)
     } else {
@@ -5853,9 +5855,11 @@ fn explain_cmd(args: &[String]) -> Result<(), String> {
         &conn,
         mems,
         scope.project.as_deref(),
+        None,
         scope.machine.as_deref(),
         scope.cutoff(now),
-    );
+    )
+    .map_err(|e| format!("failed to apply memory scope: {e}"))?;
     let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
     let mut q = memorywhale_core::Query::new(&query_text, now);
     let tags = scope.task_tags();
