@@ -171,7 +171,8 @@ Omit `handoff` when requesting the playbook view.
 ### The playbook view
 
 `get_context` with `view: "playbook"` returns the lessons saved for one
-repository, as the block [`mw playbook`](cli.md) prints. It is meant to be
+repository, as the block [`mw playbook`](cli.md) prints; the
+[playbook reference](playbook.md) describes the block. It is meant to be
 read once, before a task starts. Nothing is ranked against a query: the
 order, the size limits, and what is left out are the ones `mw playbook`
 uses, and the text is the same byte for byte.
