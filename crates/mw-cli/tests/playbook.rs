@@ -138,6 +138,16 @@ fn a_mistake_on_the_command_line_says_what_to_type() {
     fails_with(&outside, &["playbook"], "is not inside a git repository");
     fails_with(&repo, &["playbook", "--limit", "many"], "--limit needs");
     fails_with(&repo, &["playbook", "--max-chars"], "--max-chars needs");
+    // A zero or negative value would print a block with no lessons in it.
+    for flag in ["--limit", "--max-chars"] {
+        let expected = format!("{flag} needs a whole number of at least 1");
+        for value in ["0", "-1", "abc"] {
+            fails_with(&repo, &["playbook", flag, value], &expected);
+        }
+    }
+    assert!(run(&store, &repo, &["playbook", "--limit", "1"])
+        .status
+        .success());
     fails_with(&repo, &["playbook", "--repo"], "--repo needs a directory");
     fails_with(&repo, &["playbook", "--project", "x"], "unknown argument");
     fails_with(&repo, &["playbook", "--explain", "--json"], "use one");
