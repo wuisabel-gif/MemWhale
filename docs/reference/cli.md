@@ -344,7 +344,8 @@ helpful is left out; it stays in the store and in search.
 
 The block holds at most 12 lessons and 2,000 characters of lesson lines, and
 each lesson is cut at 240 characters; `mw search` with its first words shows
-the whole lesson. `--limit` and `--max-chars` change the two limits. The first
+the whole lesson. `--limit` and `--max-chars` change the two limits.
+Both flags take a whole number of at least 1. The first
 limit reached ends the list, so what is shown is always the top of the order.
 `--repo DIR` asks about the repository containing another directory.
 
