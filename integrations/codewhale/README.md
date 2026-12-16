@@ -214,7 +214,9 @@ installing MCP or a guidance skill records new executions.
 ### Security
 
 `mw-mcp` is read-mostly: of its six tools, `remember` is the only one that
-writes, and it saves a single note. The other five only read. Review the
+writes memory, and it saves a single note. The other five only read; one of
+them, `get_context` with `view: "playbook"`, records which lesson ids it gave
+out. Review the
 canonical [local stdio trust model](../../docs/reference/mcp.md#trust-model)
 before connecting a store that contains sensitive output. Note that these MCP
 tool permissions are separate from process-level filesystem permissions: the

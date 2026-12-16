@@ -66,6 +66,7 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
         Caller {
             name: None,
             dir: here.as_deref(),
+            preview: true,
         },
     )
 }
@@ -206,6 +207,7 @@ fn dispatch_http(method: &str, params: &Value) -> Result<Value, RpcError> {
             Caller {
                 name: client_name,
                 dir: None,
+                preview: false,
             },
             true,
         ),
@@ -233,6 +235,7 @@ fn dispatch_stdio(
             Caller {
                 name: client_name,
                 dir: session.dir.as_deref(),
+                preview: false,
             },
             true,
         ),
@@ -242,6 +245,7 @@ fn dispatch_stdio(
             Caller {
                 name: session.client_name.as_deref(),
                 dir: session.dir.as_deref(),
+                preview: false,
             },
             false,
         ),

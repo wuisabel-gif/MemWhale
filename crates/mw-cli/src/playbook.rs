@@ -64,6 +64,11 @@ pub struct Lesson {
     /// Net active retrieval feedback: helpful minus irrelevant, outdated,
     /// and contradicted.
     pub feedback: i32,
+    /// How many times a playbook gave this lesson to an agent over MCP, and
+    /// the date of the last time. A count of deliveries and nothing more: it
+    /// does not say the lesson helped, and it does not change the order.
+    pub delivered: i64,
+    pub last_delivered: Option<String>,
 }
 
 /// Why a lesson saved for this repository, or for none, is not in the list.
@@ -121,6 +126,7 @@ pub fn assemble(
         .collect::<Result<Vec<_>, _>>()
         .map_err(failed)?;
     let feedback = active_feedback_net(conn);
+    let delivered = deliveries(conn);
 
     let mut playbook = Playbook::default();
     let mut ranked = Vec::new();
@@ -161,6 +167,8 @@ pub fn assemble(
                 .filter(|name| !name.is_empty()),
             saved_on: created_at.get(..10).unwrap_or(&created_at).to_string(),
             feedback: net,
+            delivered: delivered.get(&id).map_or(0, |(count, _)| *count),
+            last_delivered: delivered.get(&id).map(|(_, last)| last.clone()),
         };
         ranked.push((saved_at, lesson));
     }
@@ -185,6 +193,64 @@ pub fn assemble(
         }
     }
     Ok(playbook)
+}
+
+/// Deliveries per lesson id: how many, and the date of the newest. Empty for
+/// a store that has none or predates the table.
+fn deliveries(conn: &Connection) -> HashMap<i64, (i64, String)> {
+    let Ok(mut stmt) = conn.prepare(
+        "SELECT lesson_id, COUNT(*), MAX(delivered_at) FROM playbook_deliveries GROUP BY lesson_id",
+    ) else {
+        return HashMap::new();
+    };
+    stmt.query_map([], |r| {
+        let last: String = r.get(2)?;
+        Ok((
+            r.get::<_, i64>(0)?,
+            (
+                r.get::<_, i64>(1)?,
+                last.get(..10).unwrap_or(&last).to_string(),
+            ),
+        ))
+    })
+    .map(|rows| rows.filter_map(Result::ok).collect())
+    .unwrap_or_default()
+}
+
+/// Record that each lesson in `playbook` was given to an agent: one row per
+/// lesson, with who asked and the newest command run at the time, so what
+/// happened afterwards can be read back later. A delivery is recorded as a
+/// delivery and nothing more. Returns how many rows were written.
+pub fn record_delivery(
+    conn: &Connection,
+    playbook: &Playbook,
+    repo: &RepositoryIdentity,
+    client: Option<&str>,
+) -> Result<usize, String> {
+    if playbook.lessons.is_empty() {
+        return Ok(0);
+    }
+    let failed = |e: rusqlite::Error| format!("failed to record the playbook delivery: {e}");
+    let now = chrono::Utc::now().to_rfc3339();
+    // A store with no recorded run is 0: every later run counts as after.
+    let newest_run: i64 = conn
+        .query_row("SELECT COALESCE(MAX(id), 0) FROM command_runs", [], |r| {
+            r.get(0)
+        })
+        .unwrap_or(0);
+    let client = client.map(|name| one_line(name, AUTHOR_CHARS));
+    let tx = conn.unchecked_transaction().map_err(failed)?;
+    for lesson in &playbook.lessons {
+        tx.execute(
+            "INSERT INTO playbook_deliveries
+                 (lesson_id, delivered_at, since_run_id, repository, client)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            rusqlite::params![lesson.id, now, newest_run, repo.id, client],
+        )
+        .map_err(failed)?;
+    }
+    tx.commit().map_err(failed)?;
+    Ok(playbook.lessons.len())
 }
 
 /// The playbook as a Markdown block between generated markers. Each lesson is
@@ -301,8 +367,13 @@ pub fn explain(playbook: &Playbook, repo: &RepositoryIdentity) -> String {
         } else {
             "no feedback yet".to_string()
         };
+        let given = match (&lesson.last_delivered, lesson.delivered) {
+            (Some(last), 1) => format!("; given to an agent once, on {last}"),
+            (Some(last), times) => format!("; given to an agent {times} times, last on {last}"),
+            (None, _) => String::new(),
+        };
         out.push_str(&format!(
-            "  {}. #{}  {why}; saved {}\n",
+            "  {}. #{}  {why}; saved {}{given}\n",
             at + 1,
             lesson.id,
             lesson.saved_on
@@ -330,6 +401,8 @@ pub fn to_json(playbook: &Playbook, repo: &RepositoryIdentity, limits: Limits) -
             "agent": lesson.author,
             "saved_on": lesson.saved_on,
             "feedback": lesson.feedback,
+            "delivered": lesson.delivered,
+            "last_delivered": lesson.last_delivered,
         })).collect::<Vec<_>>(),
         "left_out": playbook.left_out.iter().map(|(id, why)| json!({
             "id": id,
@@ -728,6 +801,76 @@ mod tests {
     }
 
     #[test]
+    fn a_delivery_is_one_row_per_lesson_and_changes_nothing_else() {
+        let conn = store();
+        let older = lesson(&conn, "older", Some(REPO), "2026-01-01T00:00:00Z");
+        let newer = lesson(&conn, "newer", Some(REPO), "2026-01-02T00:00:00Z");
+        let nothing = Playbook::default();
+        assert_eq!(record_delivery(&conn, &nothing, &repo(), None), Ok(0));
+
+        // Only the lesson that fit the limit was given, so only it is counted.
+        let one = Limits {
+            lessons: 1,
+            ..Limits::default()
+        };
+        let first = assemble(&conn, &repo(), one).unwrap();
+        let before = render(&assemble(&conn, &repo(), Limits::default()).unwrap());
+        assert_eq!(
+            record_delivery(&conn, &first, &repo(), Some("Claude Code")),
+            Ok(1)
+        );
+        conn.execute(
+            "INSERT INTO command_runs (id, command, argv_json, created_at)
+             VALUES (41, 'true', '[\"true\"]', '2026-01-03T00:00:00Z')",
+            [],
+        )
+        .unwrap();
+        let both = assemble(&conn, &repo(), Limits::default()).unwrap();
+        assert_eq!(record_delivery(&conn, &both, &repo(), None), Ok(2));
+
+        type Row = (i64, i64, Option<String>, Option<String>);
+        let rows: Vec<Row> = conn
+            .prepare(
+                "SELECT lesson_id, since_run_id, repository, client
+                 FROM playbook_deliveries ORDER BY id",
+            )
+            .unwrap()
+            .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        let id = Some(repo().id);
+        assert_eq!(
+            rows,
+            [
+                (newer, 0, id.clone(), Some("Claude Code".to_string())),
+                (newer, 41, id.clone(), None),
+                (older, 41, id, None),
+            ]
+        );
+
+        // Counted for a person to see; the block and its order are the same.
+        let after = assemble(&conn, &repo(), Limits::default()).unwrap();
+        assert_eq!(render(&after), before);
+        let counts: Vec<(i64, i64)> = after.lessons.iter().map(|l| (l.id, l.delivered)).collect();
+        assert_eq!(counts, [(newer, 2), (older, 1)]);
+        let explained = explain(&after, &repo());
+        assert!(
+            explained.contains("; given to an agent 2 times, last on "),
+            "{explained}"
+        );
+        assert!(
+            explained.contains("; given to an agent once, on "),
+            "{explained}"
+        );
+        // No hint was written: `mw recall` and its stats do not see a delivery.
+        let hints: i64 = conn
+            .query_row("SELECT COUNT(*) FROM recall_hints", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(hints, 0);
+    }
+
+    #[test]
     fn explain_and_json_say_what_is_shown_and_why_the_rest_is_not() {
         let conn = store();
         let plain_lesson = lesson(&conn, "no feedback", Some(REPO), "2026-01-01T00:00:00Z");
@@ -771,6 +914,7 @@ mod tests {
             json!({
                 "id": helpful, "text": "helpful", "written_by": "person",
                 "agent": null, "saved_on": "2026-01-02", "feedback": 1,
+                "delivered": 0, "last_delivered": null,
             })
         );
         assert_eq!(
