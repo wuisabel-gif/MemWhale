@@ -75,6 +75,12 @@ This adds one `AfterTool` hook for Gemini's `run_shell_command` tool
 with its working directory, output, and exit code, secret-scrubbed before it is
 written and searchable with `agent:gemini`.
 
+On native Windows, Gemini CLI runs hook commands with PowerShell, so the
+installer writes the command in PowerShell syntax
+(`& 'C:\...\mw-remember.exe' --from-hook gemini`). This was tested by running
+the installed command through PowerShell 5.1 the way Gemini CLI does, not in a
+live Gemini CLI session.
+
 Gemini reports the exit code in the tool result (an `Exit Code:` line only when
 it is not zero), so Gemini rows count as failures in `recent_errors` and
 `mw context --last-error` like terminal capture. Spawn errors, signals,

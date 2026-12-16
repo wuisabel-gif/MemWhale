@@ -104,6 +104,83 @@ describe("Lessons page", () => {
     await waitFor(() => expect((field as HTMLTextAreaElement).value).toBe(""));
   });
 
+  it("ignores a stale list_lessons rejection that arrives after a newer load succeeds", async () => {
+    const requests: Array<{ resolve: (lessons: Lesson[]) => void; reject: (e: Error) => void }> = [];
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_runs") return noRuns;
+      if (command === "list_lessons") {
+        return new Promise<Lesson[]>((resolve, reject) => requests.push({ resolve, reject }));
+      }
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Lessons");
+    await waitFor(() => expect(requests).toHaveLength(1));
+    fireEvent.focus(window);
+    await waitFor(() => expect(requests).toHaveLength(2));
+
+    requests[1].resolve(sampleLessons);
+    expect(await screen.findByText("Run cargo clean after switching target triples.")).toBeTruthy();
+
+    requests[0].reject(new Error("stale lessons failure"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.queryByText(/stale lessons failure/)).toBeNull();
+    expect(screen.getByText("Run cargo clean after switching target triples.")).toBeTruthy();
+  });
+
+  it("keeps a failed save error visible when an unrelated list_lessons load succeeds", async () => {
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_runs") return noRuns;
+      if (command === "list_lessons") return sampleLessons;
+      if (command === "add_lesson") throw new Error("save failed");
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Lessons");
+    const field = await screen.findByPlaceholderText(/On this Mac/);
+    fireEvent.change(field, { target: { value: "A lesson that fails to save" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save lesson" }));
+    expect(await screen.findByText(/save failed/)).toBeTruthy();
+
+    fireEvent.focus(window);
+    await waitFor(() =>
+      expect(invoke.mock.calls.filter(([name]) => name === "list_lessons")).toHaveLength(2),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText(/save failed/)).toBeTruthy();
+  });
+
+  it("clears a list_lessons error after a successful refresh and ignores stale responses", async () => {
+    let failLoad = true;
+    invoke.mockImplementation(async (command: string) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_runs") return noRuns;
+      if (command === "list_lessons") {
+        if (failLoad) {
+          failLoad = false;
+          throw new Error("lessons query failed");
+        }
+        return sampleLessons;
+      }
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<App />);
+    goTo("Lessons");
+
+    expect(await screen.findByText(/lessons query failed/)).toBeTruthy();
+    fireEvent.focus(window);
+    expect(await screen.findByText("Run cargo clean after switching target triples.")).toBeTruthy();
+    expect(screen.queryByText(/lessons query failed/)).toBeNull();
+  });
+
   it("shows an error banner when list_lessons rejects", async () => {
     invoke.mockImplementation(async (command: string) => {
       if (command === "overview") return overview;

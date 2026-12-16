@@ -1,0 +1,2 @@
+conventions.cold.haiku.t2	3	one extra call to read_app_message, which returned nothing
+hard.stale.haiku.t2	3	one extra call to ToolSearch to load its reporting tool

@@ -61,6 +61,7 @@ pub(super) fn tool_defs() -> Value {
             "name": "get_context",
             "description": "The most relevant remembered memory, engine-ranked, optionally scoped to a project or machine. Each result includes the reasons it was ranked where it did. With view \"playbook\", returns instead the lessons saved for the repository you are working in, as a short block to read before starting a task.",
             "inputSchema": {"type": "object", "properties": {
+                "handoff":{"type":"boolean","description":"Read only active approved project notes grouped by decision, todo and lesson. Requires project; omit machine and agent."},
                 "project": {"type": "string", "description": "project tag, e.g. project:demo"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
                 "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"},
@@ -80,6 +81,7 @@ pub(super) fn tool_defs() -> Value {
             "name": "similar_failures",
             "description": "Check whether an error you just hit has occurred before, and whether a later run resolved it. Pass the error output (and the command that produced it, if you have it) and get an evidence-only history — how many times this exact failure was seen and how often a later run of the same command succeeded — plus a pointer to a concrete past occurrence to go look at. Pass `command` for an exact fingerprint match; without it we fall back to a best-effort text match.",
             "inputSchema": {"type": "object", "properties": {
+                "project":{"type":"string","description":"Exact project tag or absolute working directory. Returns up to three matching fix notes or successful retries."},
                 "error_text": {"type": "string", "description": "the error/stderr output you hit"},
                 "command": {"type": "string", "description": "optional: the command that produced it, e.g. cargo build — enables an exact fingerprint match"}
             }, "required": ["error_text"]}
@@ -125,9 +127,25 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
         "get_context" => match args.get("view") {
             None | Some(Value::Null) => {
                 let project = args.get("project").and_then(Value::as_str);
+                if let Some(flag) = args.get("handoff") {
+                    if flag.as_bool().ok_or("handoff must be boolean")? {
+                        if args.get("machine").is_some() || args.get("agent").is_some() {
+                            return Err("handoff supports project scope only".into());
+                        }
+                        return super::project::report(
+                            project.ok_or("handoff requires project")?,
+                            None,
+                        );
+                    }
+                }
                 get_context(project, scope_arg(args, "machine"), agent_arg(args)?)
             }
-            Some(Value::String(view)) if view == "playbook" => playbook_view(args, caller),
+            Some(Value::String(view)) if view == "playbook" => {
+                if args.get("handoff").is_some() {
+                    return Err("playbook takes no 'handoff'".into());
+                }
+                playbook_view(args, caller)
+            }
             Some(_) => Err("get_context's 'view' must be \"playbook\" when given".to_string()),
         },
         "remember" => {
@@ -143,6 +161,13 @@ pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<
                 .get("error_text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "similar_failures needs an 'error_text'".to_string())?;
+            if let Some(project) = args.get("project") {
+                let line = crate::salient_error_line(error_text).ok_or("missing error line")?;
+                return super::project::report(
+                    project.as_str().ok_or("project must be a string")?,
+                    Some((line, scope_arg(args, "command"))),
+                );
+            }
             let conn = open()?;
             Ok(similar_failures_report(
                 &conn,
@@ -1105,6 +1130,11 @@ mod tests {
         };
         fails(json!({"view": "everything"}), stdio, "must be \"playbook\"");
         fails(json!({"view": 1}), stdio, "must be \"playbook\"");
+        fails(
+            json!({"view": "playbook", "handoff": true}),
+            stdio,
+            "takes no 'handoff'",
+        );
         // Over HTTP the server cannot know the repository.
         fails(json!({"view": "playbook"}), nowhere, "needs a 'cwd'");
         fails(

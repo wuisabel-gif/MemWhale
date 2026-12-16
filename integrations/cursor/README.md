@@ -15,7 +15,10 @@ The development branch adds opt-in local Agent/Shell capture using the published
 [Cursor hooks contract](https://cursor.com/docs/hooks). Its fixtures are
 documentation-derived, not recordings from a pinned live Cursor version.
 **Live Cursor verification is pending:** Cursor was not installed in the test
-environment. This does not claim cloud-agent or native Windows capture support.
+environment. This does not claim cloud-agent capture support. On native
+Windows, where Cursor's docs say the desktop app runs hook commands through
+PowerShell, the installer writes the command in PowerShell syntax; that too is
+unverified in a live Cursor.
 
 ## Requirements
 
@@ -23,7 +26,7 @@ environment. This does not claim cloud-agent or native Windows capture support.
 - Cursor (editor or CLI `agent`).
 - Optional: the repository Rule file [`memorywhale.mdc`](memorywhale.mdc).
 - For capture: a build containing the new `--capture` and `--from-hook cursor`
-  options, including `mw-remember`, on local macOS or Linux/WSL. These options
+  options, including `mw-remember`, on local macOS, Linux/WSL, or Windows. These options
   are not in the published 0.10.0 binaries.
 
 ## Setup

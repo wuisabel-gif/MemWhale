@@ -165,6 +165,9 @@ against that registry.
 A fresh, empty store is handled gracefully — reads return empty results (and
 `stats` returns zero counts) rather than erroring.
 
+For a project handoff, use `get_context` with `handoff: true` and `project`.
+Omit `handoff` when requesting the playbook view.
+
 ### The playbook view
 
 `get_context` with `view: "playbook"` returns the lessons saved for one

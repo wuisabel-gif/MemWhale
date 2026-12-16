@@ -5,6 +5,8 @@
 //! handshake (Rho `streamable_http`) send `initialize`, then `tools/list`
 //! without `_meta`; HTTP accepts that path without keeping session state.
 
+mod project;
+mod prompts;
 mod tools;
 
 use serde_json::{json, Value};
@@ -42,6 +44,11 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
     }
     if !args.is_object() {
         return Err("tool arguments must be a JSON object".into());
+    }
+    if (name == "get_context" && args.get("handoff").and_then(Value::as_bool) == Some(true))
+        || (name == "similar_failures" && args.get("project").is_some())
+    {
+        return call_tool(name, args, Caller::default());
     }
     let dir = crate::data_dir()?;
     if !dir.exists() {
@@ -290,7 +297,7 @@ fn initialize_handshake(
     Ok((
         json!({
             "protocolVersion": negotiated,
-            "capabilities": {"tools": {"listChanged": false}},
+            "capabilities": {"tools": {"listChanged": false}, "prompts":{"listChanged":false}},
             "serverInfo": server_info()
         }),
         client_name,
@@ -329,7 +336,7 @@ fn handle(
                 LEGACY_PROTOCOL_VERSIONS[0],
                 LEGACY_PROTOCOL_VERSIONS[1]
             ],
-            "capabilities": {"tools": {"listChanged": false}},
+            "capabilities": {"tools": {"listChanged": false}, "prompts":{"listChanged":false}},
             "_meta": server_meta(),
             "instructions": "MemoryWhale provides local development memory retrieval and explicit note storage.",
             "ttlMs": CACHE_TTL_MS,
@@ -343,6 +350,18 @@ fn handle(
             "cacheScope": "public"
         })),
         "tools/list" => Ok(json!({"tools": tool_defs()})),
+        "prompts/list" | "prompts/get" => {
+            let mut result = if method == "prompts/list" {
+                prompts::list()
+            } else {
+                prompts::get(params)?
+            };
+            if modern {
+                result["resultType"] = json!("complete");
+                result["_meta"] = server_meta();
+            }
+            Ok(result)
+        }
         "ping" => Ok(json!({})),
         "tools/call" => {
             let name = params
@@ -580,6 +599,24 @@ mod tests {
         assert!(responses[0].get("error").is_none(), "{}", responses[0]);
         assert!(responses[0]["result"]["protocolVersion"].is_string());
         assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn http_prompts_work_with_and_without_modern_metadata() {
+        for mut params in [json!({}), modern_params()] {
+            let modern = params.get("_meta").is_some();
+            params["name"] = json!("search");
+            params["arguments"] = json!({"query":"hello world"});
+            let reply = handle_http_rpc(
+                &json!({"jsonrpc":"2.0","id":1,"method":"prompts/get","params":params}).to_string(),
+            );
+            let body: Value = serde_json::from_str(&reply.body).unwrap();
+            assert_eq!(body["result"]["resultType"].is_string(), modern);
+            assert!(body["result"]["messages"][0]["content"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("hello world"));
+        }
     }
 
     #[test]

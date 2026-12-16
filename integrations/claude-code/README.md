@@ -15,7 +15,10 @@ The hook and skill are optional repository-provided components.
 ## Requirements
 
 - MemoryWhale installed with `mw-mcp` and `mw-remember` on `PATH`.
-- Claude Code installed on Linux, macOS, or Windows through WSL.
+- Claude Code installed on Linux, macOS, or Windows (natively or through WSL).
+  On native Windows the hook also covers Claude Code's PowerShell tool, and
+  needs Git Bash, which Claude Code uses to run hooks; without Git Bash it
+  runs them with PowerShell, which the hook does not support yet.
 - A local checkout of this repository to copy the skill (only for manual
   setup; `mw integrate claude` needs no checkout).
 

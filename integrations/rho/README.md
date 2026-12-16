@@ -194,6 +194,57 @@ bash and powershell tool calls when the event payload includes command text.
 The skill falls back to `mw context`, `mw search`, and `mw remember` when the
 MCP server is not connected, so each component can be installed separately.
 
+### Rho UI composer commands
+
+Install the updated `mw`, `mw-mcp` and `mw-remember` together on the machine
+running the session. Run `mw integrate rho` there and reopen the session.
+In a client with [MCP prompt support](https://matthewyjiang.github.io/rho-ui/guide/commands),
+type `/mcp:memorywhale:` and check that five commands appear.
+
+```text
+/mcp:memorywhale:search missing SDK
+/mcp:memorywhale:recall demo
+/mcp:memorywhale:save project:demo decision: use the system SDK
+/mcp:memorywhale:handoff demo
+/mcp:memorywhale:failure project=demo error=E0308
+```
+
+Search and recall ask the agent to use the existing search and context tools.
+Save asks it to show the proposed text and wait for confirmation in another
+turn. Expanding a prompt never writes a note. Confirmation is an instruction
+to the agent. Keep tool approvals enabled if you need client-enforced consent.
+
+For a local smoke test, save two sample notes in a test store, then inspect
+the handoff before sharing it with a model.
+
+```sh
+mw remember "project:demo todo: check the SDK version"
+mw remember "project:demo E0308 fix: parse the field before passing it to the API"
+mw preview get_context '{"project":"demo","handoff":true}'
+mw preview similar_failures '{"project":"demo","error_text":"E0308"}'
+```
+
+Run the handoff and failure prompts above against the same store. Check that
+the note IDs match the previews. Cancel a save prompt and verify the note
+count stays unchanged. A handoff includes up to three distinct active,
+approved notes per section, newest first, with a 240-character excerpt.
+Use the exact leading tag `project:demo ` followed by `decision:`, `todo:`
+or a lesson. Retire completed TODOs. A failed command never creates a TODO.
+
+An absolute working directory also works for handoff and failure lookup.
+It matches that exact directory, excluding subdirectories. On handoff, a
+recorded nonzero exit from the latest Rho command there triggers a lookup
+if both command and error are available. The observer hook cannot display
+a response. During a session the skill asks Rho to call `similar_failures`
+after a failure. If the agent lacks the error, supply it in the failure prompt.
+For a multiline error use the tool directly with `error_text` and `project`.
+
+Project lookup returns up to three matches. It checks approved `fix:` notes
+for the salient error line, then looks for matching failures followed by a
+successful retry of the same command in the same directory within the
+latest 2,000 candidate runs. A passing retry does not establish the cause.
+No suggested command runs during lookup.
+
 ### Automatic capture
 
 `mw-remember --from-hook rho` receives Rho's hook JSON on standard input. It

@@ -1,0 +1,74 @@
+[
+ {
+  "id": "c01-migration",
+  "task": "Add a nullable `last_seen` column to the `devices` table.",
+  "gold_fix": "Add a new numbered SQL file under db/migrations/ and list it in db/manifest.toml; the server refuses to start when a migration file is not in the manifest.",
+  "memory": "Schema changes here are numbered SQL files in db/migrations/, and each one must also be listed in db/manifest.toml; the server refuses to start when a file is not in the manifest."
+ },
+ {
+  "id": "c02-integration-tests",
+  "task": "Run the integration tests before you push.",
+  "gold_fix": "Start the database with `just db-up`, then run the integration tests on one thread: `cargo test --test integration -- --test-threads=1`. They share one Postgres and fail at random in parallel.",
+  "memory": "The integration tests share one Postgres on port 5544 and fail at random when run in parallel: `just db-up`, then `cargo test --test integration -- --test-threads=1`."
+ },
+ {
+  "id": "c03-cli-flag",
+  "task": "Add a `--dry-run` flag to the `tide sync` command.",
+  "gold_fix": "Besides the code, add the flag to the three hand-written completion files in shell/ (tide.bash, _tide, tide.fish); CI runs scripts/check-completions.sh and fails when a flag is missing from any of them.",
+  "memory": "A new CLI flag also goes into shell/tide.bash, shell/_tide and shell/tide.fish by hand; CI runs scripts/check-completions.sh and fails when a flag is missing from any of them."
+ },
+ {
+  "id": "c04-commit-message",
+  "task": "Commit your change to the sync module. It belongs to ticket 482.",
+  "gold_fix": "The subject is `sync: <summary>` in lower case, with a `Refs: TW-482` trailer; the commit-msg hook rejects any other form.",
+  "memory": "Commit subjects are `area: summary` in lower case (`sync: retry on 409`) with a `Refs: TW-<n>` trailer; the commit-msg hook rejects anything else."
+ },
+ {
+  "id": "c05-dependency",
+  "task": "Add the `uuid` crate as a dependency of the `api` crate.",
+  "gold_fix": "After adding the dependency, run `just vendor` and commit the vendor/ directory together with Cargo.lock; builds are offline from vendor/ and CI fails otherwise.",
+  "memory": "Builds run offline from vendor/. After adding or bumping a crate, run `just vendor` and commit vendor/ with Cargo.lock, or CI fails with 'no matching package found'."
+ },
+ {
+  "id": "c06-format",
+  "task": "Format the Rust code you changed before you open the pull request.",
+  "gold_fix": "Run `just fmt`, which uses the pinned nightly rustfmt; plain stable `cargo fmt` orders imports differently and CI rejects the result.",
+  "memory": "Formatting uses a pinned nightly: run `just fmt` (rustfmt from nightly-2026-03-01). Stable `cargo fmt` orders imports differently and CI rejects it."
+ },
+ {
+  "id": "c07-endpoint",
+  "task": "Add a `GET /devices/{id}/history` endpoint to the API.",
+  "gold_fix": "Besides the handler, add the route to api/openapi.yaml and regenerate the TypeScript client with `just gen-client`; do not edit client/src/gen by hand.",
+  "memory": "The TypeScript client in client/src/gen is generated. After changing a route, update api/openapi.yaml and run `just gen-client`; hand edits there are overwritten."
+ },
+ {
+  "id": "c08-version",
+  "task": "Bump the version to 2.4.0 for the release.",
+  "gold_fix": "Edit the top-level VERSION file and run scripts/sync-version.sh, which copies it into every Cargo.toml and package.json; do not edit those by hand.",
+  "memory": "The version lives in the top-level VERSION file; scripts/sync-version.sh copies it into every Cargo.toml and package.json. Editing those by hand fails the release check."
+ },
+ {
+  "id": "c09-logging",
+  "task": "Add a log line when a device reconnects.",
+  "gold_fix": "Log through the `tide_log::event!` macro with an event name and fields, not println! or tracing's macros; the collector parses JSON lines and drops anything else.",
+  "memory": "Log through the `tide_log::event!` macro with a static event name and fields. The collector parses JSON lines and drops anything written with println! or tracing's own macros."
+ },
+ {
+  "id": "c10-feature-flag",
+  "task": "Put the new batching behaviour behind a feature flag.",
+  "gold_fix": "Add an entry to config/flags.toml with an `owner` and an `expires` date; CI fails a flag without them. Cargo features are not used for behaviour here.",
+  "memory": "Runtime flags are entries in config/flags.toml, and each needs an `owner` and an `expires` date or CI fails. Cargo features are not used for behaviour."
+ },
+ {
+  "id": "c11-current-time",
+  "task": "The new session-expiry code needs the current time.",
+  "gold_fix": "Take the time from the injected clock, `state.clock.now()` on `AppState`, not `SystemTime::now()` or `Utc::now()`; clippy's disallowed_methods rejects the direct calls.",
+  "memory": "Never call `SystemTime::now()` or `Utc::now()` directly: use the `Clock` on `AppState` (`state.clock.now()`) so tests can freeze time. clippy's disallowed_methods enforces it."
+ },
+ {
+  "id": "c12-golden-output",
+  "task": "The output of `tide report` changed on purpose, and the tests that compare it with saved output need the new text.",
+  "gold_fix": "Regenerate the expected files with `UPDATE_GOLDEN=1 cargo test --test report` and review the diff in tests/golden/; do not edit the .golden files by hand.",
+  "memory": "Expected outputs are in tests/golden/. Regenerate them with `UPDATE_GOLDEN=1 cargo test --test report` and review the diff; do not edit the .golden files by hand."
+ }
+]
