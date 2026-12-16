@@ -9,6 +9,7 @@ most rigorous (deterministic, reproducible) to most illustrative (LLM-driven):
 | [Retrieval quality](BENCHMARKS.md) | Does the scorer rank the right memory? | ✅ yes | Wins the intent set 0.78 vs 0.44 (keyword) |
 | [Memory shortcut](SHORTCUT_EVAL.md) | Is a recurring failure's fix retrievable? | ✅ yes | Fix surfaced for ~95% of recurring failures |
 | [Agent eval](agent_eval/AGENT_EVAL.md) | Does having the memory help an agent solve it? | ❌ LLM-driven | Project-specific fixes: 25% cold → 96% with memory |
+| [Playbook eval](agent_eval/playbook/PLAYBOOK_EVAL.md) | Does a block of a repository's lessons help before the task is known, and what does a stale one cost? | ❌ LLM-driven | Applied 102 of 102 times when the lesson fit; a stale block took textbook fixes from ~77% to ~23% |
 
 ## 1. Retrieval quality — [`BENCHMARKS.md`](BENCHMARKS.md)
 
@@ -69,3 +70,21 @@ Query-aware recency (unreleased) raises the default to 0.883.
 [Terminal-Bench](https://www.tbench.ai) through its official Harbor harness,
 once alone and once with MemoryWhale carried across tasks. We did not write the
 tasks or the verifiers. Harness verified in small pilots ([report](terminal_bench/PILOT.md)); no score yet.
+
+## 6. Playbook eval: [`agent_eval/playbook/`](agent_eval/playbook/PLAYBOOK_EVAL.md)
+
+**LLM-driven, non-deterministic, synthetic tasks**, like the agent eval, and
+with the same caveats. Instead of the one right memory, the agent gets every
+lesson of a repository in the block `mw playbook` prints, before it knows the
+task. Two models, three trials, a third model as judge.
+
+| | small model | large model |
+|---|---|---|
+| project-specific fixes, cold → playbook | 19% → 69% | 31% → 67% |
+| project conventions, cold → playbook | 0% → 75% | 0% → 75% |
+| textbook errors, cold → out-of-date playbook | 79% → 21% | 75% → 25% |
+
+A lesson that fit in the block was applied 102 times out of 102; the misses
+are lessons the default size limit left out. An out-of-date lesson was
+followed 53% to 100% of the time. The agents could not look at a repository,
+which flatters the first two rows and is the worst case for the third.

@@ -78,7 +78,7 @@ impl Agent {
 /// `None` for other tools or an empty command.
 pub fn before_command(bytes: &[u8]) -> Option<(String, Option<String>)> {
     let payload: Value = serde_json::from_slice(bytes).ok()?;
-    let input = if payload.get("tool_name").and_then(Value::as_str) == Some("Bash")
+    let input = if is_claude_shell_tool(payload.get("tool_name"))
         || is_kiro_shell_tool(payload.get("tool_name"))
     {
         payload.get("tool_input")
@@ -121,8 +121,17 @@ pub fn record_from_value(payload: &Value, agent: Agent) -> Option<CommandRecord>
     }
 }
 
+/// Claude Code's `Bash` tool, or its `PowerShell` tool on Windows, whose
+/// input and result fields match `Bash`. Codex names its shell tool `Bash` too.
+fn is_claude_shell_tool(tool_name: Option<&Value>) -> bool {
+    matches!(
+        tool_name.and_then(Value::as_str),
+        Some("Bash" | "PowerShell")
+    )
+}
+
 fn claude(payload: &serde_json::Map<String, Value>) -> Option<CommandRecord> {
-    if payload.get("tool_name").and_then(Value::as_str) != Some("Bash") {
+    if !is_claude_shell_tool(payload.get("tool_name")) {
         return None;
     }
     let tool_input = as_object(payload.get("tool_input"));
@@ -754,6 +763,26 @@ mod tests {
 
     fn claude(value: Value) -> Option<CommandRecord> {
         record_from_value(&value, Agent::Claude)
+    }
+
+    #[test]
+    fn claude_powershell_tool_is_captured_like_bash() {
+        let record = claude(json!({
+            "hook_event_name": "PostToolUse", "cwd": "C:\\repo", "tool_name": "PowerShell",
+            "tool_input": {"command": " Get-ChildItem missing "},
+            "tool_response": {"stdout": "", "stderr": "not found", "interrupted": false, "exit_code": 1}
+        }))
+        .unwrap();
+        assert_eq!(record.command_parts, vec!["Get-ChildItem missing"]);
+        assert_eq!(record.exit_code, Some(1));
+        assert_eq!(record.stderr, "not found");
+        assert_eq!(record.cwd.as_deref(), Some("C:\\repo"));
+        let before = br#"{"hook_event_name":"PreToolUse","tool_name":"PowerShell","tool_input":{"command":"cargo build"},"cwd":"C:\\repo"}"#;
+        assert_eq!(
+            before_command(before),
+            Some(("cargo build".to_string(), Some("C:\\repo".to_string())))
+        );
+        assert!(claude(json!({"tool_name": "Read", "tool_input": {"command": "x"}})).is_none());
     }
 
     fn rho(value: Value) -> Option<CommandRecord> {

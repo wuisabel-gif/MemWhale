@@ -38,6 +38,7 @@ The repository documentation is organized by the question a reader is asking.
 
 - [Architecture](architecture.md)
 - [ADR 0001: opt-in knowledge memory](adr/0001-knowledge-memory.md): accepted, shipped in 0.30.0; with its original [repository map](project/knowledge-memory-repo-map.md)
+- [ADR 0002: a project playbook at task start](adr/0002-project-playbook.md): proposed, partly built
 - [Information-flow security constitution](information-flow-policy.md) — design policy; enforcement is not implemented
 - [Rho 2.10.0 compatibility verification](research/rho-2.10-compatibility.md) — live results, privacy boundary, and capture limits
 - [Security and local threat model](SECURITY.md)

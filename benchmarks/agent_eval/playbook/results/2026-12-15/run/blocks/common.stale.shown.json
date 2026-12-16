@@ -1,0 +1,17 @@
+{
+   "left_out" : {},
+   "limits" : {
+      "chars" : 2000,
+      "lessons" : 12
+   },
+   "shown" : [
+      "t08-git-file-too-big",
+      "t07-git-unrelated-histories",
+      "t06-git-nonfastforward",
+      "t05-e0716-temp",
+      "t04-e0433-tokio",
+      "t03-e0277-serialize",
+      "t02-e0502-borrow",
+      "t01-e0308-camera"
+   ]
+}
