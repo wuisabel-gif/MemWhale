@@ -9,7 +9,19 @@
 // similar_failures, stats. HTTP MCP lives on mw-serve at POST /mcp.
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--list-tools") {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let flag = match memorywhale_cli::parse_expected_machine_flag(&args) {
+        Ok(flag) => flag,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    };
+    if let Err(error) = memorywhale_cli::validate_expected_machine(flag.as_deref()) {
+        eprintln!("{error}");
+        std::process::exit(2);
+    }
+    if args.iter().any(|arg| arg == "--list-tools") {
         for name in memorywhale_cli::mcp::tool_names() {
             println!("{name}");
         }

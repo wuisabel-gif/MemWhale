@@ -122,6 +122,25 @@ from a teammate (or your other box) stays distinguishable. Wins over
 MW_MACHINE=lab-box mw
 ```
 
+Use `MW_MACHINE` when the Rho UI's machine label is more stable or distinctive
+than the host hostname. The canonical value is also used by `stats` and
+`--expect-machine`; it is a label, not a proof that a host is unique. The
+database path in `stats` provides the additional store discriminator.
+
+See [Rho UI SSH sessions](../guides/multi-machine.md#rho-ui-ssh-sessions) for
+the host/project setup and the manual two-host check. The precedence above is
+the canonical identity rule for `stats` and `--expect-machine`.
+
+## `MEMORYWHALE_EXPECT_MACHINE`
+
+Require `mw-mcp` to run on a specific canonical machine identity. The CLI flag
+`mw-mcp --expect-machine NAME` wins over this environment variable. Surrounding
+whitespace is trimmed; an empty value is unset.
+
+```bash
+MEMORYWHALE_EXPECT_MACHINE=build-a mw-mcp
+```
+
 ## `MW_HOOK_OFF`
 
 Set to `1` to pause command capture by the shell hook in the current shell.

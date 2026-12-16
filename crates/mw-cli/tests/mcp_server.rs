@@ -36,10 +36,12 @@ fn modern_meta() -> Value {
 
 /// Minimal valid arguments for each tool — enough to pass its required-field
 /// check. Everything here must succeed against an empty store.
-fn args_for(tool: &str) -> Value {
+fn args_for(tool: &str, project_path: &std::path::Path) -> Value {
+    let project_path = project_path.display().to_string();
     match tool {
-        "search_memory" => json!({"query": "linker error"}),
-        "remember" => json!({"text": "integration-test lesson"}),
+        "search_memory" => json!({"query": "linker error", "project_path": project_path}),
+        "get_context" => json!({"project_path": project_path}),
+        "remember" => json!({"text": "integration-test lesson", "project_path": project_path}),
         "similar_failures" => json!({"error_text": "error: linking with cc failed"}),
         _ => json!({}),
     }
@@ -53,6 +55,8 @@ fn server_lists_and_calls_all_six_tools_on_empty_db() {
 
     let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
         .env("MEMORYWHALE_DATA_DIR", &dir)
+        .env("MW_MACHINE", "integration-test-machine")
+        .env("MEMORYWHALE_EXPECT_MACHINE", "integration-test-machine")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -70,7 +74,7 @@ fn server_lists_and_calls_all_six_tools_on_empty_db() {
     for (i, tool) in TOOLS.iter().enumerate() {
         requests.push(json!({
             "jsonrpc": "2.0", "id": 3 + i as i64, "method": "tools/call",
-            "params": {"name": tool, "arguments": args_for(tool), "_meta": modern_meta()}
+            "params": {"name": tool,             "arguments": args_for(tool, &dir), "_meta": modern_meta()}
         }));
     }
 
@@ -312,4 +316,241 @@ fn stats_recall_counts_a_hint_that_was_shown_but_not_followed() {
     );
     assert_recall(&mcp_stats_recall(&dir), 1, 0, 0);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn mismatched_expected_machine_fails_before_creating_database() {
+    let dir = std::env::temp_dir().join(format!("mw-mcp-machine-mismatch-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+        .env("MEMORYWHALE_DATA_DIR", &dir)
+        .env("MW_MACHINE", "machine-a")
+        .args(["--expect-machine", "machine-b"])
+        .output()
+        .expect("spawn mismatched mw-mcp");
+
+    assert!(
+        !output.status.success(),
+        "mismatched server unexpectedly ran"
+    );
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("machine scope mismatch"),
+        "stderr: {:?}",
+        output.stderr
+    );
+    assert!(
+        !dir.join("memorywhale.sqlite3").exists(),
+        "mismatch created a database"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn mismatched_expected_machine_environment_fails_before_database_creation() {
+    let dir = std::env::temp_dir().join(format!(
+        "mw-mcp-machine-env-mismatch-{}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+
+    let output = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+        .env("MEMORYWHALE_DATA_DIR", &dir)
+        .env("MW_MACHINE", "machine-a")
+        .env("MEMORYWHALE_EXPECT_MACHINE", "machine-b")
+        .output()
+        .expect("spawn environment-mismatched mw-mcp");
+
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("machine scope mismatch"),
+        "stderr: {:?}",
+        output.stderr
+    );
+    assert!(!dir.join("memorywhale.sqlite3").exists());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn expected_machine_flag_rejects_missing_value() {
+    let output = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+        .args(["--expect-machine", "--list-tools"])
+        .output()
+        .expect("spawn mw-mcp with missing expected-machine value");
+    assert!(!output.status.success());
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("--expect-machine requires"),
+        "stderr: {:?}",
+        output.stderr
+    );
+}
+
+#[test]
+fn list_tools_does_not_bypass_expected_machine_validation() {
+    let binary = env!("CARGO_BIN_EXE_mw-mcp");
+    let failures = [
+        (
+            Command::new(binary)
+                .args(["--expect-machine", "--list-tools"])
+                .output()
+                .expect("spawn mw-mcp with missing expected machine"),
+            "--expect-machine requires",
+        ),
+        (
+            Command::new(binary)
+                .args(["--expect-machine", "--invalid", "--list-tools"])
+                .output()
+                .expect("spawn mw-mcp with invalid expected machine"),
+            "--expect-machine requires",
+        ),
+        (
+            Command::new(binary)
+                .env("MW_MACHINE", "machine-a")
+                .args(["--expect-machine", "machine-b", "--list-tools"])
+                .output()
+                .expect("spawn mw-mcp with mismatched CLI machine"),
+            "machine scope mismatch",
+        ),
+        (
+            Command::new(binary)
+                .env("MW_MACHINE", "machine-a")
+                .env("MEMORYWHALE_EXPECT_MACHINE", "machine-b")
+                .arg("--list-tools")
+                .output()
+                .expect("spawn mw-mcp with mismatched environment machine"),
+            "machine scope mismatch",
+        ),
+    ];
+
+    for (output, expected_error) in failures {
+        assert_eq!(
+            output.status.code(),
+            Some(2),
+            "unexpected status; stdout: {:?}, stderr: {:?}",
+            output.stdout,
+            output.stderr
+        );
+        assert!(
+            String::from_utf8_lossy(&output.stderr).contains(expected_error),
+            "expected {expected_error:?}; stderr: {:?}",
+            output.stderr
+        );
+    }
+
+    let output = Command::new(binary)
+        .env("MW_MACHINE", "machine-a")
+        .arg("--expect-machine")
+        .arg("machine-a")
+        .arg("--list-tools")
+        .output()
+        .expect("spawn mw-mcp with matching machine and list-tools");
+    assert!(output.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout)
+            .lines()
+            .collect::<Vec<_>>(),
+        TOOLS
+    );
+}
+
+#[test]
+fn two_isolated_homes_do_not_cross_return_search_results() {
+    fn call(dir: &std::path::Path, machine: &str, tool: &str, arguments: Value) -> Value {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+            .env("MEMORYWHALE_DATA_DIR", dir)
+            .env("MW_MACHINE", machine)
+            .env("MEMORYWHALE_REVIEW_AGENT_MEMORIES", "0")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("spawn mw-mcp");
+        let request = json!({
+            "jsonrpc":"2.0",
+            "id":1,
+            "method":"tools/call",
+            "params":{
+                "name":tool,
+                "arguments":arguments,
+                "_meta":modern_meta()
+            }
+        });
+        let mut stdin = child.stdin.take().unwrap();
+        writeln!(stdin, "{request}").unwrap();
+        drop(stdin);
+        let output = child.wait_with_output().unwrap();
+        assert!(
+            output.status.success(),
+            "mw-mcp failed: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        for line in String::from_utf8_lossy(&output.stdout).lines() {
+            if let Ok(value) = serde_json::from_str::<Value>(line) {
+                if value["id"] == json!(1) {
+                    return value;
+                }
+            }
+        }
+        panic!("no tool response")
+    }
+
+    let root = std::env::temp_dir().join(format!("mw-two-homes-{}", std::process::id()));
+    let dir_a = root.join("a");
+    let dir_b = root.join("b");
+    let project = root.join("shared-project");
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+    std::fs::create_dir_all(&project).unwrap();
+    let project_path = project.to_string_lossy().into_owned();
+
+    call(
+        &dir_a,
+        "machine-a",
+        "remember",
+        json!({"text":"secret memory only on machine A","project_path":project_path}),
+    );
+    call(
+        &dir_b,
+        "machine-b",
+        "remember",
+        json!({"text":"secret memory only on machine B","project_path":project_path}),
+    );
+
+    let search_a = call(
+        &dir_a,
+        "machine-a",
+        "search_memory",
+        json!({"query":"machine","project_path":project_path}),
+    );
+    let search_b = call(
+        &dir_b,
+        "machine-b",
+        "search_memory",
+        json!({"query":"machine","project_path":project_path}),
+    );
+    let stats_a = call(&dir_a, "machine-a", "stats", json!({}));
+    let stats_b = call(&dir_b, "machine-b", "stats", json!({}));
+
+    let text_a = search_a["result"]["content"][0]["text"].as_str().unwrap();
+    let text_b = search_b["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text_a.contains("machine A"), "{text_a}");
+    assert!(!text_a.contains("machine B"), "{text_a}");
+    assert!(text_b.contains("machine B"), "{text_b}");
+    assert!(!text_b.contains("machine A"), "{text_b}");
+
+    let stats_text_a = stats_a["result"]["content"][0]["text"].as_str().unwrap();
+    let stats_text_b = stats_b["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(
+        stats_text_a.contains("\"machine\":\"machine-a\""),
+        "{stats_text_a}"
+    );
+    assert!(
+        stats_text_b.contains("\"machine\":\"machine-b\""),
+        "{stats_text_b}"
+    );
+    assert_ne!(stats_text_a, stats_text_b);
+
+    let _ = std::fs::remove_dir_all(root);
 }

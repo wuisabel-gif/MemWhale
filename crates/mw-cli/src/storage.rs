@@ -385,6 +385,20 @@ mod tests {
                 .any(|memory| memory.text.contains("linker failed")),
             "the released command failure remains retrievable after migration"
         );
+        let scoped = crate::scope_memories(
+            &conn,
+            memories,
+            None,
+            Some(Path::new("/work/project")),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            scoped.len(),
+            3,
+            "legacy session, command, and bookmark rows remain workspace-searchable"
+        );
 
         initialize(&conn).unwrap();
         let bookmark_count: i64 = conn

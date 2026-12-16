@@ -7,11 +7,12 @@
 
 mod project;
 mod prompts;
+pub mod scope;
 mod tools;
 
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
-use tools::{call_tool, is_known_tool, tool_defs, Caller, TOOL_NAMES};
+use tools::{call_tool, call_tool_scoped, is_known_tool, tool_defs, Caller, TOOL_NAMES};
 
 const CURRENT_PROTOCOL_VERSION: &str = "2026-07-28";
 const LEGACY_PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2024-11-05"];
@@ -60,7 +61,8 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
     let here = std::env::current_dir()
         .ok()
         .and_then(|path| path.to_str().map(ToOwned::to_owned));
-    call_tool(
+    let workspace = std::env::current_dir().ok();
+    call_tool_scoped(
         name,
         args,
         Caller {
@@ -68,6 +70,9 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
             dir: here.as_deref(),
             preview: true,
         },
+        &workspace
+            .map(scope::ScopeContext::resolved)
+            .unwrap_or_else(scope::ScopeContext::no_roots),
     )
 }
 
@@ -119,10 +124,13 @@ pub fn handle_http_rpc(body: &str) -> HttpMcpReply {
 struct StdioSession {
     initialized: bool,
     client_name: Option<String>,
-    /// The directory this process was started in. An agent client starts a
-    /// stdio server in the project it is working on, so `remember` saves a
-    /// lesson there when the client names no directory.
     dir: Option<String>,
+    roots_advertised: bool,
+    roots_list_changed: bool,
+    roots_request_id: Option<Value>,
+    roots_refresh_requested: bool,
+    next_roots_request_id: u64,
+    scope: scope::ScopeContext,
 }
 
 pub fn serve_stdio<R: BufRead, W: Write>(input: R, mut output: W) {
@@ -135,6 +143,12 @@ pub fn serve_stdio<R: BufRead, W: Write>(input: R, mut output: W) {
         dir: std::env::current_dir()
             .ok()
             .and_then(|path| path.to_str().map(ToOwned::to_owned)),
+        roots_advertised: false,
+        roots_list_changed: false,
+        roots_request_id: None,
+        roots_refresh_requested: false,
+        next_roots_request_id: 1,
+        scope: scope::ScopeContext::no_roots(),
     };
     for line in input.lines() {
         let Ok(line) = line else { break };
@@ -156,11 +170,106 @@ pub fn serve_stdio<R: BufRead, W: Write>(input: R, mut output: W) {
                 continue;
             }
         };
+        if msg.get("method").is_none() && msg.get("id").is_some() {
+            if session.roots_request_id.as_ref() == msg.get("id") {
+                if let Some(result) = msg.get("result") {
+                    session.scope = scope::resolve_roots_result(result);
+                } else if let Some(error) = msg.get("error") {
+                    let message = error
+                        .get("message")
+                        .and_then(Value::as_str)
+                        .unwrap_or("client returned an MCP roots/list error");
+                    session.scope = scope::ScopeContext::roots_error(format!(
+                        "roots/list request failed: {message}"
+                    ));
+                } else {
+                    session.scope = scope::ScopeContext::roots_error(
+                        "roots/list returned neither a result nor an error",
+                    );
+                }
+                session.roots_request_id = None;
+                if session.roots_refresh_requested {
+                    session.roots_refresh_requested = false;
+                    session.scope = scope::ScopeContext::pending();
+                    let request_id = session.next_roots_request_id;
+                    session.next_roots_request_id = session.next_roots_request_id.saturating_add(1);
+                    let id = Value::from(request_id);
+                    session.roots_request_id = Some(id.clone());
+                    let request = json!({
+                        "jsonrpc": "2.0",
+                        "id": id,
+                        "method": "roots/list",
+                        "params": {}
+                    });
+                    let _ = writeln!(output, "{request}");
+                    let _ = output.flush();
+                }
+            }
+            continue;
+        }
+        let method = msg.get("method").and_then(Value::as_str);
+        let is_initialize = method == Some("initialize");
+        if method == Some("notifications/initialized")
+            && session.roots_advertised
+            && session.roots_request_id.is_none()
+        {
+            session.scope = scope::ScopeContext::pending();
+            let request_id = session.next_roots_request_id;
+            session.next_roots_request_id = session.next_roots_request_id.saturating_add(1);
+            let id = Value::from(request_id);
+            session.roots_request_id = Some(id.clone());
+            let request = json!({
+                "jsonrpc": "2.0",
+                "id": id,
+                "method": "roots/list",
+                "params": {}
+            });
+            let _ = writeln!(output, "{request}");
+            let _ = output.flush();
+        }
+        if method == Some("notifications/roots/list_changed")
+            && session.roots_advertised
+            && session.roots_list_changed
+        {
+            if session.roots_request_id.is_some() {
+                session.roots_refresh_requested = true;
+                session.scope = scope::ScopeContext::pending();
+            } else {
+                session.scope = scope::ScopeContext::pending();
+                let request_id = session.next_roots_request_id;
+                session.next_roots_request_id = session.next_roots_request_id.saturating_add(1);
+                let id = Value::from(request_id);
+                session.roots_request_id = Some(id.clone());
+                let request = json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "method": "roots/list",
+                    "params": {}
+                });
+                let _ = writeln!(output, "{request}");
+                let _ = output.flush();
+            }
+            continue;
+        }
         if let Some(reply) = rpc_reply(&msg, |method, params| {
             dispatch_stdio(method, params, &mut session)
         }) {
             let _ = writeln!(output, "{reply}");
             let _ = output.flush();
+            if is_initialize {
+                let roots = msg
+                    .pointer("/params/capabilities/roots")
+                    .and_then(Value::as_object);
+                let advertised = roots.is_some();
+                if advertised {
+                    session.roots_advertised = true;
+                    session.roots_list_changed = roots
+                        .and_then(|roots| roots.get("listChanged"))
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false);
+                    session.scope = scope::ScopeContext::pending();
+                }
+            }
         }
     }
 }
@@ -199,8 +308,8 @@ fn dispatch_http(method: &str, params: &Value) -> Result<Value, RpcError> {
         let (result, _) = initialize_handshake(params_object)?;
         return Ok(result);
     }
+    let scope_context = scope::ScopeContext::http_required();
     match classify_protocol(params)? {
-        // The server's own directory says nothing about an HTTP client's.
         ProtocolClass::Modern { client_name } => handle(
             method,
             params,
@@ -210,8 +319,9 @@ fn dispatch_http(method: &str, params: &Value) -> Result<Value, RpcError> {
                 preview: false,
             },
             true,
+            &scope_context,
         ),
-        ProtocolClass::Legacy => handle(method, params, Caller::default(), false),
+        ProtocolClass::Legacy => handle(method, params, Caller::default(), false, &scope_context),
     }
 }
 
@@ -238,6 +348,7 @@ fn dispatch_stdio(
                 preview: false,
             },
             true,
+            &session.scope,
         ),
         ProtocolClass::Legacy if session.initialized => handle(
             method,
@@ -248,6 +359,7 @@ fn dispatch_stdio(
                 preview: false,
             },
             false,
+            &session.scope,
         ),
         ProtocolClass::Legacy => Err(RpcError::new(
             -32602,
@@ -331,6 +443,7 @@ fn handle(
     params: &Value,
     caller: Caller<'_>,
     modern: bool,
+    scope_context: &scope::ScopeContext,
 ) -> Result<Value, RpcError> {
     match method {
         "server/discover" if modern => Ok(json!({
@@ -382,7 +495,7 @@ fn handle(
             if !is_known_tool(name) {
                 return Err(RpcError::new(-32602, format!("Unknown tool: {name}")));
             }
-            match call_tool(name, &args, caller) {
+            match call_tool_scoped(name, &args, caller, scope_context) {
                 Ok(text) if modern => Ok(json!({
                     "resultType": "complete",
                     "content": [{"type": "text", "text": text}],
@@ -489,7 +602,7 @@ mod tests {
     fn protocol_responses(lines: &[Value]) -> Vec<Value> {
         let mut input = lines
             .iter()
-            .map(Value::to_string)
+            .map(|value| value.to_string())
             .collect::<Vec<_>>()
             .join("\n");
         input.push('\n');
@@ -558,6 +671,256 @@ mod tests {
             responses[0]["error"]["data"]["supported"][0],
             CURRENT_PROTOCOL_VERSION
         );
+    }
+
+    #[test]
+    fn pending_roots_fails_search_closed() {
+        let _lock = crate::TEST_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir =
+            std::env::temp_dir().join(format!("mw-roots-pending-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous = std::env::var_os("MEMORYWHALE_DATA_DIR");
+        std::env::set_var("MEMORYWHALE_DATA_DIR", &dir);
+
+        let input = [
+            json!({
+                "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                    "protocolVersion":"2025-11-25",
+                    "capabilities":{"roots":{"listChanged":true}},
+                    "clientInfo":{"name":"roots-test","version":"1"}
+                }
+            }),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({
+                "jsonrpc":"2.0","id":2,"method":"tools/call",
+                "params":{
+                    "name":"search_memory",
+                    "arguments":{"query":"secret"}
+                }
+            }),
+        ];
+        let mut input = input
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let search = responses
+            .iter()
+            .find(|value| value["id"] == json!(2))
+            .unwrap_or_else(|| panic!("missing search response: {responses:?}"));
+        let text = search["result"]["content"][0]["text"]
+            .as_str()
+            .or_else(|| search["error"]["message"].as_str())
+            .unwrap_or_else(|| panic!("unexpected search response: {search:?}"));
+        assert!(text.contains("roots/list request is pending"), "{text}");
+        assert!(!text.contains("secret memory"), "{text}");
+
+        match previous {
+            Some(value) => std::env::set_var("MEMORYWHALE_DATA_DIR", value),
+            None => std::env::remove_var("MEMORYWHALE_DATA_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn roots_request_error_clears_pending_state() {
+        let _lock = crate::TEST_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("mw-roots-error-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous = std::env::var_os("MEMORYWHALE_DATA_DIR");
+        std::env::set_var("MEMORYWHALE_DATA_DIR", &dir);
+        let input = vec![
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {"roots": {"listChanged": true}},
+                    "clientInfo": {"name": "roots-test", "version": "1"}
+                }
+            }),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {"code": -32603, "message": "roots unavailable"}
+            }),
+            json!({
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "tools/call",
+                "params": {"name": "stats", "arguments": {}}
+            }),
+        ];
+        let mut input = input
+            .into_iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(responses
+            .iter()
+            .any(|v| { v.get("method").and_then(Value::as_str) == Some("roots/list") }));
+        let stats = responses
+            .iter()
+            .find(|v| v["id"] == json!(2))
+            .unwrap_or_else(|| panic!("missing stats response: {responses:?}"));
+        let text = stats["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("unexpected stats response: {stats:?}"));
+        assert!(text.contains("roots/list request failed"));
+        match previous {
+            Some(value) => std::env::set_var("MEMORYWHALE_DATA_DIR", value),
+            None => std::env::remove_var("MEMORYWHALE_DATA_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn roots_are_not_requested_before_initialized_notification() {
+        let input = [json!({
+            "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "protocolVersion":"2025-11-25",
+                "capabilities":{"roots":{}},
+                "clientInfo":{"name":"roots-test","version":"1"}
+            }
+        })];
+        let mut input = input
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(!responses
+            .iter()
+            .any(|v| { v.get("method").and_then(Value::as_str) == Some("roots/list") }));
+    }
+
+    #[test]
+    fn multiple_roots_changes_while_pending_are_serialized() {
+        let input = [
+            json!({
+                "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                    "protocolVersion":"2025-11-25",
+                    "capabilities":{"roots":{"listChanged":true}},
+                    "clientInfo":{"name":"roots-test","version":"1"}
+                }
+            }),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"}),
+            json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"}),
+            json!({"jsonrpc":"2.0","id":1,"result":{"roots":[{"uri":"file:///tmp"}]}}),
+            json!({"jsonrpc":"2.0","id":2,"result":{"roots":[{"uri":"file:///tmp"}]}}),
+        ];
+        let mut input = input
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let requests: Vec<&Value> = responses
+            .iter()
+            .filter(|v| v.get("method").and_then(Value::as_str) == Some("roots/list"))
+            .collect();
+        assert_eq!(requests.len(), 2);
+    }
+
+    #[test]
+    fn roots_list_changed_requests_again_and_updates_scope() {
+        let _lock = crate::TEST_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir =
+            std::env::temp_dir().join(format!("mw-roots-changed-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous = std::env::var_os("MEMORYWHALE_DATA_DIR");
+        std::env::set_var("MEMORYWHALE_DATA_DIR", &dir);
+        let input = [
+            json!({
+                "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                    "protocolVersion":"2025-11-25",
+                    "capabilities":{"roots":{"listChanged":true}},
+                    "clientInfo":{"name":"roots-test","version":"1"}
+                }
+            }),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({"jsonrpc":"2.0","id":1,"result":{"roots":[{"uri":"file:///tmp"}]}}),
+            json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"}),
+            json!({"jsonrpc":"2.0","id":2,"result":{"roots":[{"uri":"https://invalid.example/root"}]}}),
+            json!({
+                "jsonrpc":"2.0","id":3,"method":"tools/call",
+                "params":{"name":"stats","arguments":{}}
+            }),
+        ];
+        let mut input = input
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        let requests: Vec<&Value> = responses
+            .iter()
+            .filter(|v| v.get("method").and_then(Value::as_str) == Some("roots/list"))
+            .collect();
+        assert_eq!(requests.len(), 2);
+        assert_ne!(requests[0]["id"], requests[1]["id"]);
+        let stats = responses
+            .iter()
+            .find(|v| v["id"] == json!(3))
+            .unwrap_or_else(|| panic!("missing stats response: {responses:?}"));
+        let text = stats["result"]["content"][0]["text"]
+            .as_str()
+            .unwrap_or_else(|| panic!("unexpected stats response: {stats:?}"));
+        assert!(text.contains("invalid root"));
+        match previous {
+            Some(value) => std::env::set_var("MEMORYWHALE_DATA_DIR", value),
+            None => std::env::remove_var("MEMORYWHALE_DATA_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
@@ -678,5 +1041,139 @@ mod tests {
         assert_eq!(ping.status, "200 OK");
         let body: Value = serde_json::from_str(&ping.body).unwrap();
         assert_eq!(body["result"], json!({}));
+    }
+
+    #[test]
+    fn http_scoped_tools_require_project_path() {
+        for (name, args) in [
+            ("search_memory", json!({"query": "linker"})),
+            ("get_context", json!({})),
+            ("remember", json!({"text": "lesson"})),
+        ] {
+            let reply = handle_http_rpc(
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": 20,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": args}
+                })
+                .to_string(),
+            );
+            assert_eq!(reply.status, "200 OK");
+            let body: Value = serde_json::from_str(&reply.body).unwrap();
+            let text = body["result"]["content"][0]["text"]
+                .as_str()
+                .or_else(|| body["error"]["message"].as_str())
+                .unwrap_or("");
+            assert!(
+                text.contains("requires an explicit absolute project_path"),
+                "{body}"
+            );
+        }
+    }
+
+    #[test]
+    fn http_scoped_tools_accept_explicit_project_path() {
+        let _lock = crate::TEST_ENV_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        let dir = std::env::temp_dir().join(format!("mw-http-project-path-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let previous = std::env::var_os("MEMORYWHALE_DATA_DIR");
+        std::env::set_var("MEMORYWHALE_DATA_DIR", &dir);
+        for (id, name, arguments) in [
+            (
+                21,
+                "search_memory",
+                json!({"query": "linker", "project_path": dir.display().to_string()}),
+            ),
+            (
+                22,
+                "get_context",
+                json!({"project_path": dir.display().to_string()}),
+            ),
+            (
+                23,
+                "remember",
+                json!({"text": "HTTP workspace lesson", "project_path": dir.display().to_string()}),
+            ),
+        ] {
+            let reply = handle_http_rpc(
+                &json!({
+                    "jsonrpc": "2.0",
+                    "id": id,
+                    "method": "tools/call",
+                    "params": {"name": name, "arguments": arguments}
+                })
+                .to_string(),
+            );
+            assert_eq!(reply.status, "200 OK");
+            let body: Value = serde_json::from_str(&reply.body).unwrap();
+            assert!(body.get("error").is_none(), "{body}");
+        }
+        match previous {
+            Some(value) => std::env::set_var("MEMORYWHALE_DATA_DIR", value),
+            None => std::env::remove_var("MEMORYWHALE_DATA_DIR"),
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn roots_list_changed_notification_requires_list_changed_capability() {
+        let input = [
+            json!({
+                "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                    "protocolVersion":"2025-11-25",
+                    "capabilities":{"roots":{}},
+                    "clientInfo":{"name":"roots-test","version":"1"}
+                }
+            }),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+            json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"}),
+        ];
+        let mut input = input
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        let responses: Vec<Value> = String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .filter_map(|line| serde_json::from_str(line).ok())
+            .collect();
+        let roots_requests = responses
+            .iter()
+            .filter(|value| value.get("method").and_then(Value::as_str) == Some("roots/list"))
+            .count();
+        assert_eq!(roots_requests, 1, "initial roots/list only");
+    }
+
+    #[test]
+    fn null_roots_capability_does_not_trigger_roots_request() {
+        let input = [
+            json!({
+                "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                    "protocolVersion":"2025-11-25",
+                    "capabilities":{"roots":null},
+                    "clientInfo":{"name":"roots-test","version":"1"}
+                }
+            }),
+            json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        ];
+        let mut input = input
+            .iter()
+            .map(|value| value.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
+        input.push('\n');
+        let mut output = Vec::new();
+        serve_stdio(Cursor::new(input), &mut output);
+        assert!(!String::from_utf8(output)
+            .unwrap()
+            .lines()
+            .any(|line| line.contains("\"method\":\"roots/list\"")));
     }
 }
