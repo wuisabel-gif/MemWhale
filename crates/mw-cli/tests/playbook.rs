@@ -230,3 +230,44 @@ fn into_keeps_one_block_current_in_a_file_the_person_also_writes() {
     let out = run(&store, &repo, &["playbook", "--into"]);
     assert!(String::from_utf8_lossy(&out.stderr).contains("--into needs a file"));
 }
+
+#[test]
+fn into_says_what_is_wrong_with_a_directory_or_a_missing_folder() {
+    let (repo, store) = (dir("into-bad-repo"), dir("into-bad-store"));
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status()
+        .unwrap()
+        .success());
+
+    // A directory is named as one, and nothing is written.
+    let out = run(&store, &repo, &["playbook", "--into", "."]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains(". is a directory; name a file, such as ./AGENTS.md"),
+        "{said}"
+    );
+
+    assert!(!repo.join("AGENTS.md").exists());
+
+    // A missing folder is named, and is not created.
+    let out = run(
+        &store,
+        &repo,
+        &["playbook", "--into", "nodir/sub/AGENTS.md"],
+    );
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.contains("the folder nodir/sub does not exist; create it first"),
+        "{said}"
+    );
+    assert!(!repo.join("nodir").exists());
+
+    // A file that does not exist yet, in a folder that does, behaves as before.
+    let said = mw(&store, &repo, &["playbook", "--into", "NEW.md"]);
+    assert!(said.contains("was left alone"), "{said}");
+    assert!(!repo.join("NEW.md").exists());
+}

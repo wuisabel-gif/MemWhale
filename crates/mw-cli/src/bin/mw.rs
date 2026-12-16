@@ -3494,6 +3494,20 @@ fn playbook_cmd(args: &[String]) -> Result<(), String> {
 /// Put the playbook block in `file`, replacing the one a previous run left.
 /// A file that cannot be read as text is never overwritten.
 fn playbook_into(file: &str, found: &memorywhale_cli::playbook::Playbook) -> Result<(), String> {
+    let path = Path::new(file);
+    if path.is_dir() {
+        return Err(format!(
+            "{file} is a directory; name a file, such as ./AGENTS.md"
+        ));
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() && matches!(parent.try_exists(), Ok(false)) {
+            return Err(format!(
+                "the folder {} does not exist; create it first",
+                parent.display()
+            ));
+        }
+    }
     let existing = match fs::read_to_string(file) {
         Ok(text) => text,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
