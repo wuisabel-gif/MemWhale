@@ -47,6 +47,180 @@ fn args_for(tool: &str, project_path: &std::path::Path) -> Value {
     }
 }
 
+fn call_tool(dir: &std::path::Path, machine: &str, tool: &str, arguments: Value) -> Value {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+        .env("MEMORYWHALE_DATA_DIR", dir)
+        .env("MW_MACHINE", machine)
+        .env("MEMORYWHALE_REVIEW_AGENT_MEMORIES", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("spawn mw-mcp");
+    let request = json!({
+        "jsonrpc":"2.0",
+        "id":1,
+        "method":"tools/call",
+        "params":{
+            "name":tool,
+            "arguments":arguments,
+            "_meta":modern_meta()
+        }
+    });
+    let mut stdin = child.stdin.take().unwrap();
+    writeln!(stdin, "{request}").unwrap();
+    drop(stdin);
+    let output = child.wait_with_output().unwrap();
+    assert!(
+        output.status.success(),
+        "mw-mcp failed: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    for line in String::from_utf8_lossy(&output.stdout).lines() {
+        if let Ok(value) = serde_json::from_str::<Value>(line) {
+            if value["id"] == json!(1) {
+                return value;
+            }
+        }
+    }
+    panic!("no tool response")
+}
+
+fn file_uri(path: &std::path::Path) -> String {
+    let path = path.to_string_lossy().replace('\\', "/");
+    let path = if path.starts_with('/') {
+        path
+    } else {
+        format!("/{path}")
+    };
+    format!("file://{path}")
+}
+
+fn roots_calls(
+    dir: &std::path::Path,
+    machine: &str,
+    workspace: &std::path::Path,
+    calls: &[(&str, Value)],
+) -> Vec<Value> {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+        .env("MEMORYWHALE_DATA_DIR", dir)
+        .env("MW_MACHINE", machine)
+        .env("MEMORYWHALE_REVIEW_AGENT_MEMORIES", "0")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn mw-mcp");
+    let mut stdin = child.stdin.take().unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else { break };
+            if tx.send(line).is_err() {
+                break;
+            }
+        }
+    });
+    let receive = || -> Value {
+        loop {
+            let line = rx
+                .recv_timeout(Duration::from_secs(15))
+                .expect("timed out waiting for an mw-mcp response");
+            if line.trim().is_empty() {
+                continue;
+            }
+            if let Ok(value) = serde_json::from_str(&line) {
+                return value;
+            }
+        }
+    };
+
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "jsonrpc":"2.0","id":1,"method":"initialize","params":{
+                "protocolVersion":"2025-11-25",
+                "capabilities":{"roots":{"listChanged":true}},
+                "clientInfo":{"name":"reconnect-test","version":"1"}
+            }
+        })
+    )
+    .unwrap();
+    writeln!(
+        stdin,
+        "{}",
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"})
+    )
+    .unwrap();
+
+    let roots_request = loop {
+        let message = receive();
+        if message.get("method").and_then(Value::as_str) == Some("roots/list") {
+            break message;
+        }
+    };
+    writeln!(
+        stdin,
+        "{}",
+        json!({
+            "jsonrpc":"2.0",
+            "id": roots_request["id"].clone(),
+            "result":{"roots":[{"uri":file_uri(workspace)}]}
+        })
+    )
+    .unwrap();
+    for (index, (tool, arguments)) in calls.iter().enumerate() {
+        writeln!(
+            stdin,
+            "{}",
+            json!({
+                "jsonrpc":"2.0",
+                "id":2 + index as u64,
+                "method":"tools/call",
+                "params":{"name":tool,"arguments":arguments}
+            })
+        )
+        .unwrap();
+    }
+    drop(stdin);
+
+    let mut responses: Vec<Option<Value>> = vec![None; calls.len()];
+    let mut remaining = calls.len();
+    while remaining > 0 {
+        let message = receive();
+        if message.get("method").is_some() {
+            continue;
+        }
+        let Some(id) = message.get("id").and_then(Value::as_u64) else {
+            continue;
+        };
+        let Some(index) = id.checked_sub(2).and_then(|i| usize::try_from(i).ok()) else {
+            continue;
+        };
+        if let Some(slot) = responses.get_mut(index) {
+            if slot.is_none() {
+                *slot = Some(message);
+                remaining -= 1;
+            }
+        }
+    }
+    let status = child.wait().unwrap();
+    assert!(status.success(), "mw-mcp exited with {status}");
+    responses
+        .into_iter()
+        .map(|response| response.expect("missing tool response"))
+        .collect()
+}
+
+fn response_text(response: &Value) -> String {
+    response["result"]["content"][0]["text"]
+        .as_str()
+        .unwrap_or_else(|| panic!("unexpected tool response: {response}"))
+        .to_string()
+}
+
 #[test]
 fn server_lists_and_calls_all_six_tools_on_empty_db() {
     let dir = std::env::temp_dir().join(format!("mw-mcp-it-{}", std::process::id()));
@@ -457,45 +631,6 @@ fn list_tools_does_not_bypass_expected_machine_validation() {
 
 #[test]
 fn two_isolated_homes_do_not_cross_return_search_results() {
-    fn call(dir: &std::path::Path, machine: &str, tool: &str, arguments: Value) -> Value {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
-            .env("MEMORYWHALE_DATA_DIR", dir)
-            .env("MW_MACHINE", machine)
-            .env("MEMORYWHALE_REVIEW_AGENT_MEMORIES", "0")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("spawn mw-mcp");
-        let request = json!({
-            "jsonrpc":"2.0",
-            "id":1,
-            "method":"tools/call",
-            "params":{
-                "name":tool,
-                "arguments":arguments,
-                "_meta":modern_meta()
-            }
-        });
-        let mut stdin = child.stdin.take().unwrap();
-        writeln!(stdin, "{request}").unwrap();
-        drop(stdin);
-        let output = child.wait_with_output().unwrap();
-        assert!(
-            output.status.success(),
-            "mw-mcp failed: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        for line in String::from_utf8_lossy(&output.stdout).lines() {
-            if let Ok(value) = serde_json::from_str::<Value>(line) {
-                if value["id"] == json!(1) {
-                    return value;
-                }
-            }
-        }
-        panic!("no tool response")
-    }
-
     let root = std::env::temp_dir().join(format!("mw-two-homes-{}", std::process::id()));
     let dir_a = root.join("a");
     let dir_b = root.join("b");
@@ -504,34 +639,36 @@ fn two_isolated_homes_do_not_cross_return_search_results() {
     std::fs::create_dir_all(&dir_b).unwrap();
     std::fs::create_dir_all(&project).unwrap();
     let project_path = project.to_string_lossy().into_owned();
+    let canonical_project = std::fs::canonicalize(&project).unwrap();
+    let canonical_project = canonical_project.to_string_lossy();
 
-    call(
+    call_tool(
         &dir_a,
         "machine-a",
         "remember",
         json!({"text":"secret memory only on machine A","project_path":project_path}),
     );
-    call(
+    call_tool(
         &dir_b,
         "machine-b",
         "remember",
         json!({"text":"secret memory only on machine B","project_path":project_path}),
     );
 
-    let search_a = call(
+    let search_a = call_tool(
         &dir_a,
         "machine-a",
         "search_memory",
         json!({"query":"machine","project_path":project_path}),
     );
-    let search_b = call(
+    let search_b = call_tool(
         &dir_b,
         "machine-b",
         "search_memory",
         json!({"query":"machine","project_path":project_path}),
     );
-    let stats_a = call(&dir_a, "machine-a", "stats", json!({}));
-    let stats_b = call(&dir_b, "machine-b", "stats", json!({}));
+    let stats_a = call_tool(&dir_a, "machine-a", "stats", json!({}));
+    let stats_b = call_tool(&dir_b, "machine-b", "stats", json!({}));
 
     let text_a = search_a["result"]["content"][0]["text"].as_str().unwrap();
     let text_b = search_b["result"]["content"][0]["text"].as_str().unwrap();
@@ -551,6 +688,77 @@ fn two_isolated_homes_do_not_cross_return_search_results() {
         "{stats_text_b}"
     );
     assert_ne!(stats_text_a, stats_text_b);
+
+    let first_a = roots_calls(
+        &dir_a,
+        "machine-a",
+        &project,
+        &[
+            ("search_memory", json!({"query":"machine"})),
+            ("stats", json!({})),
+        ],
+    );
+    let first_a_text = response_text(&first_a[0]);
+    assert!(first_a_text.contains("machine A"), "{first_a_text}");
+    assert!(!first_a_text.contains("machine B"), "{first_a_text}");
+    let roots_stats_a = response_text(&first_a[1]);
+    assert!(
+        roots_stats_a.contains("\"machine\":\"machine-a\""),
+        "{roots_stats_a}"
+    );
+    assert!(
+        roots_stats_a.contains(&format!("\"workspace\":\"{canonical_project}\"")),
+        "{roots_stats_a}"
+    );
+    assert!(
+        roots_stats_a.contains("\"workspace_source\":\"roots\""),
+        "{roots_stats_a}"
+    );
+
+    let reconnected_a = response_text(
+        &roots_calls(
+            &dir_a,
+            "machine-a",
+            &project,
+            &[("search_memory", json!({"query":"machine"}))],
+        )[0],
+    );
+    assert!(reconnected_a.contains("machine A"), "{reconnected_a}");
+    assert!(!reconnected_a.contains("machine B"), "{reconnected_a}");
+
+    let switched_b = roots_calls(
+        &dir_b,
+        "machine-b",
+        &project,
+        &[
+            ("search_memory", json!({"query":"machine"})),
+            ("stats", json!({})),
+        ],
+    );
+    let switched_b_text = response_text(&switched_b[0]);
+    assert!(switched_b_text.contains("machine B"), "{switched_b_text}");
+    assert!(!switched_b_text.contains("machine A"), "{switched_b_text}");
+    let roots_stats_b = response_text(&switched_b[1]);
+    assert!(
+        roots_stats_b.contains("\"machine\":\"machine-b\""),
+        "{roots_stats_b}"
+    );
+    assert!(
+        roots_stats_b.contains(&format!("\"workspace\":\"{canonical_project}\"")),
+        "{roots_stats_b}"
+    );
+    assert_ne!(roots_stats_a, roots_stats_b);
+
+    let back_to_a = response_text(
+        &roots_calls(
+            &dir_a,
+            "machine-a",
+            &project,
+            &[("search_memory", json!({"query":"machine"}))],
+        )[0],
+    );
+    assert!(back_to_a.contains("machine A"), "{back_to_a}");
+    assert!(!back_to_a.contains("machine B"), "{back_to_a}");
 
     let _ = std::fs::remove_dir_all(root);
 }

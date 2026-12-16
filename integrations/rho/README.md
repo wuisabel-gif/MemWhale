@@ -207,8 +207,17 @@ selected host becomes unreachable.
 
 The automated regression in `crates/mw-cli/tests/mcp_server.rs` is
 **simulated**: it uses two local data directories with the same project path
-and distinct memories. It does not drive a live Rho UI or a real SSH
-connection. To verify live:
+and distinct memories. `two_isolated_homes_do_not_cross_return_search_results`
+covers explicit `project_path`, Roots-based scope, disconnecting, reconnecting,
+and switching hosts; it does not drive a live Rho UI or a real SSH connection.
+Verification status:
+
+| Check | Status |
+| --- | --- |
+| Automated two-home disconnect/reconnect/switch regression (simulated) | Passed |
+| Live Rho UI SSH verification | Not performed (pending) |
+
+To verify live:
 
 1. On two hosts, create the same project path and run `mw integrate rho`.
 2. On each host, set a distinct `MW_MACHINE` and send the `stats` request

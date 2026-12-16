@@ -24,8 +24,8 @@ Stdio Rho sessions may receive one workspace root and use it as the default
 explicitly. Ambiguous, zero, or invalid roots require an explicit project.
 The [Rho integration guide](../../integrations/rho/README.md#rho-ui-over-ssh)
 has an example `stats` request and response plus a manual two-host check. The
-automated regression uses two local data directories; it is not a live Rho UI
-SSH run.
+automated regression uses two local data directories and covers disconnect,
+reconnect, and host switching; it is simulated, not a live Rho UI SSH run.
 
 ## A two-machine workflow
 
@@ -172,9 +172,15 @@ or for a client that takes JSON:
 claude mcp add memorywhale-laptop -- ssh laptop ~/.local/bin/mw-mcp
 ```
 
-
 ```json
-{"mcpServers": {"memorywhale-laptop": {"command": "ssh", "args": ["laptop", "~/.local/bin/mw-mcp"]}}}
+{
+  "mcpServers": {
+    "memorywhale-laptop": {
+      "command": "ssh",
+      "args": ["laptop", "~/.local/bin/mw-mcp"]
+    }
+  }
+}
 ```
 
 The agent now has two memory servers, each named for its machine, and the
