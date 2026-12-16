@@ -10,6 +10,9 @@
   `mw global on` wires per-command PowerShell capture rather than recording
   every new terminal as a session. Full-screen programs leave noisy cleaned
   transcripts there.
+- On native Windows, the Codex, Gemini CLI, and Cursor capture hooks were
+  tested through PowerShell 5.1 but not in a live session of each client, and
+  the Claude Code hook needs Git Bash.
 - MemoryWhale is local-first and does not silently synchronize between machines.
 
 Use the [integration matrix](../integrations/README.md) for client-specific

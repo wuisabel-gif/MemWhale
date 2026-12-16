@@ -11,6 +11,8 @@ Assert-MwSuggestion 'mw sea' 'search'
 Assert-MwSuggestion 'mw hooks ' 'install'
 Assert-MwSuggestion 'mw global ' 'status'
 Assert-MwSuggestion 'mw knowledge ' 'add'
+Assert-MwSuggestion 'mw play' 'playbook'
+Assert-MwSuggestion 'mw playbook ' '--explain'
 Assert-MwSuggestion 'mw feedback ' 'list'
 Assert-MwSuggestion 'mw case ' 'create'
 foreach ($name in 'powershell','pwsh','cmd') {

@@ -7,7 +7,7 @@ Register-ArgumentCompleter -Native -CommandName mw -ScriptBlock {
     $before = @($commandAst.CommandElements | Where-Object { $_.Extent.EndOffset -le $start })
     $shells = 'pwsh', 'powershell', 'cmd'
     $commands = @'
-list show mark remember memory knowledge rm prune audit share handoff discard replay demo
+list show mark remember memory knowledge playbook rm prune audit share handoff discard replay demo
 export import push pull snapshot context agent ask search explain link unlink links
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case
 compare timeline recall recipe retention contradictions recap health preview onboard
@@ -24,6 +24,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
             'ask'       { '--preview', '--no-open', '--chat', '--session' }
             'hooks'     { 'install', 'uninstall', 'remove', 'status' }
             'global'    { 'on', 'off', 'status' }
+            'playbook'  { '--repo', '--limit', '--max-chars', '--explain', '--json' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }
             'feedback'  { 'add', 'list', 'show', 'undo' }
             'case'      { 'create', 'show', 'list', 'export' }

@@ -9,8 +9,23 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
   const [draft, setDraft] = useState("");
   const [confirming, setConfirming] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const latestLoad = useRef(0);
 
-  const load = () => call<Lesson[]>("list_lessons").then(setLessons, (e) => setError(String(e)));
+  const load = () => {
+    const request = ++latestLoad.current;
+    return call<Lesson[]>("list_lessons").then(
+      (loaded) => {
+        if (request !== latestLoad.current) return;
+        setLessons(loaded);
+        setLoadError("");
+      },
+      (e) => {
+        if (request !== latestLoad.current) return;
+        setLoadError(String(e));
+      },
+    );
+  };
   useEffect(() => void load(), [refreshKey]);
 
   async function act(command: string, args: Record<string, unknown>) {
@@ -74,6 +89,7 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
           </button>
         </div>
       </form>
+      {loadError && <p className="error-banner">{loadError}</p>}
       {error && <p className="error-banner">{error}</p>}
       {lessons !== null && lessons.length === 0 && <Empty>No lessons yet. The first one is the most useful.</Empty>}
       <ul className="lessons">
