@@ -30,7 +30,10 @@ mw integrate rho          # Rho equivalents; stdio is the default
 mw search "linker error" agent:claude
 mw-serve --api             # dashboard + POST /mcp + opt-in read-only /api/v1
 mw github context 123     # explicit read-only PR context through your gh login
+mw playbook --into AGENTS.md  # write saved lessons into AGENTS.md
 ```
+
+A playbook is the lessons saved for one repository, as one short block an agent reads before it starts a task; see the [playbook reference](https://github.com/wuisabel-gif/MemWhale/blob/main/docs/reference/playbook.md).
 
 Use `mw integrate claude --revert` or `mw integrate rho --revert` to remove
 an integration without deleting memory. `mw integrate rho --http [url]`
