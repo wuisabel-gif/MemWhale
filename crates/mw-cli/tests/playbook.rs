@@ -234,6 +234,8 @@ fn into_says_what_is_wrong_with_a_directory_or_a_missing_folder() {
         "{said}"
     );
 
+    assert!(!repo.join("AGENTS.md").exists());
+
     // A missing folder is named, and is not created.
     let out = run(
         &store,
@@ -242,7 +244,10 @@ fn into_says_what_is_wrong_with_a_directory_or_a_missing_folder() {
     );
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let said = String::from_utf8_lossy(&out.stderr);
-    assert!(said.contains("does not exist; create it first"), "{said}");
+    assert!(
+        said.contains("the folder nodir/sub does not exist; create it first"),
+        "{said}"
+    );
     assert!(!repo.join("nodir").exists());
 
     // A file that does not exist yet, in a folder that does, behaves as before.

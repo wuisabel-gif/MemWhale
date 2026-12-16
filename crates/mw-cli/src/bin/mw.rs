@@ -3500,7 +3500,7 @@ fn playbook_into(file: &str, found: &memorywhale_cli::playbook::Playbook) -> Res
         ));
     }
     if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() && !parent.exists() {
+        if !parent.as_os_str().is_empty() && matches!(parent.try_exists(), Ok(false)) {
             return Err(format!(
                 "the folder {} does not exist; create it first",
                 parent.display()
