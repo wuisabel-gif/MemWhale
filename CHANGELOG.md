@@ -3,6 +3,18 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.42.0] — Lessons Up Front — December 15, 2026
+
+Product `0.42.0`; `memorywhale-core` `0.14.1`; SQLite schema `18`.
+
+See [release notes](docs/releases/0.42.0.md).
+
+- Print a repository's approved lessons as one short block for an agent with `mw playbook`, with `--explain` and `--json`.
+- Keep the block current in `AGENTS.md`, `CLAUDE.md` or any file with `mw playbook --into <file>`.
+- Serve the block over MCP with `get_context` and `view: "playbook"`.
+- Record which lessons an agent was given, and which lesson a note, warning or stop quoted (schema 18).
+- Add a playbook reference page and an eval of a block of lessons, including out-of-date ones.
+
 ## [0.41.0] — Pick Up Where You Left Off — December 15, 2026
 
 Product `0.41.0`; `memorywhale-core` `0.14.1`; SQLite schema `17`.
