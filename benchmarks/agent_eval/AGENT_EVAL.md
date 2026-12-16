@@ -18,6 +18,9 @@ deterministic and **not** a field measurement:
   right memory is in hand, does the agent apply it" — the *upper half* of the real
   pipeline. The lower half — "is the memory retrievable at all" — is measured
   separately by the memory-shortcut eval.
+- A later eval stops injecting the one right memory and gives the agent every
+  lesson of a repository at once, as `mw playbook` prints them, including
+  lessons that are out of date: [`playbook/PLAYBOOK_EVAL.md`](playbook/PLAYBOOK_EVAL.md).
 
 ## Method
 

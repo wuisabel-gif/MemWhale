@@ -1,0 +1,22 @@
+{
+   "left_out" : {
+      "c01-migration" : "over_limit",
+      "c02-integration-tests" : "over_limit",
+      "c03-cli-flag" : "over_limit"
+   },
+   "limits" : {
+      "chars" : 2000,
+      "lessons" : 12
+   },
+   "shown" : [
+      "c12-golden-output",
+      "c11-current-time",
+      "c10-feature-flag",
+      "c09-logging",
+      "c08-version",
+      "c07-endpoint",
+      "c06-format",
+      "c05-dependency",
+      "c04-commit-message"
+   ]
+}
