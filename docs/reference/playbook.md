@@ -6,8 +6,8 @@ already has. A playbook covers what the agent would not think to ask: how
 this repository is built, tested, and released, and what has gone wrong in it
 before.
 
-It is a view of lessons you have already saved. It stores nothing of its own
-and changes nothing in the store. The design is
+The playbook is assembled from existing lessons. Printing it with
+`mw playbook` leaves those lessons unchanged. The design is
 [ADR 0002](../adr/0002-project-playbook.md).
 
 ```text
@@ -39,9 +39,9 @@ under the directory the server was started in; over HTTP the agent passes
 `cwd`. By default a lesson saved through that tool waits for your approval and is
 in no playbook until you give it: `mw memory pending` lists what is waiting.
 
-An agent that runs `mw remember` in a terminal is different. The lesson is
-marked as written by that agent, and the block says so on its line, but it is
-not held for approval.
+Terminal lessons saved with `mw remember` are immediately available. The CLI
+recognizes Claude Code through `CLAUDECODE` and Codex through `CODEX_THREAD_ID`.
+Without either marker the lesson appears as written by a person.
 
 ## Give it to an agent
 
@@ -66,7 +66,7 @@ an agent's context by itself, and an agent that never asks never sees it.
 
 A lesson is included when all of these hold:
 
-- it is approved: a person saved it, or a person approved what an agent saved;
+- it is approved (terminal lessons qualify immediately, and MCP lessons follow the review setting);
 - it is active: not retired with `mw memory stale` or replaced with
   `mw memory supersede`;
 - it has no expiry date;
