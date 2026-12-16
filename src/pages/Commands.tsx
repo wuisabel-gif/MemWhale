@@ -14,6 +14,10 @@ export function Commands({ refreshKey, openRun }: PageProps) {
 
   useEffect(() => {
     let stale = false;
+    // Drop rows and errors from the superseded filter now; null (not []) keeps
+    // the empty state hidden while the debounced request is in flight.
+    setRuns(null);
+    setError("");
     const timer = window.setTimeout(() => {
       call<Run[]>("list_runs", { query, failuresOnly, limit: 300 }).then(
         (next) => !stale && (setRuns(next), setError("")),

@@ -147,6 +147,38 @@ describe("Commands page", () => {
     );
   });
 
+  it("clears rows from the previous filter while the new request is pending", async () => {
+    respond({ overview, recall_history: [], list_lessons: [], list_runs: sampleRuns });
+
+    render(<App />);
+    goTo("Commands");
+    await screen.findByText("cargo test");
+
+    // Hold the Failures request open so the old rows are visible during loading.
+    let resolveFailures: (runs: Run[]) => void = () => {};
+    invoke.mockImplementation(async (command: string, args?: { failuresOnly?: boolean; limit?: number }) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history") return [];
+      if (command === "list_lessons") return [];
+      if (command === "list_runs" && args?.failuresOnly && args?.limit === 300) {
+        return new Promise<Run[]>((resolve) => (resolveFailures = resolve));
+      }
+      if (command === "list_runs") return sampleRuns;
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Failures" }));
+
+    await waitFor(() =>
+      expect(invoke).toHaveBeenCalledWith("list_runs", expect.objectContaining({ failuresOnly: true, limit: 300 })),
+    );
+    await waitFor(() => expect(screen.queryByText("cargo test")).toBeNull());
+    expect(screen.queryByText("cargo build --release")).toBeNull();
+    expect(screen.queryByText(/No commands/)).toBeNull();
+
+    resolveFailures([sampleRuns[1]]);
+    expect(await screen.findByText("cargo build --release")).toBeTruthy();
+  });
+
   it("shows an error banner when list_runs rejects", async () => {
     invoke.mockImplementation(async (command: string) => {
       if (command === "overview") return overview;
