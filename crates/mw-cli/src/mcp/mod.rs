@@ -5,11 +5,13 @@
 //! handshake (Rho `streamable_http`) send `initialize`, then `tools/list`
 //! without `_meta`; HTTP accepts that path without keeping session state.
 
+mod project;
+mod prompts;
 mod tools;
 
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
-use tools::{call_tool, is_known_tool, tool_defs, TOOL_NAMES};
+use tools::{call_tool, is_known_tool, tool_defs, Caller, TOOL_NAMES};
 
 const CURRENT_PROTOCOL_VERSION: &str = "2026-07-28";
 const LEGACY_PROTOCOL_VERSIONS: [&str; 2] = ["2025-11-25", "2024-11-05"];
@@ -43,12 +45,17 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
     if !args.is_object() {
         return Err("tool arguments must be a JSON object".into());
     }
+    if (name == "get_context" && args.get("handoff").and_then(Value::as_bool) == Some(true))
+        || (name == "similar_failures" && args.get("project").is_some())
+    {
+        return call_tool(name, args, Caller::default());
+    }
     let dir = crate::data_dir()?;
     if !dir.exists() {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         crate::restrict_path_permissions(&dir, true)?;
     }
-    call_tool(name, args, None)
+    call_tool(name, args, Caller::default())
 }
 
 pub fn tool_names() -> Vec<String> {
@@ -99,6 +106,10 @@ pub fn handle_http_rpc(body: &str) -> HttpMcpReply {
 struct StdioSession {
     initialized: bool,
     client_name: Option<String>,
+    /// The directory this process was started in. An agent client starts a
+    /// stdio server in the project it is working on, so `remember` saves a
+    /// lesson there when the client names no directory.
+    dir: Option<String>,
 }
 
 pub fn serve_stdio<R: BufRead, W: Write>(input: R, mut output: W) {
@@ -108,6 +119,9 @@ pub fn serve_stdio<R: BufRead, W: Write>(input: R, mut output: W) {
     let mut session = StdioSession {
         initialized: false,
         client_name: None,
+        dir: std::env::current_dir()
+            .ok()
+            .and_then(|path| path.to_str().map(ToOwned::to_owned)),
     };
     for line in input.lines() {
         let Ok(line) = line else { break };
@@ -173,8 +187,17 @@ fn dispatch_http(method: &str, params: &Value) -> Result<Value, RpcError> {
         return Ok(result);
     }
     match classify_protocol(params)? {
-        ProtocolClass::Modern { client_name } => handle(method, params, client_name, true),
-        ProtocolClass::Legacy => handle(method, params, None, false),
+        // The server's own directory says nothing about an HTTP client's.
+        ProtocolClass::Modern { client_name } => handle(
+            method,
+            params,
+            Caller {
+                name: client_name,
+                dir: None,
+            },
+            true,
+        ),
+        ProtocolClass::Legacy => handle(method, params, Caller::default(), false),
     }
 }
 
@@ -192,10 +215,24 @@ fn dispatch_stdio(
     }
 
     match classify_protocol(params)? {
-        ProtocolClass::Modern { client_name } => handle(method, params, client_name, true),
-        ProtocolClass::Legacy if session.initialized => {
-            handle(method, params, session.client_name.as_deref(), false)
-        }
+        ProtocolClass::Modern { client_name } => handle(
+            method,
+            params,
+            Caller {
+                name: client_name,
+                dir: session.dir.as_deref(),
+            },
+            true,
+        ),
+        ProtocolClass::Legacy if session.initialized => handle(
+            method,
+            params,
+            Caller {
+                name: session.client_name.as_deref(),
+                dir: session.dir.as_deref(),
+            },
+            false,
+        ),
         ProtocolClass::Legacy => Err(RpcError::new(
             -32602,
             "Request requires 2026-07-28 _meta or a legacy initialize handshake",
@@ -248,7 +285,7 @@ fn initialize_handshake(
     Ok((
         json!({
             "protocolVersion": negotiated,
-            "capabilities": {"tools": {"listChanged": false}},
+            "capabilities": {"tools": {"listChanged": false}, "prompts":{"listChanged":false}},
             "serverInfo": server_info()
         }),
         client_name,
@@ -276,7 +313,7 @@ fn classify_protocol(params: &Value) -> Result<ProtocolClass<'_>, RpcError> {
 fn handle(
     method: &str,
     params: &Value,
-    client_name: Option<&str>,
+    caller: Caller<'_>,
     modern: bool,
 ) -> Result<Value, RpcError> {
     match method {
@@ -287,7 +324,7 @@ fn handle(
                 LEGACY_PROTOCOL_VERSIONS[0],
                 LEGACY_PROTOCOL_VERSIONS[1]
             ],
-            "capabilities": {"tools": {"listChanged": false}},
+            "capabilities": {"tools": {"listChanged": false}, "prompts":{"listChanged":false}},
             "_meta": server_meta(),
             "instructions": "MemoryWhale provides local development memory retrieval and explicit note storage.",
             "ttlMs": CACHE_TTL_MS,
@@ -301,6 +338,18 @@ fn handle(
             "cacheScope": "public"
         })),
         "tools/list" => Ok(json!({"tools": tool_defs()})),
+        "prompts/list" | "prompts/get" => {
+            let mut result = if method == "prompts/list" {
+                prompts::list()
+            } else {
+                prompts::get(params)?
+            };
+            if modern {
+                result["resultType"] = json!("complete");
+                result["_meta"] = server_meta();
+            }
+            Ok(result)
+        }
         "ping" => Ok(json!({})),
         "tools/call" => {
             let name = params
@@ -317,7 +366,7 @@ fn handle(
             if !is_known_tool(name) {
                 return Err(RpcError::new(-32602, format!("Unknown tool: {name}")));
             }
-            match call_tool(name, &args, client_name) {
+            match call_tool(name, &args, caller) {
                 Ok(text) if modern => Ok(json!({
                     "resultType": "complete",
                     "content": [{"type": "text", "text": text}],
@@ -538,6 +587,24 @@ mod tests {
         assert!(responses[0].get("error").is_none(), "{}", responses[0]);
         assert!(responses[0]["result"]["protocolVersion"].is_string());
         assert_eq!(responses[1]["result"]["tools"].as_array().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn http_prompts_work_with_and_without_modern_metadata() {
+        for mut params in [json!({}), modern_params()] {
+            let modern = params.get("_meta").is_some();
+            params["name"] = json!("search");
+            params["arguments"] = json!({"query":"hello world"});
+            let reply = handle_http_rpc(
+                &json!({"jsonrpc":"2.0","id":1,"method":"prompts/get","params":params}).to_string(),
+            );
+            let body: Value = serde_json::from_str(&reply.body).unwrap();
+            assert_eq!(body["result"]["resultType"].is_string(), modern);
+            assert!(body["result"]["messages"][0]["content"]["text"]
+                .as_str()
+                .unwrap()
+                .contains("hello world"));
+        }
     }
 
     #[test]

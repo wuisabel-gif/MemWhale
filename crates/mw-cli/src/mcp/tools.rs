@@ -20,6 +20,16 @@ pub(super) const TOOL_NAMES: [&str; 6] = [
     "stats",
 ];
 
+/// What the transport knows about the client making a call.
+#[derive(Clone, Copy, Default)]
+pub(super) struct Caller<'a> {
+    /// The client's name, used to attribute what it writes.
+    pub name: Option<&'a str>,
+    /// The directory a stdio server was started in. `None` over HTTP, where
+    /// the server's directory is not the client's.
+    pub dir: Option<&'a str>,
+}
+
 pub(super) fn is_known_tool(name: &str) -> bool {
     TOOL_NAMES.contains(&name)
 }
@@ -51,6 +61,7 @@ pub(super) fn tool_defs() -> Value {
             "name": "get_context",
             "description": "The most relevant remembered memory, engine-ranked, optionally scoped to a project or machine. Each result includes the reasons it was ranked where it did.",
             "inputSchema": {"type": "object", "properties": {
+                "handoff":{"type":"boolean","description":"Read only active approved project notes grouped by decision, todo and lesson. Requires project; omit machine and agent."},
                 "project": {"type": "string", "description": "project tag, e.g. project:demo"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
                 "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"}
@@ -60,13 +71,15 @@ pub(super) fn tool_defs() -> Value {
             "name": "remember",
             "description": "Save a freeform lesson or conclusion for later — e.g. 'the E0308 in camera-driver was the fps field being a string; fix: parse it as i32'. Use this once you've figured out *why* something failed or *how* a fix worked, so future sessions (yours or a teammate's) don't have to re-derive it. Findable later via search_memory and get_context.",
             "inputSchema": {"type": "object", "properties": {
-                "text": {"type": "string", "description": "the lesson or conclusion to remember"}
+                "text": {"type": "string", "description": "the lesson or conclusion to remember"},
+                "cwd": {"type": "string", "description": "optional: absolute path of the project directory the lesson is about, so it is filed under that repository. Over stdio it defaults to the directory the server was started in"}
             }, "required": ["text"]}
         },
         {
             "name": "similar_failures",
             "description": "Check whether an error you just hit has occurred before, and whether a later run resolved it. Pass the error output (and the command that produced it, if you have it) and get an evidence-only history — how many times this exact failure was seen and how often a later run of the same command succeeded — plus a pointer to a concrete past occurrence to go look at. Pass `command` for an exact fingerprint match; without it we fall back to a best-effort text match.",
             "inputSchema": {"type": "object", "properties": {
+                "project":{"type":"string","description":"Exact project tag or absolute working directory. Returns up to three matching fix notes or successful retries."},
                 "error_text": {"type": "string", "description": "the error/stderr output you hit"},
                 "command": {"type": "string", "description": "optional: the command that produced it, e.g. cargo build — enables an exact fingerprint match"}
             }, "required": ["error_text"]}
@@ -83,11 +96,7 @@ fn open() -> Result<Connection, String> {
     crate::storage::open()
 }
 
-pub(super) fn call_tool(
-    name: &str,
-    args: &Value,
-    client_name: Option<&str>,
-) -> Result<String, String> {
+pub(super) fn call_tool(name: &str, args: &Value, caller: Caller<'_>) -> Result<String, String> {
     match name {
         "recent_errors" => {
             let limit = recent_errors_limit(args)?;
@@ -115,6 +124,17 @@ pub(super) fn call_tool(
         }
         "get_context" => {
             let project = args.get("project").and_then(Value::as_str);
+            if let Some(flag) = args.get("handoff") {
+                if flag.as_bool().ok_or("handoff must be boolean")? {
+                    if args.get("machine").is_some() || args.get("agent").is_some() {
+                        return Err("handoff supports project scope only".into());
+                    }
+                    return super::project::report(
+                        project.ok_or("handoff requires project")?,
+                        None,
+                    );
+                }
+            }
             get_context(project, scope_arg(args, "machine"), agent_arg(args)?)
         }
         "remember" => {
@@ -122,13 +142,31 @@ pub(super) fn call_tool(
                 .get("text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "remember needs a 'text'".to_string())?;
-            remember_tool(text, client_name)
+            // A lesson belongs to the repository its directory is in. The
+            // client may name one; otherwise it is where the server runs.
+            let dir = match args.get("cwd") {
+                None | Some(Value::Null) => caller.dir,
+                Some(Value::String(given)) if std::path::Path::new(given).is_absolute() => {
+                    Some(given.as_str())
+                }
+                Some(_) => {
+                    return Err("remember's 'cwd' must be an absolute directory path".to_string())
+                }
+            };
+            remember_tool(text, dir, caller.name)
         }
         "similar_failures" => {
             let error_text = args
                 .get("error_text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "similar_failures needs an 'error_text'".to_string())?;
+            if let Some(project) = args.get("project") {
+                let line = crate::salient_error_line(error_text).ok_or("missing error line")?;
+                return super::project::report(
+                    project.as_str().ok_or("project must be a string")?,
+                    Some((line, scope_arg(args, "command"))),
+                );
+            }
             let conn = open()?;
             Ok(similar_failures_report(
                 &conn,
@@ -465,8 +503,12 @@ fn get_context(
     Ok(out)
 }
 
-fn remember_tool(text: &str, client_name: Option<&str>) -> Result<String, String> {
-    let id = crate::remember_as(text, None, "agent", client_name, None)?;
+fn remember_tool(
+    text: &str,
+    dir: Option<&str>,
+    client_name: Option<&str>,
+) -> Result<String, String> {
+    let id = crate::remember_as(text, dir, "agent", client_name, None)?;
     Ok(format!(
         "Saved as memory #{id}. Future search_memory/get_context calls (yours or a teammate's) will find it."
     ))
@@ -886,7 +928,7 @@ mod tests {
         let err = call_tool(
             "search_memory",
             &json!({"query": "x", "ranking": "posterior"}),
-            None,
+            Caller::default(),
         )
         .unwrap_err();
         assert!(err.contains("unsupported ranking"), "{err}");
@@ -901,10 +943,19 @@ mod tests {
             let _env = EnvVarGuard::set("MEMORYWHALE_DATA_DIR", &dir);
             let conn = open().unwrap();
             conn.execute("INSERT INTO bookmarks (label, created_at, approved) VALUES ('synthetic quasar repair', '2026-11-01T00:00:00Z', 1)", []).unwrap();
-            let positive = call_tool("search_memory", &json!({"query": "quasar"}), None).unwrap();
+            let positive = call_tool(
+                "search_memory",
+                &json!({"query": "quasar"}),
+                Caller::default(),
+            )
+            .unwrap();
             assert!(positive.contains("synthetic quasar"), "{positive}");
-            let negative =
-                call_tool("search_memory", &json!({"query": "xylophonium"}), None).unwrap();
+            let negative = call_tool(
+                "search_memory",
+                &json!({"query": "xylophonium"}),
+                Caller::default(),
+            )
+            .unwrap();
             assert!(negative.contains("insufficient evidence"), "{negative}");
             assert!(!negative.contains("synthetic quasar"), "{negative}");
         }
@@ -922,24 +973,98 @@ mod tests {
             call_tool(
                 "remember",
                 &json!({"text": "production parser regression"}),
-                None,
+                Caller::default(),
             )
             .unwrap();
             let omitted = call_tool(
                 "search_memory",
                 &json!({"query": "production parser regression"}),
-                None,
+                Caller::default(),
             )
             .unwrap();
             let explicit_false = call_tool(
                 "search_memory",
                 &json!({"query": "production parser regression", "explain": false}),
-                None,
+                Caller::default(),
             )
             .unwrap();
             assert_eq!(omitted, explicit_false);
             assert!(!omitted.contains("explanation:"));
         }
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn remember_files_a_lesson_under_a_directory_when_one_is_known() {
+        let root = std::env::temp_dir().join(format!("memorywhale-mcp-dir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let folder = |name: &str| {
+            let dir = root.join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            dir.to_str().unwrap().to_string()
+        };
+        let (store, project, other, private) = (
+            folder("store"),
+            folder("project"),
+            folder("other"),
+            folder("private"),
+        );
+        std::fs::write(root.join("private/.mwignore"), "capture = \"off\"\n").unwrap();
+        {
+            let _lock = crate::TEST_ENV_LOCK.lock().unwrap();
+            let _env = EnvVarGuard::set("MEMORYWHALE_DATA_DIR", std::path::Path::new(&store));
+            let saved_in = |text: &str| -> Option<String> {
+                open()
+                    .unwrap()
+                    .query_row("SELECT cwd FROM bookmarks WHERE label = ?1", [text], |r| {
+                        r.get(0)
+                    })
+                    .unwrap()
+            };
+            let stdio = Caller {
+                name: Some("Claude Code"),
+                dir: Some(&project),
+            };
+
+            // Over stdio the server's own directory is the default.
+            call_tool("remember", &json!({"text": "from the server"}), stdio).unwrap();
+            assert_eq!(saved_in("from the server"), Some(project.clone()));
+            // A directory the client names wins, on either transport.
+            let named = json!({"text": "named over stdio", "cwd": other});
+            call_tool("remember", &named, stdio).unwrap();
+            assert_eq!(saved_in("named over stdio"), Some(other.clone()));
+            let named = json!({"text": "named over http", "cwd": other});
+            call_tool("remember", &named, Caller::default()).unwrap();
+            assert_eq!(saved_in("named over http"), Some(other.clone()));
+            // Over HTTP with none named, no directory is guessed.
+            call_tool("remember", &json!({"text": "over http"}), Caller::default()).unwrap();
+            assert_eq!(saved_in("over http"), None);
+            call_tool("remember", &json!({"text": "null", "cwd": null}), stdio).unwrap();
+            assert_eq!(saved_in("null"), Some(project.clone()));
+
+            // Refused, with nothing saved: a path that is not absolute, a
+            // value that is not a path, and a directory with capture off.
+            for cwd in [json!("some/project"), json!(7), json!("")] {
+                let err = call_tool("remember", &json!({"text": "refused", "cwd": cwd}), stdio)
+                    .unwrap_err();
+                assert!(err.contains("absolute directory path"), "{err}");
+            }
+            let off = json!({"text": "refused", "cwd": private});
+            let err = call_tool("remember", &off, stdio).unwrap_err();
+            assert!(err.contains("capture is off"), "{err}");
+            let private_server = Caller {
+                name: None,
+                dir: Some(&private),
+            };
+            let err =
+                call_tool("remember", &json!({"text": "refused"}), private_server).unwrap_err();
+            assert!(err.contains("capture is off"), "{err}");
+            let count: i64 = open()
+                .unwrap()
+                .query_row("SELECT COUNT(*) FROM bookmarks", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(count, 5);
+        }
+        let _ = std::fs::remove_dir_all(&root);
     }
 }

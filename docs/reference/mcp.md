@@ -89,6 +89,16 @@ MemoryWhale tools or their semantics.
 `tools/call` without `_meta` is stored as a generic agent write. Current
 clients that send `clientInfo` in `_meta` keep their name on that request.
 
+The directory a lesson is filed under follows the transport too. A lesson
+belongs to the repository its directory is in, which is how
+`mw memory publish` finds a repository's lessons. Over stdio, `remember`
+records the directory the server was started in, which for an agent client
+is usually the project it is working on. Over HTTP the server's directory is
+not the client's, so none is recorded unless the client passes `cwd`. A `cwd`
+the client passes wins on either transport and must be an absolute path.
+Capture rules apply to that directory: where `.mwignore` or `config.toml`
+turns capture off, `remember` saves nothing and says so.
+
 A direct current-protocol discovery check is:
 
 ```bash
@@ -148,7 +158,7 @@ against that registry.
 | `recent_errors` | Recent failed commands (non-zero exit) with their error output — start here when debugging a recurring failure. | `limit` (int, default 8, max 64) | A list of failed runs: command, exit code, cwd, the salient stderr line, and any note. |
 | `search_memory` | Search remembered commands, sessions, and notes for a term, ranked by the explainable engine. | `query` (string, **required**); `project`, `machine` (string, optional scope); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `explain` (boolean, optional, default `false`) | Ranked hits with a score, a snippet, producing-agent label, and the reasons each ranked where it did. With `explain: true`, each hit additionally reports whether the snippet omitted source text, whether provenance is known, and every signal's applicability, score, weight, contribution, and detail. |
 | `get_context` | The most relevant remembered memory, engine-ranked, optionally scoped. | `project`, `machine` (string, optional); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`) | Up to 8 ranked hits, each with score, snippet, producing-agent label, and reasons. |
-| `remember` | Save a freeform lesson or conclusion so future sessions don't re-derive it. | `text` (string, **required**) | Confirmation with the new memory id; findable later via `search_memory`/`get_context`. |
+| `remember` | Save a freeform lesson or conclusion so future sessions don't re-derive it. | `text` (string, **required**); `cwd` (string, optional: absolute path of the project directory the lesson is about) | Confirmation with the new memory id; findable later via `search_memory`/`get_context`. |
 | `similar_failures` | Check whether an error you just hit has occurred before, and whether a later run resolved it. | `error_text` (string, **required**); `command` (string, optional — enables an exact fingerprint match) | Evidence-only history: occurrence count, how often a later run of the same command succeeded, and a pointer to a concrete past occurrence. |
 | `stats` | Health/liveness check: confirm the store is reachable and populated before relying on the other tools. | none | JSON: total memory count, how many are recorded failures, the most-recent memory timestamp (or `"none"`), the database file path, and `recall` (`hints_shown`, `followed`, `worked`: how the recall notes shown to agents have done, read back from the runs that followed). |
 
