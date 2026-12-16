@@ -378,9 +378,13 @@ The block holds lesson text. It is masked, but read it before you commit the
 file, as you would `.memorywhale/lessons.md`; the command says so each time
 it writes.
 
-A lesson an agent saved through the MCP `remember` tool has no directory, so
-it belongs to no repository and is left out; `--explain` lists it. Lesson text
-is masked again on the way out and cannot open or close the generated block.
+A lesson saved with no directory belongs to no repository and is left out;
+`--explain` lists it. The MCP `remember` tool records one over stdio; over
+HTTP it does only when the client names it. Lesson text is masked again on
+the way out and cannot open or close the generated block.
+
+An agent connected over MCP gets the same block from `get_context` with
+`view: "playbook"`; see [the MCP reference](mcp.md#the-playbook-view).
 
 See the [memory compaction reference](compaction.md) for the dry-run-first
 policy, protected evidence rules, thresholds, and `--apply` behavior.

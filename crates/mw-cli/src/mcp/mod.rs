@@ -55,7 +55,19 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         crate::restrict_path_permissions(&dir, true)?;
     }
-    call_tool(name, args, Caller::default())
+    // A preview is run by a person in their project, so the playbook view can
+    // use the directory they are in.
+    let here = std::env::current_dir()
+        .ok()
+        .and_then(|path| path.to_str().map(ToOwned::to_owned));
+    call_tool(
+        name,
+        args,
+        Caller {
+            name: None,
+            dir: here.as_deref(),
+        },
+    )
 }
 
 pub fn tool_names() -> Vec<String> {
