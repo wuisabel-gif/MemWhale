@@ -317,8 +317,9 @@ perl playbook_eval.pl tally --run results/2026-12-15/run --judge results/2026-12
 ```
 
 `seed` clears `CLAUDECODE` and `CODEX_THREAD_ID` for the commands it runs.
-With either set, `mw remember` records the lesson as an agent's, it waits
-for approval, and the block comes out empty.
+With either set, `mw remember` records the lesson as an agent's and its line
+in the block reads "written by agent" instead of "written by a person".
+`seed` stops if that happens.
 
 | In `results/2026-12-15/` | What it is |
 |---|---|

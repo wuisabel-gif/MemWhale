@@ -93,8 +93,8 @@ sub stale_lessons {
 sub mw {
     my ( $repo, $store, @args ) = @_;
     my $here = getcwd();
-    # A lesson saved from inside an agent session waits for approval and is
-    # not in a playbook. These lessons are a person's.
+    # A lesson saved from inside an agent session is recorded as the agent's,
+    # and the block says so on its line. These lessons are a person's.
     local %ENV = %ENV;
     delete @ENV{qw(CLAUDECODE CODEX_THREAD_ID)};
     $ENV{MEMORYWHALE_DATA_DIR} = $store;
