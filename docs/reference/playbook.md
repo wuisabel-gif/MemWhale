@@ -36,8 +36,8 @@ this is done here" are saved the same way.
 
 An agent saves one with the `remember` tool. Over stdio the lesson is filed
 under the directory the server was started in; over HTTP the agent passes
-`cwd`. A lesson saved through that tool waits for your approval and is in no
-playbook until you give it: `mw memory pending` lists what is waiting.
+`cwd`. By default a lesson saved through that tool waits for your approval and is
+in no playbook until you give it: `mw memory pending` lists what is waiting.
 
 An agent that runs `mw remember` in a terminal is different. The lesson is
 marked as written by that agent, and the block says so on its line, but it is
