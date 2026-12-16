@@ -179,7 +179,7 @@ the environment variable.
 
 Stdio MCP can request the Rho session's single `file://` root after initialize
 and use it as the default `project_path`. A zero-, multiple-, or invalid-root
-workspace is not guessed; pass an explicit `project_path`. The current HTTP MCP
+workspace blocks memory calls until the client supplies one valid root. The current HTTP MCP
 transport has no roots session, so HTTP deployments must provide
 `project_path` explicitly.
 

@@ -61,7 +61,14 @@ pub fn preview(name: &str, args: &Value) -> Result<String, String> {
     let here = std::env::current_dir()
         .ok()
         .and_then(|path| path.to_str().map(ToOwned::to_owned));
-    let workspace = std::env::current_dir().ok();
+    // A local preview has no advertised Roots. Preserve the legacy defaults
+    // for reports and explicit playbook directories.
+    let workspace =
+        if matches!(name, "recent_errors" | "similar_failures") || args.get("view").is_some() {
+            None
+        } else {
+            std::env::current_dir().ok()
+        };
     call_tool_scoped(
         name,
         args,

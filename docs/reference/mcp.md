@@ -94,11 +94,12 @@ clients that send `clientInfo` in `_meta` keep their name on that request.
 The directory a lesson is filed under follows the workspace scope. A stdio
 client that advertises Roots gets one `roots/list` request after
 `notifications/initialized`; its single `file://` root becomes the default
-`project_path`. Zero, multiple, or invalid roots, a pending request, or a
-`roots/list` error fail closed and require an explicit `project_path`. Stdio
+`project_path`. An explicit path can narrow this root, never leave it.
+While Roots are pending, invalid, ambiguous or unavailable, only `stats`
+works. Select one valid root before retrying. Stdio
 clients that do not advertise Roots keep the legacy behavior: `remember`
 defaults to the server's starting directory, and searches are unscoped unless
-`project_path` is passed. HTTP always requires `project_path`. For `remember`,
+`project_path` is passed. HTTP memory operations require `project_path`. For `remember`,
 optional `cwd` selects a directory within that workspace. Capture rules apply
 to the saved directory: where `.mwignore` or `config.toml` turns capture off,
 `remember` saves nothing and says so.
@@ -160,7 +161,7 @@ against that registry.
 
 | Tool | Purpose | Args | Returns |
 | --- | --- | --- | --- |
-| `recent_errors` | Recent failed commands (non-zero exit) with their error output — start here when debugging a recurring failure. | `limit` (int, default 8, max 64) | A list of failed runs: command, exit code, cwd, the salient stderr line, and any note. |
+| `recent_errors` | Recent failed commands (non-zero exit) with their error output — start here when debugging a recurring failure. | `project_path` (absolute workspace directory), `limit` (int, default 8, max 64) | A list of failed runs: command, exit code, cwd, the salient stderr line, and any note. |
 | `search_memory` | Search remembered commands, sessions, and notes for a term, ranked by the explainable engine. | `query` (string, **required**); `project`, `project_path` (absolute existing directory), `machine` (string, optional scope); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `explain` (boolean, optional, default `false`) | Ranked hits with a score, a snippet, producing-agent label, and the reasons each ranked where it did. With `explain: true`, each hit additionally reports whether the snippet omitted source text, whether provenance is known, and every signal's applicability, score, weight, contribution, and detail. |
 | `get_context` | The most relevant remembered memory, engine-ranked, optionally scoped. | `project`, `project_path` (absolute existing directory), `machine` (string, optional); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `handoff` (boolean, optional, with `project`); `view` (optional: `playbook`); `cwd` (absolute directory, optional, with `view`) | Up to 8 ranked hits, each with score, snippet, producing-agent label, and reasons. `handoff: true` returns a project handoff; `view: "playbook"` returns that repository's saved lessons as one block. |
 | `remember` | Save a freeform lesson or conclusion so future sessions don't re-derive it. | `text` (string, **required**); `project_path` (absolute existing directory; required for HTTP and when advertised Roots cannot be resolved); `cwd` (absolute directory within the workspace, optional) | Confirmation with the new memory id; findable later via `search_memory`/`get_context`. |
@@ -170,7 +171,12 @@ against that registry.
 A fresh, empty store is handled gracefully — reads return empty results (and
 `stats` returns zero counts) rather than erroring.
 
-For a project handoff, use `get_context` with `handoff: true` and `project`.
+With a workspace, `recent_errors` filters by command directory before applying
+the limit. Project handoff and `similar_failures` cannot isolate their reports
+by directory, so scoped calls return an error. Use `search_memory` instead.
+The counts returned by `stats` describe the host database.
+
+For an unscoped stdio project handoff, use `get_context` with `handoff: true` and `project`.
 Omit `handoff` when requesting the playbook view.
 
 ### The playbook view
@@ -186,9 +192,9 @@ uses, and the text is the same byte for byte.
 {"name": "get_context", "arguments": {"view": "playbook"}}
 ```
 
-Over stdio the repository is the one the server was started in. Pass `cwd`,
-an absolute path of a directory in the repository, to ask about another, or
-over HTTP, where the server cannot know which repository the client is in.
+The playbook uses the selected workspace. An optional absolute `cwd` must
+stay inside it. Without Roots or `project_path`, stdio uses the launch
+directory unless you supply `cwd`.
 A directory that is in no git repository gets an error that says so.
 `project`, `machine`, and `agent` do not apply to this view and are refused
 with it.

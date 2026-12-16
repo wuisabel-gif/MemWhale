@@ -764,3 +764,118 @@ fn two_isolated_homes_do_not_cross_return_search_results() {
 
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn switching_roots_on_one_host_never_reuses_the_launch_workspace() {
+    let store = recall_sandbox("switch");
+    let a = store.join("app-old");
+    let b = store.join("app");
+    // Insert the out-of-scope failure last so it would win an unfiltered LIMIT 1.
+    for (dir, marker) in [(&b, "bravo"), (&a, "alpha")] {
+        assert!(Command::new("git")
+            .args(["init", "-q"])
+            .arg(dir)
+            .status()
+            .unwrap()
+            .success());
+        assert!(Command::new(env!("CARGO_BIN_EXE_mw"))
+            .current_dir(dir)
+            .env("MEMORYWHALE_DATA_DIR", &store)
+            .args(["remember", marker])
+            .output()
+            .unwrap()
+            .status
+            .success());
+        assert!(Command::new(env!("CARGO_BIN_EXE_mw-remember"))
+            .current_dir(dir)
+            .env("MEMORYWHALE_DATA_DIR", &store)
+            .arg("--cwd")
+            .arg(dir)
+            .args([
+                "--exit-code",
+                "1",
+                "--stderr",
+                marker,
+                "--",
+                "cargo",
+                "test"
+            ])
+            .output()
+            .unwrap()
+            .status
+            .success());
+    }
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+        .current_dir(&a)
+        .env("MEMORYWHALE_DATA_DIR", &store)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let call = |id, name: &str, args: Value| {
+        json!({
+            "jsonrpc":"2.0","id":id,"method":"tools/call","params":{"name":name,"arguments":args}
+        })
+    };
+    let playbook = json!({"view":"playbook"});
+    let messages = [
+        json!({"jsonrpc":"2.0","id":10,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{"roots":{"listChanged":true}},"clientInfo":{"name":"switch","version":"1"}}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":1,"result":{"roots":[{"uri":file_uri(&a)}]}}),
+        call(11, "get_context", playbook.clone()),
+        json!({"jsonrpc":"2.0","method":"notifications/roots/list_changed"}),
+        call(12, "get_context", playbook.clone()),
+        call(13, "recent_errors", json!({})),
+        call(14, "remember", json!({"text":"stale","project_path":a})),
+        json!({"jsonrpc":"2.0","id":2,"result":{"roots":[{"uri":file_uri(&b)}]}}),
+        call(15, "get_context", playbook),
+        call(16, "recent_errors", json!({"limit":1})),
+        call(17, "get_context", json!({"view":"playbook","cwd":a})),
+        call(
+            18,
+            "search_memory",
+            json!({"query":"alpha","project_path":a}),
+        ),
+        call(19, "similar_failures", json!({"error_text":"alpha"})),
+        call(
+            20,
+            "get_context",
+            json!({"handoff":true,"project":"app-old"}),
+        ),
+    ];
+    let mut input = child.stdin.take().unwrap();
+    for message in messages {
+        writeln!(input, "{message}").unwrap();
+    }
+    drop(input);
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success());
+    let replies: Vec<Value> = String::from_utf8(output.stdout)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let reply = |id: i32| replies.iter().find(|r| r["id"] == id).unwrap();
+    assert!(response_text(reply(11)).contains("alpha"));
+    for id in 12..=14 {
+        assert!(reply(id)["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("pending"));
+    }
+    for id in [15, 16] {
+        let text = response_text(reply(id));
+        assert!(text.contains("bravo") && !text.contains("alpha"), "{text}");
+    }
+    for id in 17..=20 {
+        assert!(
+            reply(id)["error"]["message"]
+                .as_str()
+                .unwrap()
+                .contains("workspace"),
+            "{}",
+            reply(id)
+        );
+    }
+    std::fs::remove_dir_all(store).unwrap();
+}

@@ -21,7 +21,7 @@ database. The CLI flag wins over the environment variable.
 Call `stats` after connection and display `machine`, `workspace`, and `db`.
 Stdio Rho sessions may receive one workspace root and use it as the default
 `project_path`; current HTTP MCP deployments must pass `project_path`
-explicitly. Ambiguous, zero, or invalid roots require an explicit project.
+explicitly. Wait for one valid root before making memory calls.
 The [Rho integration guide](../../integrations/rho/README.md#rho-ui-over-ssh)
 has an example `stats` request and response plus a manual two-host check. The
 automated regression uses two local data directories and covers disconnect,

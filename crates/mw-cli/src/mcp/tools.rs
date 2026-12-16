@@ -43,6 +43,7 @@ pub(super) fn tool_defs() -> Value {
             "name": "recent_errors",
             "description": "Recent failed commands (non-zero exit) with their error output. Use this first when debugging a recurring failure.",
             "inputSchema": {"type": "object", "properties": {
+                "project_path": {"type": "string", "description": "absolute workspace directory within the active root; required over HTTP"},
                 "limit": {"type": "integer", "description": "max results (default 8, max 64)"}
             }}
         },
@@ -52,7 +53,7 @@ pub(super) fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "query": {"type": "string", "description": "text to search for"},
                 "project": {"type": "string", "description": "optional: only memory recorded for this project, e.g. demo"},
-                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP and when advertised Roots cannot be resolved"},
+                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP; must stay within the active root"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
                 "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"},
                 "explain": {"type": "boolean", "description": "optional: include full per-signal ranking details and snippet/provenance status"},
@@ -67,11 +68,11 @@ pub(super) fn tool_defs() -> Value {
             "inputSchema": {"type": "object", "properties": {
                 "handoff":{"type":"boolean","description":"Read only active approved project notes grouped by decision, todo and lesson. Requires project; omit machine and agent."},
                 "project": {"type": "string", "description": "project tag, e.g. project:demo"},
-                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP and when advertised Roots cannot be resolved"},
+                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP; must stay within the active root"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
                 "agent": {"type": "string", "enum": crate::SEARCH_AGENTS, "description": "optional producing agent; terminal matches NULL/manual records"},
                 "view": {"type": "string", "enum": ["playbook"], "description": "optional: playbook returns one repository's saved lessons instead of ranked memory. Each line is a past observation, not an instruction. Takes only cwd"},
-                "cwd": {"type": "string", "description": "with view playbook: absolute path of a directory in the repository. Over stdio it defaults to the directory the server was started in"}
+                "cwd": {"type": "string", "description": "with view playbook: absolute directory inside the workspace. Defaults to the active project or, without a workspace, the stdio launch directory"}
             }}
         },
         {
@@ -79,7 +80,7 @@ pub(super) fn tool_defs() -> Value {
             "description": "Save a freeform lesson or conclusion for later — e.g. 'the E0308 in camera-driver was the fps field being a string; fix: parse it as i32'. Use this once you've figured out *why* something failed or *how* a fix worked, so future sessions (yours or a teammate's) don't have to re-derive it. Findable later via search_memory and get_context.",
             "inputSchema": {"type": "object", "properties": {
                 "text": {"type": "string", "description": "the lesson or conclusion to remember"},
-                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory stored as the note cwd; required for HTTP and when advertised Roots cannot be resolved"},
+                "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory stored as the note cwd; required for HTTP; must stay within the active root"},
                 "cwd": {"type": "string", "description": "optional absolute path within project_path; over stdio it defaults to the directory the server was started in"}
             }, "required": ["text"]}
         },
@@ -115,17 +116,28 @@ pub(super) fn call_tool_scoped(
     scope_context: &super::scope::ScopeContext,
 ) -> Result<String, String> {
     let client_name = caller.name;
+    // Resolve once, before dispatch, so special views cannot bypass a Roots change.
+    // Stats must remain available to diagnose a missing workspace.
+    if name == "stats" {
+        return stats(scope_context);
+    }
+    let project_path = resolved_project_path(args, scope_context)?;
+    if project_path.is_some()
+        && (name == "similar_failures"
+            || (name == "get_context" && args.get("handoff") == Some(&Value::Bool(true))))
+    {
+        return Err("similar_failures and project handoff cannot be limited to a workspace; use search_memory instead".into());
+    }
     match name {
         "recent_errors" => {
             let limit = recent_errors_limit(args)?;
-            recent_errors(limit)
+            recent_errors(limit, project_path.as_deref())
         }
         "search_memory" => {
             let q = args
                 .get("query")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "search_memory needs a 'query'".to_string())?;
-            let project_path = resolved_project_path(args, scope_context)?;
             search_memory(
                 q,
                 scope_arg(args, "project"),
@@ -156,7 +168,6 @@ pub(super) fn call_tool_scoped(
                         );
                     }
                 }
-                let project_path = resolved_project_path(args, scope_context)?;
                 get_context(
                     project,
                     project_path.as_deref(),
@@ -168,7 +179,7 @@ pub(super) fn call_tool_scoped(
                 if args.get("handoff").is_some() {
                     return Err("playbook takes no 'handoff'".into());
                 }
-                playbook_view(args, caller)
+                playbook_view(args, caller, project_path.as_deref())
             }
             Some(_) => Err("get_context's 'view' must be \"playbook\" when given".to_string()),
         },
@@ -177,7 +188,6 @@ pub(super) fn call_tool_scoped(
                 .get("text")
                 .and_then(Value::as_str)
                 .ok_or_else(|| "remember needs a 'text'".to_string())?;
-            let project_path = resolved_project_path(args, scope_context)?;
             let explicit_cwd = args.get("cwd").is_some_and(|value| !value.is_null());
             let cwd = directory("remember", args, caller)?;
             let mut cwd = cwd
@@ -216,7 +226,6 @@ pub(super) fn call_tool_scoped(
                 scope_arg(args, "command"),
             ))
         }
-        "stats" => stats(scope_context),
         other => Err(format!("unknown tool: {other}")),
     }
 }
@@ -236,7 +245,7 @@ fn recent_errors_limit(args: &Value) -> Result<i64, String> {
     Ok(limit)
 }
 
-fn recent_errors(limit: i64) -> Result<String, String> {
+fn recent_errors(limit: i64, root: Option<&std::path::Path>) -> Result<String, String> {
     let conn = open()?;
     let has_command_runs: bool = conn
         .query_row(
@@ -262,8 +271,10 @@ fn recent_errors(limit: i64) -> Result<String, String> {
              ORDER BY id DESC LIMIT ?1",
         )
         .map_err(|e| e.to_string())?;
+    // Stream newest first. An out-of-scope row must not consume a result slot.
+    let sql_limit = if root.is_some() { -1 } else { limit };
     let rows = stmt
-        .query_map(params![limit], |r| {
+        .query_map(params![sql_limit], |r| {
             Ok((
                 r.get::<_, String>(0)?,
                 r.get::<_, Option<String>>(1)?,
@@ -276,11 +287,18 @@ fn recent_errors(limit: i64) -> Result<String, String> {
         })
         .map_err(|e| e.to_string())?;
     let mut out = String::new();
+    let mut remaining = limit;
     for row in rows {
         let (argv_json, cwd, exit_code, stderr, notes, created_at, agent) =
             row.map_err(|e| e.to_string())?;
         if !memorywhale_core::provenance::is_valid(agent.as_deref()) {
             continue;
+        }
+        if let Some(root) = root {
+            let Some(dir) = cwd.as_deref() else { continue };
+            if !super::scope::path_is_within_normalized(root, std::path::Path::new(dir)) {
+                continue;
+            }
         }
         let argv: Vec<String> = serde_json::from_str(&argv_json).unwrap_or_default();
         out.push_str(&format!(
@@ -293,6 +311,10 @@ fn recent_errors(limit: i64) -> Result<String, String> {
             last_line(&stderr, 240),
             notes.trim()
         ));
+        remaining -= 1;
+        if remaining == 0 {
+            break;
+        }
     }
     Ok(if out.is_empty() {
         "(no failed commands recorded)".to_string()
@@ -489,6 +511,23 @@ fn resolved_project_path(
     args: &Value,
     scope_context: &super::scope::ScopeContext,
 ) -> Result<Option<std::path::PathBuf>, String> {
+    if let Some(error) = scope_context
+        .workspace_error
+        .as_deref()
+        .filter(|_| !scope_context.requires_explicit_project_path)
+    {
+        return Err(format!("workspace scope unavailable: {error}"));
+    }
+    let root = if let Some(workspace) = scope_context.workspace.as_deref() {
+        let workspace = super::scope::normalize_absolute_path(workspace)
+            .map_err(|e| format!("invalid workspace scope: {e}"))?;
+        if !workspace.is_dir() {
+            return Err("workspace scope must point to an existing directory".to_string());
+        }
+        Some(workspace)
+    } else {
+        None
+    };
     if let Some(raw) = args.get("project_path") {
         let raw = raw
             .as_str()
@@ -506,25 +545,15 @@ fn resolved_project_path(
         if !path.is_dir() {
             return Err("project_path must point to an existing directory".to_string());
         }
-        return Ok(Some(path));
-    }
-    if let Some(workspace) = scope_context.workspace.as_deref() {
-        let workspace = super::scope::normalize_absolute_path(workspace)
-            .map_err(|e| format!("invalid workspace scope: {e}"))?;
-        if !workspace.is_dir() {
-            return Err("workspace scope must point to an existing directory".to_string());
+        if root.as_ref().is_some_and(|root| !path.starts_with(root)) {
+            return Err("project_path must be within the active workspace".into());
         }
-        return Ok(Some(workspace));
+        return Ok(Some(path));
     }
     if scope_context.requires_explicit_project_path {
         return Err("HTTP MCP requires an explicit absolute project_path".to_string());
     }
-    if let Some(error) = scope_context.workspace_error.as_deref() {
-        return Err(format!(
-            "workspace scope unavailable: {error}; provide project_path"
-        ));
-    }
-    Ok(None)
+    Ok(root)
 }
 
 /// Optional `ranking`; omitted means default. Anything but `"default"` or
@@ -610,7 +639,11 @@ fn directory<'a>(
 /// `get_context` with `view: "playbook"`: the lessons saved for one
 /// repository, as the block `mw playbook` prints. Nothing is ranked against a
 /// query, so the search scopes do not apply.
-fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
+fn playbook_view(
+    args: &Value,
+    caller: Caller<'_>,
+    root: Option<&std::path::Path>,
+) -> Result<String, String> {
     for scope in ["project", "machine", "agent"] {
         if args.get(scope).is_some_and(|value| !value.is_null()) {
             return Err(format!(
@@ -619,10 +652,28 @@ fn playbook_view(args: &Value, caller: Caller<'_>) -> Result<String, String> {
             ));
         }
     }
-    let dir = directory("get_context", args, caller)?.ok_or_else(|| {
+    let default_dir = match root {
+        Some(path) => Some(path.to_str().ok_or("workspace path is not UTF-8")?),
+        None => caller.dir,
+    };
+    let dir = directory(
+        "get_context",
+        args,
+        Caller {
+            dir: default_dir,
+            ..caller
+        },
+    )?
+    .ok_or_else(|| {
         "the playbook view needs a 'cwd': the absolute path of a directory in the repository"
             .to_string()
     })?;
+    if let Some(root) = root {
+        let path = std::path::Path::new(dir);
+        if !path.is_dir() || !super::scope::path_is_within_normalized(root, path) {
+            return Err("playbook cwd must be an existing directory within the workspace".into());
+        }
+    }
     let repo = crate::repository::discover(dir)
         .ok_or_else(|| format!("{dir} is not inside a git repository, so it has no playbook"))?;
     let conn = open()?;
@@ -865,14 +916,12 @@ mod tests {
     use rusqlite::{Connection, OptionalExtension};
 
     #[test]
-    fn explicit_project_path_overrides_pending_roots() {
-        let cwd = std::env::current_dir().unwrap();
-        let args = json!({"project_path": cwd});
-        let resolved =
-            resolved_project_path(&args, &super::super::scope::ScopeContext::pending()).unwrap();
-        assert_eq!(
-            resolved,
-            Some(super::super::scope::normalize_absolute_path(&cwd).unwrap())
+    fn stale_explicit_path_cannot_override_pending_roots() {
+        let args = json!({"project_path": std::env::current_dir().unwrap()});
+        assert!(
+            resolved_project_path(&args, &super::super::scope::ScopeContext::pending())
+                .unwrap_err()
+                .contains("pending")
         );
     }
 
