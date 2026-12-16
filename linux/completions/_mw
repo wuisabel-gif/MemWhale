@@ -124,8 +124,9 @@ _mw() {
         '--repo[a directory inside the repository]:directory:_files -/' \
         '--limit[how many lessons at most]:count:' \
         '--max-chars[how many characters of lessons at most]:count:' \
-        '(--json)--explain[say why each lesson is shown or left out]' \
-        '(--explain)--json[emit machine-readable results]'
+        '(--json --into)--explain[say why each lesson is shown or left out]' \
+        '(--explain --into)--json[emit machine-readable results]' \
+        '(--explain --json)--into[keep the block current in this file]:file:_files'
       ;;
     preview)
       _arguments '1:tool:(get_context recent_errors search_memory similar_failures stats)'

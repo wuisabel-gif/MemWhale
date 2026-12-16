@@ -568,20 +568,7 @@ const PACK_END: &str = "<!-- memorywhale:knowledge:end -->";
 /// appended when there is none. Only the text between the generated markers
 /// is ever replaced; what the person wrote around it is kept as it is.
 pub fn pack_into(document: &str, pack: &str) -> String {
-    let block = document.find(PACK_START).and_then(|start| {
-        let end = document[start..].find(PACK_END)? + start + PACK_END.len();
-        Some((start, end))
-    });
-    match block {
-        Some((start, end)) => {
-            let after = document[end..]
-                .strip_prefix('\n')
-                .unwrap_or(&document[end..]);
-            format!("{}{pack}{after}", &document[..start])
-        }
-        None if document.trim().is_empty() => pack.to_string(),
-        None => format!("{}\n\n{pack}", document.trim_end()),
-    }
+    crate::generated_block::write_into(document, pack, PACK_START, PACK_END)
 }
 
 /// The statements in `text` worth proposing, each with its kind. Rules only:
