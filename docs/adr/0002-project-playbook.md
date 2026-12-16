@@ -1,7 +1,7 @@
 # ADR 0002: A project playbook, handed to an agent when a task starts
 
-- Status: **proposed**. Item 1 of section 10 is open as #856; nothing is
-  merged.
+- Status: **proposed**. Items 1 and 2 of section 10 are merged; items 3 to 8
+  are open as pull requests, listed there.
 - Date proposed: 2026-12-15
 - Baseline: main at `2ae02b9`, product 0.40.0, `memorywhale-core` 0.14.1,
   SQLite schema 17.
@@ -113,14 +113,20 @@ A lesson is included when all of these hold:
 - `approved = 1` and `status = 'active'`;
 - `expires_at` is null, the same rule `mw memory publish` uses for temporary
   lessons;
-- its `cwd` resolves to the repository asked about, using the function
-  `publish_repo_lessons` uses.
+- its `cwd` is in the repository asked about. A directory that still exists
+  is asked which repository it is in (`repository::discover`), so linked
+  worktrees and clones of one repository share a playbook. A directory that
+  is gone is placed by its path under the worktree root. This is wider than
+  `publish_repo_lessons`, which matches by worktree root alone: an agent
+  working in a linked worktree saves its lessons there, and the main
+  checkout has to see them.
 
 A lesson with no `cwd` is left out and counted, and the output says how many
-were left out and why. The gap in the audit table is closed separately: the
-`remember` tool should record the directory its server was started in when
-the client gives none. That is a small change with its own test and does not
-wait for this record.
+were left out and why. The gap in the audit table is closed separately (#860):
+over stdio the `remember` tool records the directory its server was started
+in when the client gives none. Over HTTP the server's directory is not the
+client's, so nothing is recorded unless the client passes `cwd`. Capture
+rules then apply to that directory, as they do for `mw remember`.
 
 There are no global lessons in a playbook. A lesson that applies everywhere
 is a knowledge statement or a line in the person's own instruction file.
@@ -183,13 +189,21 @@ Three ways, from least to most automatic. Each is a separate pull request and
 each works without the next.
 
 1. **Print it.** `mw playbook` prints the block for the current repository.
-   `--project`, `--limit`, `--max-chars`, `--explain`, and `--json`.
+   `--repo <dir>`, `--limit`, `--max-chars`, `--explain`, and `--json`. The
+   first draft of this record said `--project`. A lesson carries the
+   directory it was saved in, not a project tag, and matching by project
+   name would merge unrelated repositories that share a folder name, so the
+   command takes a directory instead.
 2. **Keep an instruction file current.** `mw playbook --into AGENTS.md`
    writes the block between its markers, as `mw knowledge export --into`
-   does. `pack_into` takes the marker pair as an argument so both features
-   share it. MemoryWhale edits a file only when the person names it.
+   does. The code that replaces a block takes the marker pair as an argument
+   so both features share it. MemoryWhale edits a file only when the person
+   names it. The file is left alone when there is no lesson to show and it
+   has no block, when it is not text, and when its markers are not one
+   matching pair. When nothing has changed it is not rewritten.
 3. **Serve it over MCP.** `get_context` gains an optional `view` argument;
-   `view: "playbook"` returns the block for the given project. With no
+   `view: "playbook"` returns the block for the repository the stdio server
+   was started in, or the one named with `cwd`, which HTTP needs. With no
    `view`, `get_context` answers exactly as it does today. This keeps the
    tool count at six, so no client has to be configured again and no
    integration guide changes its tool list.
@@ -207,8 +221,16 @@ version first.
 To let #853 score a lesson by what happened after it was shown, a hint has to
 say which lesson it showed. Migration 18 adds a nullable `lesson_id` to
 `recall_hints`, filled when `matching_lesson` or `lesson_before` shows a
-lesson and when a playbook is delivered over MCP (kind `playbook`, one row
-per lesson). Old rows keep null.
+lesson. Old rows keep null.
+
+A playbook delivered over MCP is recorded in a table of its own,
+`playbook_deliveries`, one row per lesson. The first draft of this record
+put these rows in `recall_hints` with kind `playbook`. That table requires a
+command run for every row, and a delivery has none; and `mw recall`, the
+dashboard, and the desktop tray show every hint that is not a draft, so a
+binary from before the migration would have shown each delivery as a
+warning. A separate table has neither problem, and an older binary ignores
+it.
 
 A delivery is recorded as a delivery and nothing more. A task that goes well
 after a playbook was shown is not counted as the playbook working: there is
@@ -239,14 +261,23 @@ No claim about the playbook goes into the README before these exist:
 Results are reported the way `AGENT_EVAL.md` reports them now: synthetic
 tasks, a model as judge, run-to-run variance, and no field claim.
 
+The first run is in #864. A lesson that fit in the block was applied every
+time, by both models. At the default size 8 to 11 of 12 lessons fit, and a
+task whose lesson was left out did no better than with no playbook. An
+out-of-date lesson was followed in 53% to 100% of answers and cost more on
+tasks a model could solve alone than a right one gained. The agents could not
+read a repository, so the last figure is a worst case. On these numbers the
+harm arm's condition holds: the playbook should not be called finished
+without section 7.
+
 ### 9. Where the code goes
 
 | Piece | Crate | Reason |
 | --- | --- | --- |
 | Selection, order, size, rendering | `mw-cli` (new `playbook.rs`) | Lessons and their writes live here. `lib.rs` is over 6,000 lines, so this does not go in it. |
-| Marker replacement | `mw-cli`, `knowledge.rs` `pack_into` made general | Shared, not copied. |
+| Marker replacement | `mw-cli` (new `generated_block.rs`); `knowledge::pack_into` calls it | Shared, not copied. |
 | Command | `mw-cli` (`mw playbook`) | New command; no existing command changes. |
-| MCP | `mw-cli/src/mcp/tools.rs` | One optional argument on `get_context`. |
+| MCP | `mw-cli/src/mcp/tools.rs` | Two optional arguments on `get_context`: `view` and `cwd`. |
 | Migration 18 | `mw-cli` `lib.rs` `migrate` | Where every migration is. |
 | Eval arm | `benchmarks/agent_eval` | Beside the eval it extends. |
 
@@ -255,18 +286,23 @@ tasks, a model as judge, run-to-run variance, and no field claim.
 ### 10. Cut into pull requests
 
 1. `playbook.rs`: selection, order, size, and rendering as functions over a
-   connection, with the assembly test from section 8.
-2. `mw playbook` with `--project`, `--limit`, `--max-chars`, `--explain`,
-   `--json`, and shell completions.
-3. `--into <file>`, with `pack_into` taking its markers as an argument and
-   the knowledge tests unchanged.
-4. `get_context` with `view: "playbook"`, and `docs/reference/mcp.md`.
-5. The `remember` tool records a directory (section 3).
+   connection, with the assembly test from section 8. Merged as #856.
+2. `mw playbook` with `--repo`, `--limit`, `--max-chars`, `--explain`,
+   `--json`, and shell completions. Merged as #858.
+3. `--into <file>`, with the marker replacement taking its markers as an
+   argument and the knowledge tests unchanged. Open as #859.
+4. `get_context` with `view: "playbook"`, and `docs/reference/mcp.md`. Open
+   as #861, on top of #859 and #860.
+5. The `remember` tool records a directory (section 3). Open as #860, on
+   `main`.
 6. Migration 18 and `lesson_id` on hints (section 7), with migration and
-   older-binary tests.
-7. The eval arm and its report (section 8).
+   older-binary tests. Open as #863, on top of #861. Decision 8 recommends
+   merging it only after the eval.
+7. The eval arm and its report (section 8). Open as #864, on `main`.
 8. Docs: a reference page, the CLI reference, the README and
-   `docs/concepts/memory.md` wording (section 2).
+   `docs/concepts/memory.md` wording (section 2). Open as #865, on top of
+   #861, without the README: that wording waits for a decision on what #864
+   supports.
 
 ## Not in this record
 
@@ -306,6 +342,9 @@ Each of these needs its own ADR.
 8. **Migration 18.** With the first release, or after the eval shows the
    playbook is worth keeping? Recommended: after.
 9. **Global lessons.** Keep them out (section 3), or allow a flag?
+10. **Naming the repository.** `--repo <dir>` and repository identity across
+    worktrees (sections 3 and 6), as built, or the `--project` tag the first
+    draft proposed?
 
 ## Consequences
 
