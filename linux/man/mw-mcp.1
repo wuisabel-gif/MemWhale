@@ -45,8 +45,14 @@ Requires query; optional project, machine, and agent filters scope retrieval.
 .TP
 .B get_context
 Ranked memory context, optionally scoped by project, machine, and agent.
-The agent filter accepts claude, rho, or terminal; terminal matches NULL
-provenance including manual and legacy records. Agent is separate from source.
+The agent filter accepts claude, rho, cursor, codewhale, or terminal;
+terminal matches NULL provenance including manual and legacy records.
+Agent is separate from source.
+For a project handoff, pass handoff as true together with project.
+With view set to "playbook", it returns the lessons saved for one repository
+as one block, and cwd, an absolute path of a directory in that repository,
+selects the repository. project, machine, and agent do not apply to this view.
+Omit handoff when requesting the playbook view.
 .TP
 .B remember
 Save a freeform lesson or conclusion for later, so a future
@@ -54,7 +60,9 @@ Save a freeform lesson or conclusion for later, so a future
 or
 .B get_context
 call finds it instead of re-deriving it.
-Requires text. Agent-authored lessons are pending review by default and do not
+Requires text. The optional cwd is the absolute path of the project directory
+the lesson is about. Agent-authored lessons are pending review by default
+and do not
 enter retrieval until approved. This is the only tool that writes memory.
 .TP
 .B similar_failures
