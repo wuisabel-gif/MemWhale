@@ -707,7 +707,8 @@ fn two_isolated_homes_do_not_cross_return_search_results() {
         "{roots_stats_a}"
     );
     assert!(
-        roots_stats_a.contains(&format!("\"workspace\":\"{canonical_project}\"")),
+        serde_json::from_str::<Value>(&roots_stats_a).unwrap()["workspace"]
+            == canonical_project.as_ref(),
         "{roots_stats_a}"
     );
     assert!(
@@ -744,7 +745,8 @@ fn two_isolated_homes_do_not_cross_return_search_results() {
         "{roots_stats_b}"
     );
     assert!(
-        roots_stats_b.contains(&format!("\"workspace\":\"{canonical_project}\"")),
+        serde_json::from_str::<Value>(&roots_stats_b).unwrap()["workspace"]
+            == canonical_project.as_ref(),
         "{roots_stats_b}"
     );
     assert_ne!(roots_stats_a, roots_stats_b);

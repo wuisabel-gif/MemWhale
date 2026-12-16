@@ -1264,7 +1264,7 @@ mod tests {
         let folder = |name: &str| {
             let dir = root.join(name);
             std::fs::create_dir_all(&dir).unwrap();
-            dir.to_str().unwrap().to_string()
+            dir.canonicalize().unwrap().to_str().unwrap().to_string()
         };
         let (store, project, other, private) = (
             folder("store"),

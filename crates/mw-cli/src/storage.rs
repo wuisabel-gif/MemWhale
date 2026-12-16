@@ -227,7 +227,12 @@ mod tests {
     #[test]
     fn v0_6_2_database_upgrades_without_data_loss() {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
+        let project = if cfg!(windows) {
+            "C:/work/project"
+        } else {
+            "/work/project"
+        };
+        conn.execute_batch(&format!(
             "
             CREATE TABLE sessions (
                 id INTEGER PRIMARY KEY,
@@ -296,7 +301,7 @@ mod tests {
                 (id, shell, cwd, transcript_path, transcript, notes, started_at,
                  ended_at, byte_count, status, project, machine)
             VALUES
-                (11, 'zsh', '/work/project', '/tmp/session.log',
+                (11, 'zsh', '{project}', '/tmp/session.log',
                  'cargo test failed, then passed', 'project:upgrade-test',
                  '2026-07-20T10:00:00Z', '2026-07-20T10:05:00Z', 30,
                  'finished', 'upgrade-test', 'laptop');
@@ -304,7 +309,7 @@ mod tests {
                 (id, command, argv_json, cwd, exit_code, stdout, stderr, notes,
                  created_at, capture_kind, error_fingerprint)
             VALUES
-                (12, 'cargo', '[\"cargo\",\"test\"]', '/work/project', 1, '',
+                (12, 'cargo', '[\"cargo\",\"test\"]', '{project}', 1, '',
                  'linker failed', 'before upgrade',
                  '2026-07-20T10:01:00Z', 'full', 'linker-fingerprint');
             INSERT INTO command_arguments
@@ -314,12 +319,12 @@ mod tests {
                 (id, label, cwd, created_at, command_run_id, session_id,
                  author_kind, author_name, source_session_id, approved)
             VALUES
-                (14, 'install the linker before building', '/work/project',
+                (14, 'install the linker before building', '{project}',
                  '2026-07-20T10:02:00Z', 12, 11, 'human', NULL, NULL, 1);
             INSERT INTO screenshots
                 (id, command_run_id, file_path, cwd, notes, captured_at)
             VALUES
-                (15, 12, '/tmp/failure.png', '/work/project', 'failure state',
+                (15, 12, '/tmp/failure.png', '{project}', 'failure state',
                  '2026-07-20T10:03:00Z');
             INSERT INTO mempalace_sync
                 (mw_id, wing, drawer_id, content_hash, synced_at)
@@ -328,7 +333,7 @@ mod tests {
                  '2026-07-20T10:04:00Z');
             PRAGMA user_version = 5;
             ",
-        )
+        ))
         .unwrap();
 
         initialize(&conn).unwrap();
@@ -385,15 +390,9 @@ mod tests {
                 .any(|memory| memory.text.contains("linker failed")),
             "the released command failure remains retrievable after migration"
         );
-        let scoped = crate::scope_memories(
-            &conn,
-            memories,
-            None,
-            Some(Path::new("/work/project")),
-            None,
-            None,
-        )
-        .unwrap();
+        let scoped =
+            crate::scope_memories(&conn, memories, None, Some(Path::new(project)), None, None)
+                .unwrap();
         assert_eq!(
             scoped.len(),
             3,

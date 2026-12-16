@@ -6045,31 +6045,36 @@ mod tests {
     fn tag_and_project_path_filters_intersect_and_no_cwd_bookmarks_are_excluded() {
         let conn = Connection::open_in_memory().unwrap();
         storage::initialize(&conn).unwrap();
+        let app = if cfg!(windows) {
+            "C:/work/app"
+        } else {
+            "/work/app"
+        };
         conn.execute(
             "INSERT INTO sessions
              (transcript_path, transcript, started_at, ended_at, project, machine, cwd, worktree_root)
-             VALUES ('', 'matching session', '2026-01-01', '2026-01-01', 'demo', 'build-a', '/work/app', '/work/app')",
-            [],
+             VALUES ('', 'matching session', '2026-01-01', '2026-01-01', 'demo', 'build-a', ?1, ?1)",
+            [app],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO sessions
              (transcript_path, transcript, started_at, ended_at, project, machine, cwd, worktree_root)
-             VALUES ('', 'wrong tag', '2026-01-01', '2026-01-01', 'other', 'build-a', '/work/app', '/work/app')",
-            [],
+             VALUES ('', 'wrong tag', '2026-01-01', '2026-01-01', 'other', 'build-a', ?1, ?1)",
+            [app],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO sessions
              (transcript_path, transcript, started_at, ended_at, project, machine, cwd, worktree_root)
-             VALUES ('', 'neighbor directory', '2026-01-01', '2026-01-01', 'demo', 'build-a', '/work/app-backup', '/work/app-backup')",
-            [],
+             VALUES ('', 'neighbor directory', '2026-01-01', '2026-01-01', 'demo', 'build-a', ?1, ?1)",
+            [&format!("{app}-backup")],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO bookmarks (label, cwd, created_at, approved)
-             VALUES ('path note', '/work/app/src', '2026-01-01', 1)",
-            [],
+             VALUES ('path note', ?1, '2026-01-01', 1)",
+            [&format!("{app}/src")],
         )
         .unwrap();
         conn.execute(
@@ -6084,7 +6089,7 @@ mod tests {
             &conn,
             mems.clone(),
             None,
-            Some(std::path::Path::new("/work/app")),
+            Some(std::path::Path::new(app)),
             None,
             None,
         )
@@ -6105,7 +6110,7 @@ mod tests {
             &conn,
             mems,
             Some("demo"),
-            Some(std::path::Path::new("/work/app")),
+            Some(std::path::Path::new(app)),
             Some("build-a"),
             None,
         )
