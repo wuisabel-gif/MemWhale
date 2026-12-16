@@ -13,7 +13,6 @@ See [release notes](docs/releases/0.41.0.md).
 - Use MCP prompts for search, recall, save, handoff and failure lookup.
 - Lessons an agent saves with the MCP `remember` tool belong to the directory the server runs in, or to a `cwd` it passes, so project handoff and publishing include them.
 - Install Codex, Gemini CLI and Cursor capture on native Windows, and capture Claude Code's PowerShell tool.
-- Print a repository's approved lessons as a short block for an agent with `mw playbook`.
 - Export local activity and client setup with `mw recap --json` and `mw onboard --json`.
 - Import chat ZIPs directly, including mixed-case extensions, and review Persian statement suggestions.
 - Keep desktop searches, Recall and Lessons current, distinguish command dates across years and shorten Windows home paths.
