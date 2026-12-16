@@ -1,6 +1,6 @@
 # ADR 0002: A project playbook, handed to an agent when a task starts
 
-- Status: **proposed**. Items 1 and 2 of section 10 are merged; items 3 to 6
+- Status: **proposed**. Items 1 and 2 of section 10 are merged; items 3 to 8
   are open as pull requests, listed there.
 - Date proposed: 2026-12-15
 - Baseline: main at `2ae02b9`, product 0.40.0, `memorywhale-core` 0.14.1,
@@ -261,6 +261,15 @@ No claim about the playbook goes into the README before these exist:
 Results are reported the way `AGENT_EVAL.md` reports them now: synthetic
 tasks, a model as judge, run-to-run variance, and no field claim.
 
+The first run is in #864. A lesson that fit in the block was applied every
+time, by both models. At the default size 8 to 11 of 12 lessons fit, and a
+task whose lesson was left out did no better than with no playbook. An
+out-of-date lesson was followed in 53% to 100% of answers and cost more on
+tasks a model could solve alone than a right one gained. The agents could not
+read a repository, so the last figure is a worst case. On these numbers the
+harm arm's condition holds: the playbook should not be called finished
+without section 7.
+
 ### 9. Where the code goes
 
 | Piece | Crate | Reason |
@@ -289,9 +298,11 @@ tasks, a model as judge, run-to-run variance, and no field claim.
 6. Migration 18 and `lesson_id` on hints (section 7), with migration and
    older-binary tests. Open as #863, on top of #861. Decision 8 recommends
    merging it only after the eval.
-7. The eval arm and its report (section 8).
+7. The eval arm and its report (section 8). Open as #864, on `main`.
 8. Docs: a reference page, the CLI reference, the README and
-   `docs/concepts/memory.md` wording (section 2).
+   `docs/concepts/memory.md` wording (section 2). Open as #865, on top of
+   #861, without the README: that wording waits for a decision on what #864
+   supports.
 
 ## Not in this record
 
