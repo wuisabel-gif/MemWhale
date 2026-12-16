@@ -138,6 +138,22 @@ fn a_mistake_on_the_command_line_says_what_to_type() {
     fails_with(&outside, &["playbook"], "is not inside a git repository");
     fails_with(&repo, &["playbook", "--limit", "many"], "--limit needs");
     fails_with(&repo, &["playbook", "--max-chars"], "--max-chars needs");
+    for flag in ["--limit", "--max-chars"] {
+        let expected = format!("{flag} needs a whole number of at least 1");
+        for value in ["0", "-1", "abc"] {
+            let out = run(&store, &repo, &["playbook", flag, value]);
+            assert_eq!(out.status.code(), Some(1), "{out:?}");
+            assert!(out.stdout.is_empty());
+            let said = String::from_utf8_lossy(&out.stderr);
+            assert!(
+                said.contains(&format!("{expected}\nusage: mw playbook")),
+                "{said}"
+            );
+        }
+    }
+    assert!(run(&store, &repo, &["playbook", "--limit", "1"])
+        .status
+        .success());
     fails_with(&repo, &["playbook", "--repo"], "--repo needs a directory");
     fails_with(&repo, &["playbook", "--project", "x"], "unknown argument");
     fails_with(&repo, &["playbook", "--explain", "--json"], "use one");

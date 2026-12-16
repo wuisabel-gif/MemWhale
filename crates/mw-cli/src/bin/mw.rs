@@ -3415,7 +3415,8 @@ fn playbook_cmd(args: &[String]) -> Result<(), String> {
     let number = |flag: &str, value: Option<&String>| -> Result<usize, String> {
         value
             .and_then(|value| value.parse().ok())
-            .ok_or_else(|| format!("{flag} needs a whole number\n{PLAYBOOK_USAGE}"))
+            .filter(|&value| value >= 1)
+            .ok_or_else(|| format!("{flag} needs a whole number of at least 1\n{PLAYBOOK_USAGE}"))
     };
     let mut rest = args.iter();
     while let Some(arg) = rest.next() {

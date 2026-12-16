@@ -87,7 +87,7 @@ feedback. Inside each group the newest is first.
 The block holds at most 12 lessons and 2,000 characters of lesson lines, and
 each lesson is cut at 240 characters. The first limit reached ends the list,
 so what is shown is always the top of the order. `--limit` and `--max-chars`
-change the two limits for one run.
+change the two limits for one run. Both take a whole number of at least 1.
 
 Twelve lessons of ordinary length do not fit in 2,000 characters. When a
 repository has more lessons than fit, the older ones with no feedback are the
