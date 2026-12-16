@@ -15,7 +15,7 @@ _mw_complete() {
 
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
-list show mark remember memory knowledge rm prune audit share handoff discard replay demo \
+list show mark remember memory knowledge playbook rm prune audit share handoff discard replay demo \
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
 compare timeline recall recipe retention contradictions recap health preview onboard \
@@ -24,6 +24,13 @@ compare timeline recall recipe retention contradictions recap health preview onb
   fi
 
   case "${COMP_WORDS[1]}" in
+    playbook)
+      case "$prev" in
+        --repo) COMPREPLY=( $(compgen -d -- "$cur") ) ;;
+        --limit|--max-chars) ;;
+        *) COMPREPLY=( $(compgen -W "--repo --limit --max-chars --explain --json" -- "$cur") ) ;;
+      esac
+      ;;
     recap|health|preview)
       if [ "$COMP_CWORD" -eq 2 ]; then
         local options

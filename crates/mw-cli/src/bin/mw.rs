@@ -56,6 +56,7 @@ fn run() -> Result<(), String> {
         Some("remember") => return remember_cmd(&raw_args[1..]),
         Some("memory") => return memory_lifecycle_cmd(&raw_args[1..]),
         Some("knowledge") => return knowledge_cmd(&raw_args[1..]),
+        Some("playbook") => return playbook_cmd(&raw_args[1..]),
         Some("rm") => return rm_memory(&raw_args[1..]),
         Some("prune") => return prune_cmd(&raw_args[1..]),
         Some("retention") => return retention_cmd(&raw_args[1..]),
@@ -523,6 +524,7 @@ fn print_help() {
          mw knowledge import [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
          mw knowledge pending|approve|keep|reject  review proposed statements (approve: agents may see it; keep: private)\n\
          mw knowledge add|list|search|export|rm|doctor  manage approved statements and write a context pack\n\
+         mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]  print this repository's lessons as a short block for an agent to read before it starts\n\
          mw rm [session|command] <id>  delete a saved item and its transcript\n\
          mw prune [--min-bytes N] [--dry-run]  delete empty auto-recorded sessions (noise cleanup)\n\
          mw prune --older-than <7d|24h|2w> [--dry-run]  delete sessions and command runs older than a window\n\
@@ -3397,6 +3399,78 @@ fn import_memory(args: &[String]) -> Result<(), String> {
         return Err(format!("no SQLite database found at {}", src.display()));
     }
     import_sqlite(&src)
+}
+
+const PLAYBOOK_USAGE: &str =
+    "usage: mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]";
+
+/// `mw playbook`: the lessons saved for one repository as a short block, for
+/// an agent to read before it starts work (see `memorywhale_cli::playbook`).
+/// It changes nothing in the store.
+fn playbook_cmd(args: &[String]) -> Result<(), String> {
+    use memorywhale_cli::playbook::{self, Limits};
+    let (mut dir, mut limits, mut explain, mut json) = (None, Limits::default(), false, false);
+    let number = |flag: &str, value: Option<&String>| -> Result<usize, String> {
+        value
+            .and_then(|value| value.parse().ok())
+            .ok_or_else(|| format!("{flag} needs a whole number\n{PLAYBOOK_USAGE}"))
+    };
+    let mut rest = args.iter();
+    while let Some(arg) = rest.next() {
+        match arg.as_str() {
+            "--repo" => {
+                dir = Some(
+                    rest.next()
+                        .ok_or_else(|| format!("--repo needs a directory\n{PLAYBOOK_USAGE}"))?
+                        .clone(),
+                )
+            }
+            "--limit" => limits.lessons = number("--limit", rest.next())?,
+            "--max-chars" => limits.chars = number("--max-chars", rest.next())?,
+            "--explain" => explain = true,
+            "--json" => json = true,
+            "--help" | "-h" => {
+                println!("{PLAYBOOK_USAGE}");
+                return Ok(());
+            }
+            other => return Err(format!("unknown argument {other:?}\n{PLAYBOOK_USAGE}")),
+        }
+    }
+    if explain && json {
+        return Err(format!(
+            "--explain and --json are two ways to read the same thing; use one\n{PLAYBOOK_USAGE}"
+        ));
+    }
+    let dir = match dir {
+        Some(dir) => dir,
+        None => env::current_dir()
+            .map_err(|e| format!("no current directory: {e}"))?
+            .to_string_lossy()
+            .into_owned(),
+    };
+    let repo = memorywhale_cli::repository::discover(&dir)
+        .ok_or_else(|| format!("{dir} is not inside a git repository; name one with --repo DIR"))?;
+    let conn = open_session_db()?;
+    let found = playbook::assemble(&conn, &repo, limits)?;
+    if json {
+        let value = playbook::to_json(&found, &repo, limits);
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&value).map_err(|e| e.to_string())?
+        );
+    } else if explain {
+        print!("{}", playbook::explain(&found, &repo));
+    } else {
+        print!("{}", playbook::render(&found));
+        // On stderr, so the block can be piped into a file as it is.
+        if !found.left_out.is_empty() {
+            eprintln!(
+                "mw: {} lesson(s) left out; `mw playbook --explain` says why.",
+                found.left_out.len()
+            );
+        }
+    }
+    Ok(())
 }
 
 const KNOWLEDGE_USAGE: &str = "usage: mw knowledge import [PATH...] | pending | approve <id...|all> | keep <id...|all> | reject <id...|all> | add <text> [--kind K] [--project P] [--private] | list | search <words> [--project P] [--private] | export [--project P] [--client NAME] [--into FILE] [--private] | rm <id> | doctor";
