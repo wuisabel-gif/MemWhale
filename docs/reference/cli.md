@@ -668,6 +668,10 @@ ordering.
 
 ### Optional feedback-adjusted ranking
 
+Use the memory ID from `mw search` with `mw feedback add`. If you enter
+a lesson number from `mw playbook` and it matches no memory ID, the command
+shows the corresponding memory ID when available and records no feedback.
+
 `mw search` ignores recorded retrieval feedback by default. Pass `--use-feedback`
 to reorder the retrieved results by the feedback stored with `mw feedback add`.
 It is opt-in and reorders **only**: without the flag the ranking and output are

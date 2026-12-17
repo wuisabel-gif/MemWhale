@@ -54,18 +54,18 @@ fn lesson_number_names_the_memory_id_to_use() {
     assert!(list.status.success(), "{list:?}");
     assert!(list.stdout.is_empty(), "{list:?}");
 
-    let missing = "999999999";
-    let out = run(&store, &work, &["feedback", "add", missing, "helpful"]);
-    assert_eq!(out.status.code(), Some(1), "{out:?}");
-    assert!(out.stdout.is_empty(), "{out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    let expected = format!("no memory with id {missing} (list ids with `mw search`)");
-    assert!(stderr.contains(&expected), "{stderr}");
+    for missing in ["999999999", &i64::MAX.to_string()] {
+        let out = run(&store, &work, &["feedback", "add", missing, "helpful"]);
+        assert_eq!(out.status.code(), Some(1), "{out:?}");
+        assert!(out.stdout.is_empty(), "{out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        let expected = format!("no memory with id {missing} (list ids with `mw search`)");
+        assert!(stderr.contains(&expected), "{stderr}");
 
-    let list = run(&store, &work, &["feedback", "list"]);
-    assert!(list.status.success(), "{list:?}");
-    assert!(list.stdout.is_empty(), "{list:?}");
-
+        let list = run(&store, &work, &["feedback", "list"]);
+        assert!(list.status.success(), "{list:?}");
+        assert!(list.stdout.is_empty(), "{list:?}");
+    }
     let out = run(&store, &work, &["feedback", "add", &memory_arg, "helpful"]);
     assert!(out.status.success(), "{out:?}");
     let stdout = String::from_utf8_lossy(&out.stdout);

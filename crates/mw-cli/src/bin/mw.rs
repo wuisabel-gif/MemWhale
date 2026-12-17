@@ -1321,13 +1321,11 @@ fn feedback_on(conn: &Connection, args: &[String]) -> Result<(), String> {
             }
             let known = memory_map(conn)?;
             if !known.contains_key(&memory_id) {
-                let lesson_memory_id = memorywhale_core::sqlite::encode_id(
-                    memorywhale_core::sqlite::Source::Note,
-                    memory_id,
-                );
-                if memorywhale_core::sqlite::decode_id(lesson_memory_id)
-                    == (memorywhale_core::sqlite::Source::Note, memory_id)
-                    && known.contains_key(&lesson_memory_id)
+                use memorywhale_core::sqlite::{decode_id, Source};
+                // Decode known IDs so even i64::MAX input cannot overflow a namespace.
+                if let Some(lesson_memory_id) = known
+                    .keys()
+                    .find(|&&id| decode_id(id) == (Source::Note, memory_id))
                 {
                     return Err(format!(
                         "no memory with id {memory_id}; lesson #{memory_id} is memory {lesson_memory_id}"
