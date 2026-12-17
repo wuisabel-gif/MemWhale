@@ -124,6 +124,16 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .B mw onboard
 .RB [ --json ]
 .br
+.B mw playbook
+.RB [ --repo
+.IR DIR ]
+.RB [ --limit
+.IR N ]
+.RB [ --max-chars
+.IR N ]
+.RB [ --explain | --json | --into
+.IR FILE ]
+.br
 .B mw preview
 .RI [ tool
 .RI [ JSON ]]
@@ -325,6 +335,25 @@ Put a pending lesson into use in notes, warnings, and search.
 .TP
 .BI "mw memory reject " id
 Delete a pending lesson.
+.TP
+.B mw playbook
+Print a short Markdown block of approved lessons for the current repository.
+This command only reads the memory store.
+Use
+.BI "--repo " DIR
+to select the repository containing
+.IR DIR .
+.BI "--limit " N
+caps the number of lessons (default 12) and
+.BI "--max-chars " N
+caps the total characters in the lesson lines (default 2000).
+Use
+.B --explain
+to see why lessons were included or left out,
+.B --json
+to get the block and its details as JSON, or
+.BI "--into " FILE
+to update the generated block in a file while preserving the surrounding text.
 .TP
 .B mw memory publish
 Write the lessons saved inside the current git repository to
