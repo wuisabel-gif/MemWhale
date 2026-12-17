@@ -1319,7 +1319,20 @@ fn feedback_on(conn: &Connection, args: &[String]) -> Result<(), String> {
                     "feedback kind must be helpful, irrelevant, outdated, or contradicted".into(),
                 );
             }
-            if !memory_map(conn)?.contains_key(&memory_id) {
+            let known = memory_map(conn)?;
+            if !known.contains_key(&memory_id) {
+                let lesson_memory_id = memorywhale_core::sqlite::encode_id(
+                    memorywhale_core::sqlite::Source::Note,
+                    memory_id,
+                );
+                if memorywhale_core::sqlite::decode_id(lesson_memory_id)
+                    == (memorywhale_core::sqlite::Source::Note, memory_id)
+                    && known.contains_key(&lesson_memory_id)
+                {
+                    return Err(format!(
+                        "no memory with id {memory_id}; lesson #{memory_id} is memory {lesson_memory_id}"
+                    ));
+                }
                 return Err(format!(
                     "no memory with id {memory_id} (list ids with `mw search`)"
                 ));
