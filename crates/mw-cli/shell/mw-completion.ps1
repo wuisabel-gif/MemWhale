@@ -20,6 +20,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
         $choices = switch ($before[1].Extent.Text) {
             'recap'     { '--yesterday', '--week' }
             'health'    { '--json' }
+            'onboard'   { '--json' }
             'preview'   { 'get_context', 'recent_errors', 'search_memory', 'similar_failures', 'stats' }
             'ask'       { '--preview', '--no-open', '--chat', '--session' }
             'hooks'     { 'install', 'uninstall', 'remove', 'status' }

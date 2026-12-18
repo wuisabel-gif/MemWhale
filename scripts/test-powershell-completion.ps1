@@ -16,6 +16,10 @@ Assert-MwSuggestion 'mw playbook ' '--explain'
 Assert-MwSuggestion 'mw playbook --in' '--into'
 Assert-MwSuggestion 'mw feedback ' 'list'
 Assert-MwSuggestion 'mw case ' 'create'
+Assert-MwSuggestion 'mw onboard ' '--json'
+Assert-MwSuggestion 'mw onboard --j' '--json'
+$afterOnboardJson = (TabExpansion2 'mw onboard --json ' 18).CompletionMatches.CompletionText
+if ($afterOnboardJson -contains '--json') { throw "Unexpected --json after 'mw onboard --json '" }
 foreach ($name in 'powershell','pwsh','cmd') {
     Assert-MwSuggestion 'mw hooks install ' $name
     Assert-MwSuggestion 'mw --shell ' $name

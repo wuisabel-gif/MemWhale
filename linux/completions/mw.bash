@@ -32,12 +32,12 @@ compare timeline recall recipe retention contradictions recap health preview onb
         *) COMPREPLY=( $(compgen -W "--repo --limit --max-chars --explain --json --into" -- "$cur") ) ;;
       esac
       ;;
-    recap|health|preview)
+    recap|health|preview|onboard)
       if [ "$COMP_CWORD" -eq 2 ]; then
         local options
         case "${COMP_WORDS[1]}" in
           recap) options="--yesterday --week" ;;
-          health) options="--json" ;;
+          health|onboard) options="--json" ;;
           preview) options="get_context recent_errors search_memory similar_failures stats" ;;
         esac
         COMPREPLY=( $(compgen -W "$options" -- "$cur") )
