@@ -962,6 +962,34 @@ pre {
 
 /* ── Search ─────────────────────────────────────────────────────────────── */
 
+.search-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+  margin: 14px 0;
+}
+
+.search-filters label {
+  display: grid;
+  gap: 4px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.search-filters :is(input, select) {
+  min-height: 36px;
+  padding: 5px 8px;
+  background: var(--card);
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  color: var(--ink);
+  font: inherit;
+}
+
+.search-filters button { min-height: 36px; }
+.search-filters button:disabled { color: var(--muted); cursor: default; }
+
 .search-field {
   display: flex;
   align-items: center;

@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockCall } from "./mock";
 import App from "./App";
 import { RecallPage } from "./pages/Recall";
 import { goTo, noRuns, overview, respond } from "./test/helpers";
@@ -94,6 +95,55 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Search page", () => {
+  it("combines filters, rejects reversed dates and resets without losing the query", async () => {
+    const user = userEvent.setup();
+    respond({ overview, recall_history: [], list_runs: noRuns, search: [] });
+    render(<App />);
+    goTo("Search");
+    await user.selectOptions(screen.getByLabelText("Agent"), "codex");
+    await user.selectOptions(screen.getByLabelText("Source"), "command");
+    fireEvent.change(screen.getByLabelText("From"), { target: { value: "2026-03-08" } });
+    fireEvent.change(screen.getByLabelText("Through"), { target: { value: "2026-03-07" } });
+    await user.type(searchField(), "npm");
+    expect(screen.getByRole("alert").textContent).toMatch(/start date/i);
+    expect(invoke).not.toHaveBeenCalledWith("search", expect.anything());
+    fireEvent.change(screen.getByLabelText("Through"), { target: { value: "2026-03-08" } });
+    expect(await screen.findByText(/Nothing matches/)).toBeTruthy();
+    expect(invoke).toHaveBeenLastCalledWith("search", {
+      query: "npm", limit: 20, filters: { agent: "codex", source: "command", from: "2026-03-08", through: "2026-03-08" }
+    });
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("search", { query: "npm", limit: 20 }));
+  });
+
+  it("ignores a late unfiltered response after selecting a source", async () => {
+    const user = userEvent.setup();
+    let finish!: (hits: SearchHit[]) => void;
+    invoke.mockImplementation((command: string, args?: { filters?: unknown }) => {
+      if (command === "overview") return Promise.resolve(overview);
+      if (command === "list_runs") return Promise.resolve(noRuns);
+      if (command === "recall_history" || args?.filters) return Promise.resolve([]);
+      if (command === "search") return new Promise<SearchHit[]>((resolve) => { finish = resolve; });
+      return Promise.reject(new Error(command));
+    });
+    render(<App />);
+    goTo("Search");
+    await user.type(searchField(), "linker");
+    await waitFor(() => expect(finish).toBeDefined());
+    await user.selectOptions(screen.getByLabelText("Source"), "note");
+    expect(await screen.findByText(/Nothing matches/)).toBeTruthy();
+    await act(async () => finish([commandHit]));
+    expect(screen.getByText(/Nothing matches/)).toBeTruthy();
+  });
+
+  it("filters preview records before limiting them", async () => {
+    const args = { query: "npm", limit: 1 };
+    const hits = await mockCall<SearchHit[]>("search", { ...args, filters: { agent: "codex", source: "command" } });
+    expect(hits).toHaveLength(1);
+    expect(hits[0].agent).toBe("codex");
+    expect(await mockCall("search", { ...args, filters: { through: "1970-01-01" } })).toEqual([]);
+  });
+
   it("shows guidance for an empty query without calling search", async () => {
     // No "search" entry: any unexpected Tauri command fails loud in respond().
     respond({ overview, recall_history: [], list_runs: noRuns });

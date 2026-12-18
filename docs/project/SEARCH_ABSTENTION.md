@@ -11,3 +11,9 @@ This removes zero-content matches; it is not a calibrated confidence threshold.
 A generic shared word can still match. Optional external MemPalace retrieval is
 unchanged, and semantic similarity requires separate threshold evaluation.
 
+
+In desktop Search, try `npm` with **Agent** set to **codex** and **Source** to
+**command**. **From** and **Through** include both full days in the computer's
+local time. The app applies all selected filters before ranking the first 20
+hits. **Reset filters** keeps the query. Choose **terminal** for manual runs
+and records without an agent.
