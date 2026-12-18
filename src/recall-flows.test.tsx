@@ -189,6 +189,62 @@ describe("Search page", () => {
     const empty = await screen.findByText(/Nothing matches/);
     expect(empty.textContent).toContain("zzz");
   });
+
+  it("clears the query via pointer and keyboard, resets expanded/error state, restores focus, and ignores delayed hits", async () => {
+    const user = userEvent.setup();
+    let resolveDelayed: ((hits: SearchHit[]) => void) | null = null;
+    invoke.mockImplementation((command: string, args?: { query?: string }) => {
+      if (command === "overview") return Promise.resolve(overview);
+      if (command === "recall_history") return Promise.resolve([]);
+      if (command === "list_runs") return Promise.resolve(noRuns);
+      if (command === "search" && args?.query === "linker") return Promise.resolve([commandHit]);
+      if (command === "search" && args?.query === "broken") return Promise.reject(new Error("index unavailable"));
+      if (command === "search" && args?.query === "slow") {
+        return new Promise<SearchHit[]>((resolve) => {
+          resolveDelayed = resolve;
+        });
+      }
+      return Promise.reject(new Error(`unexpected Tauri command: ${command}`));
+    });
+
+    render(<App />);
+    goTo("Search");
+
+    // Hidden when empty.
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+
+    // Pointer clear resets query and expanded result, returns focus to input.
+    await user.type(searchField(), "linker");
+    const first = (await screen.findAllByText(/linker `cc` not found/))[0].closest("li")!;
+    fireEvent.click(within(first).getByRole("button", { name: /Why this result/ }));
+    expect(within(first).getByText("lexical")).toBeTruthy();
+
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect((searchField() as HTMLInputElement).value).toBe("");
+    expect(screen.queryByRole("button", { name: "Clear search" })).toBeNull();
+    expect(document.activeElement).toBe(searchField());
+    expect(await screen.findByText(/Ask your memory about an error/)).toBeTruthy();
+
+    // Keyboard clear resets error state and returns focus to input.
+    await user.type(searchField(), "broken");
+    expect(await screen.findByText(/index unavailable/)).toBeTruthy();
+    const clearBtn = screen.getByRole("button", { name: "Clear search" });
+    clearBtn.focus();
+    await user.keyboard("{Enter}");
+    expect((searchField() as HTMLInputElement).value).toBe("");
+    expect(screen.queryByText(/index unavailable/)).toBeNull();
+    expect(document.activeElement).toBe(searchField());
+
+    // Delayed response arriving after clear is ignored.
+    await user.type(searchField(), "slow");
+    await waitFor(() => expect(resolveDelayed).not.toBeNull());
+    await user.click(screen.getByRole("button", { name: "Clear search" }));
+    await act(async () => {
+      resolveDelayed!([commandHit]);
+    });
+    expect(screen.queryByText(/linker `cc` not found/)).toBeNull();
+    expect(screen.getByText(/Ask your memory about an error/)).toBeTruthy();
+  });
 });
 
 describe("Run details drawer", () => {
