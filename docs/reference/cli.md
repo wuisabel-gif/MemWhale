@@ -123,7 +123,7 @@ not restrict future tool calls or show what a client adds to its own prompt.
 
 #### Choosing between `mw preview` and `mw ask --preview`
 
-Use `mw preview` to inspect a single local MCP tool response before enabling an agent integration; use `mw ask --preview` (see [`mw ask`](#what-has-been-learned-in-this-repository) below) to inspect the complete Markdown debugging prompt before sharing it with a web chat.
+Use `mw preview` to inspect a single local MCP tool response before enabling an agent integration. Use `mw ask --preview` (see [`mw ask`](#mw-ask) below) to inspect the complete Markdown debugging prompt before sharing it with a web chat.
 
 | Command | Synthetic example | What is displayed | Copies to clipboard? | Opens browser? | Sends over network? |
 | --- | --- | --- | --- | --- | --- |
@@ -416,6 +416,8 @@ a fix worked, `mw remember` saves that conclusion so `mw search`/`mw context`
 surface it later instead of re-deriving it. For live agent access, register the
 MCP server instead (see `mw-mcp` below — it also exposes a `remember` tool, so
 the agent can write lessons itself).
+
+### `mw ask`
 
 Run `mw ask --preview` to inspect the full prompt locally without copying
 it or opening a browser. Include the same question and options you would
