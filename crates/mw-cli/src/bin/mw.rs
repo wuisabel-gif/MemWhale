@@ -521,7 +521,7 @@ fn print_help() {
          mw memory stale <id>     retire an outdated lesson without deleting its evidence\n\
          mw memory supersede <old-id> <new-id>  replace an old lesson with a newer one\n\
          mw memory compact [--apply]  preview/apply conservative evidence compaction\n\
-         mw knowledge import [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
+         mw knowledge import [--dry-run] [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
          mw knowledge pending|approve|keep|reject  review proposed statements (approve: agents may see it; keep: private)\n\
          mw knowledge add|list|search|export|rm|doctor  manage approved statements and write a context pack\n\
          mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json|--into FILE]  print this repository's lessons as a short block for an agent to read before it starts, or keep that block current in a file such as AGENTS.md\n\
@@ -3542,7 +3542,7 @@ fn playbook_into(file: &str, found: &memorywhale_cli::playbook::Playbook) -> Res
     Ok(())
 }
 
-const KNOWLEDGE_USAGE: &str = "usage: mw knowledge import [PATH...] | pending | approve <id...|all> | keep <id...|all> | reject <id...|all> | add <text> [--kind K] [--project P] [--private] | list | search <words> [--project P] [--private] | export [--project P] [--client NAME] [--into FILE] [--private] | rm <id> | doctor";
+const KNOWLEDGE_USAGE: &str = "usage: mw knowledge import [--dry-run] [PATH...] | pending | approve <id...|all> | keep <id...|all> | reject <id...|all> | add <text> [--kind K] [--project P] [--private] | list | search <words> [--project P] [--private] | export [--project P] [--client NAME] [--into FILE] [--private] | rm <id> | doctor";
 
 /// `mw knowledge ...`: the opt-in, reviewed knowledge memory (see
 /// `memorywhale_cli::knowledge`). Nothing here reads or writes debugging
@@ -3556,7 +3556,10 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
             gate.source
         ));
     }
-    let conn = open_session_db()?;
+    // Select the disposable store before parsing other flags so a missing
+    // option value cannot accidentally turn a preview into a real import.
+    let dry_run = args.first().is_some_and(|cmd| cmd == "import")
+        && args.iter().any(|arg| arg == "--dry-run");
     // `--flag value` and bare `--flag` options, pulled out of the words.
     let mut words: Vec<&str> = Vec::new();
     let (mut kind, mut project, mut client, mut into, mut private) =
@@ -3564,6 +3567,7 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
     let mut rest = args.iter().skip(1);
     while let Some(arg) = rest.next() {
         match arg.as_str() {
+            "--dry-run" if dry_run => continue,
             "--private" => private = true,
             "--kind" => kind = rest.next().map(String::as_str),
             "--project" => project = rest.next().map(String::as_str),
@@ -3572,6 +3576,11 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
             word => words.push(word),
         }
     }
+    let conn = if dry_run {
+        knowledge::preview_store(&database_path()?)?
+    } else {
+        open_session_db()?
+    };
     let access = Access {
         project,
         include_private: private,
@@ -3625,8 +3634,13 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
                 .map(|(platform, n)| format!("{platform} {n}"))
                 .collect();
             println!(
-                "    {} new statement(s) are waiting for review{}.",
+                "    {} new statement(s) {}{}.",
                 report.proposed_total(),
+                if dry_run {
+                    "would enter review"
+                } else {
+                    "are waiting for review"
+                },
                 if per.is_empty() {
                     String::new()
                 } else {
@@ -3637,6 +3651,10 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
                 "    {} already known; {} skipped as secret-shaped; {} file(s) unreadable.",
                 report.already_known, report.skipped_secret, report.unreadable
             );
+            if dry_run {
+                println!("    Dry run only. Nothing was saved.");
+                return Ok(());
+            }
             if words.is_empty() && !paths.iter().any(|path| knowledge::is_chat_export(path)) {
                 println!(
                     "    No ChatGPT or Claude chat export was found in {}.\n    \
