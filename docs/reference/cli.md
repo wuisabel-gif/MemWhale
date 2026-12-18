@@ -121,6 +121,18 @@ text without the protocol envelope or warning. A later request can return
 different data if the arguments, store or ranking change. Preview does
 not restrict future tool calls or show what a client adds to its own prompt.
 
+#### Choosing between `mw preview` and `mw ask --preview`
+
+Use `mw preview` to inspect a single local MCP tool response before enabling an agent integration. Use `mw ask --preview` (see [`mw ask`](#mw-ask) below) to inspect the complete Markdown debugging prompt before sharing it with a web chat.
+
+| Command | Synthetic example | What is displayed | Copies to clipboard? | Opens browser? | Sends over network? |
+| --- | --- | --- | --- | --- | --- |
+| `mw preview [tool [JSON]]` | `mw preview search_memory '{"query":"build failed","project":"demo"}'` | Output of one read-only local MCP tool (`get_context` by default; `remember` is unavailable). | No | No | No |
+| `mw ask --preview` | `mw ask "why did the build fail?" --preview` | The complete debugging prompt built from the latest failure, similar past failures, and saved lessons (plus `--session` tail if requested). | No | No | No |
+| `mw ask --no-open` | `mw ask "why did the build fail?" --no-open` | Same debugging prompt as `mw ask`, copied instead of previewed. | **Yes** (falls back to stdout if no clipboard tool is installed) | No | No |
+
+> **Privacy note:** Both `mw preview` and `mw ask --preview` print local memory output that **may contain private data** (terminal control codes are escaped on screen; redirected stdout contains the exact text). If you want to inspect a prompt without touching the clipboard, pass `--preview`—the separate `--no-open` flag still copies the prompt to the clipboard.
+
 ## mw — record sessions
 
 On Linux and macOS `mw` records `$SHELL` with `script`. On Windows 10 1809+
@@ -404,6 +416,8 @@ a fix worked, `mw remember` saves that conclusion so `mw search`/`mw context`
 surface it later instead of re-deriving it. For live agent access, register the
 MCP server instead (see `mw-mcp` below — it also exposes a `remember` tool, so
 the agent can write lessons itself).
+
+### `mw ask`
 
 Run `mw ask --preview` to inspect the full prompt locally without copying
 it or opening a browser. Include the same question and options you would
