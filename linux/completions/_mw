@@ -119,6 +119,9 @@ _mw() {
     health)
       _arguments '--json[emit machine-readable results]'
       ;;
+    onboard)
+      _arguments '--json[emit machine-readable results]'
+      ;;
     playbook)
       _arguments \
         '--repo[a directory inside the repository]:directory:_files -/' \

@@ -114,6 +114,25 @@ class CompletionCommandsMatchHelp(unittest.TestCase):
             self.assertEqual(len(lines), 1, f"mw.fish: expected one recap --{option} rule")
             self.assertIn(guard, lines[0], f"mw.fish: recap --{option} still offered after a date option")
 
+    def test_onboard_json_completion_in_all_four_shells(self):
+        bash_text = COMPLETIONS["bash"].read_text(encoding="utf8")
+        self.assertRegex(bash_text, r"recap\|health\|preview\|onboard\)")
+        self.assertIn('health|onboard) options="--json" ;;', bash_text)
+
+        zsh_text = COMPLETIONS["zsh"].read_text(encoding="utf8")
+        self.assertRegex(zsh_text, r"onboard\)\s+_arguments\s+'--json\[")
+
+        fish_text = COMPLETIONS["fish"].read_text(encoding="utf8")
+        fish_lines = [
+            line for line in fish_text.splitlines()
+            if "__fish_seen_subcommand_from onboard" in line and " -l json " in line
+        ]
+        self.assertEqual(len(fish_lines), 1, "mw.fish: expected one onboard --json rule")
+        self.assertIn("not __fish_seen_argument -l json", fish_lines[0])
+
+        ps_text = COMPLETIONS["powershell"].read_text(encoding="utf8")
+        self.assertRegex(ps_text, r"'onboard'\s+\{\s+'--json'\s+\}")
+
 
 if __name__ == "__main__":
     unittest.main()
