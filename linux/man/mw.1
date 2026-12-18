@@ -121,6 +121,13 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ --no-open ]
 .RB [ --preview ]
 .br
+.B mw recap
+.RB [ --json ]
+.RB [ --yesterday | --week ]
+.br
+.B mw health
+.RB [ --json ]
+.br
 .B mw onboard
 .RB [ --json ]
 .br
@@ -581,6 +588,59 @@ prints the prompt without copying it or opening a browser.
 .B --no-open
 skips launching the browser. Prints the payload instead if no clipboard tool
 (pbcopy/xclip/wl-copy) is available.
+.TP
+.B mw recap [--json] [--yesterday | --week]
+Group local terminal and agent activity by working directory for the current
+local calendar day by default.
+.B --yesterday
+and
+.B --week
+are mutually exclusive:
+.B --yesterday
+covers the preceding local date, and
+.B --week
+covers today and the six previous local dates (seven local calendar dates
+total). Counts sessions started, recorded agent turns, commands and nonzero
+exits (broken down by agent and common task categories), while omitting
+command arguments, conversation text and terminal output. Add
+.B --json
+(alone or with one date flag, in either order) to print a JSON object with
+counts only. Example:
+.RS
+.PP
+.EX
+mw recap --week
+.EE
+.RE
+.TP
+.B mw health [--json]
+Show a read-only terminal dashboard for approved, active notes. Lists notes
+created more than 90 days ago (age alone does not mean a note is wrong),
+groups notes whose text matches after whitespace normalization, and combines
+pending and confirmed contradiction flags with possible conflicts scanned
+among the newest 100 active notes (rejected pairs stay dismissed). Each
+section shows up to ten results; the dashboard never flags, retires or
+removes notes. Use
+.B --json
+to return all results without note text (memory IDs in
+.B potentially_stale_ids
+and
+.BR duplicate_groups ,
+entries in
+.B conflicts
+with both IDs, status and nullable
+.BR flag_id ,
+plus
+.B active_notes
+and
+.BR scanned_notes ).
+Example:
+.RS
+.PP
+.EX
+mw health --json
+.EE
+.RE
 .TP
 .B mw onboard [--json]
 Look for Claude Code, Rho, Codex, Cursor, Gemini CLI and Hermes using local
