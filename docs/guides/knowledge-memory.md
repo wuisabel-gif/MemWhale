@@ -37,10 +37,13 @@ mw: read 2 conversation file(s) holding 2 message(s) you wrote.
 ```
 
 Every extracted sentence lands as **proposed**: stored, counted, shown to
-you, and shown to no agent. Extraction matches a fixed list of sentence patterns in English,
-Simplified and Traditional Chinese, Japanese, Korean, and Spanish, so it favors a short review queue over finding
-everything: statements phrased another way are missed, and anything
-important can be typed in by hand later.
+you, and shown to no agent. Extraction recognizes selected sentence patterns
+in English, Simplified and Traditional Chinese, Japanese, Korean, Spanish,
+and Persian (Farsi) — see the
+[knowledge reference](../reference/knowledge.md#bring-in-what-you-have-already-said)
+for details — so it favors a short review queue over finding everything:
+statements phrased another way are missed, and anything important can be
+typed in by hand later.
 
 Running the import again proposes nothing it has already seen, including
 statements you rejected.
