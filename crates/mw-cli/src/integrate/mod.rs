@@ -18,13 +18,30 @@ pub(crate) const SKILL: &str = include_str!("../../integrate/SKILL.md");
 /// `mw doctor`, with what the database shows each client actually captured
 /// when `conn` is available.
 pub fn render_doctor_reports(mcp_stdio_ok: bool, conn: Option<&rusqlite::Connection>) -> String {
+    report::render_reports(&doctor_reports(mcp_stdio_ok, conn))
+}
+
+/// Status-only counterpart to the text report. Client identifiers are static.
+pub fn doctor_json(mcp_stdio_ok: bool, conn: Option<&rusqlite::Connection>) -> serde_json::Value {
+    serde_json::Value::Object(
+        doctor_reports(mcp_stdio_ok, conn)
+            .iter()
+            .map(|r| (r.client.to_owned(), r.status_json()))
+            .collect(),
+    )
+}
+
+fn doctor_reports(
+    mcp_stdio_ok: bool,
+    conn: Option<&rusqlite::Connection>,
+) -> Vec<report::IntegrationReport> {
     let mut reports = inspect_clients(mcp_stdio_ok);
     if let Some(conn) = conn {
         for report in reports.iter_mut().filter(|r| r.detected) {
             report.observed = observed(conn, report.client);
         }
     }
-    report::render_reports(&reports)
+    reports
 }
 
 /// The newest captured command from `agent` (the client name is its agent

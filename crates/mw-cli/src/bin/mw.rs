@@ -93,10 +93,12 @@ fn run() -> Result<(), String> {
         Some("sync-mempalace") => return sync_mempalace(&raw_args[1..]),
         Some("git-fix") => return git_fix_cmd(&raw_args[1..]),
         Some("doctor") => {
-            if raw_args.get(1).is_some_and(|arg| arg == "capture") {
-                return capture_doctor();
+            return match &raw_args[1..] {
+                [] => doctor(false),
+                [arg] if arg == "--json" => doctor(true),
+                [arg] if arg == "capture" => capture_doctor(),
+                _ => Err("usage: mw doctor [--json | capture]".into()),
             }
-            return doctor();
         }
         Some("global") => return global_cmd(&raw_args[1..]),
         Some("status") => return global_status(),
@@ -559,7 +561,7 @@ fn print_help() {
          mw context [project:name] [--last-error] [--limit N]  print a compact digest to paste into an AI agent\n\
          mw agent [session-id]    export a full session as agent-ready text to paste later (default: latest)\n\
          mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open] [--preview]  package the last failure for your chat AI\n\
-         mw doctor                check the install, shell hooks, MCP server, and Claude/Rho integrations\n\
+         mw doctor [--json]       check the install, shell hooks, MCP server, and Claude/Rho integrations\n\
          mw recall [--limit N]    every note and warning shown to an agent, what it said, and what happened next\n\
          mw global on|off|status  auto-record every new terminal by wiring a shell startup hook (Windows: always-on PowerShell capture)\n\
          mw hooks install|uninstall|status [bash|zsh|fish|pwsh|powershell|cmd]  always-on lightweight capture: command, cwd, exit code, duration (no output); cmd needs Clink\n\
@@ -6539,28 +6541,69 @@ fn recall_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
-fn doctor() -> Result<(), String> {
-    let ok = |label: &str, detail: String| println!("  ok   {label}: {detail}");
-    let warn = |label: &str, detail: String| println!("  WARN {label}: {detail}");
+// Only stable IDs and statuses cross the JSON boundary. Human diagnostics can
+// include local paths and arbitrary error messages.
+#[derive(Default)]
+struct DoctorReport {
+    checks: std::collections::BTreeMap<&'static str, &'static str>,
+    json: bool,
+}
 
-    println!("MemoryWhale doctor\n");
+impl DoctorReport {
+    fn record(&mut self, id: &'static str, status: &'static str, detail: String) {
+        self.checks.insert(id, status);
+        if !self.json {
+            let label = match id {
+                "data_dir" => "data dir",
+                "auto_record" => "auto-record",
+                "recall_notes" => "recall notes",
+                _ => id,
+            };
+            let marker = if status == "ok" { "ok  " } else { "WARN" };
+            println!("  {marker} {label}: {detail}");
+        }
+    }
+
+    fn ok(&mut self, id: &'static str, detail: String) {
+        self.record(id, "ok", detail);
+    }
+
+    fn warn(&mut self, id: &'static str, detail: String) {
+        self.record(id, "warn", detail);
+    }
+}
+
+fn doctor(json: bool) -> Result<(), String> {
+    let mut report = DoctorReport {
+        json,
+        ..Default::default()
+    };
+    if !json {
+        println!("MemoryWhale doctor\n");
+    }
 
     // Data dir writable?
     match memorywhale_dir() {
         Ok(dir) => {
             let writable = fs::create_dir_all(&dir).is_ok() && {
-                let probe = dir.join(".doctor-write-test");
-                let r = fs::write(&probe, b"ok").is_ok();
-                let _ = fs::remove_file(&probe);
-                r
+                use std::io::Write;
+                let probe = dir.join(format!(".doctor-write-test-{}", std::process::id()));
+                if let Ok(mut file) = fs::File::create_new(&probe) {
+                    let written = file.write_all(b"ok").is_ok();
+                    drop(file);
+                    let _ = fs::remove_file(&probe);
+                    written
+                } else {
+                    false
+                }
             };
             if writable {
-                ok("data dir", dir.display().to_string());
+                report.ok("data_dir", dir.display().to_string());
             } else {
-                warn("data dir", format!("{} (not writable)", dir.display()));
+                report.warn("data_dir", format!("{} (not writable)", dir.display()));
             }
         }
-        Err(err) => warn("data dir", err),
+        Err(err) => report.warn("data_dir", err),
     }
 
     // Database opens + row counts.
@@ -6570,7 +6613,7 @@ fn doctor() -> Result<(), String> {
                 conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
                     .unwrap_or(-1)
             };
-            ok(
+            report.ok(
                 "database",
                 format!(
                     "{} sessions, {} command runs, {} bookmarks",
@@ -6580,26 +6623,26 @@ fn doctor() -> Result<(), String> {
                 ),
             );
         }
-        Err(err) => warn("database", err),
+        Err(err) => report.warn("database", err),
     }
 
     // `script` is required for `mw` session recording; on Windows, ConPTY.
     if cfg!(windows) {
         #[cfg(windows)]
         match memorywhale_cli::conpty::check() {
-            Ok(()) => ok(
+            Ok(()) => report.ok(
                 "recording",
                 format!(
                     "pseudo-console available; `mw` records {} (change with --shell)",
                     memorywhale_cli::conpty::default_shell()
                 ),
             ),
-            Err(err) => warn("recording", err),
+            Err(err) => report.warn("recording", err),
         }
     } else {
         match Command::new("script").arg("--version").output() {
-            Ok(_) => ok("recording", "`script` is available".to_string()),
-            Err(_) => warn(
+            Ok(_) => report.ok("recording", "`script` is available".to_string()),
+            Err(_) => report.warn(
                 "recording",
                 "`script` not found — session recording needs util-linux/bsdutils `script`"
                     .to_string(),
@@ -6611,23 +6654,22 @@ fn doctor() -> Result<(), String> {
     let (enabled, wired) = global_enabled_and_wired();
     if global_capture() == GlobalCapture::PowerShellHooks {
         if enabled && wired {
-            ok(
-                "auto-record",
+            report.ok(
+                "auto_record",
                 "always-on PowerShell capture is wired into your profile".to_string(),
             );
         } else {
-            warn(
-                "auto-record",
+            report.warn("auto_record",
                 format!(
                     "off (hook script: {enabled}, profile wired: {wired}) — run `mw global on` to enable"
                 ),
             );
         }
     } else if enabled && wired {
-        ok("auto-record", "on and wired into your shell".to_string());
+        report.ok("auto_record", "on and wired into your shell".to_string());
     } else {
-        warn(
-            "auto-record",
+        report.warn(
+            "auto_record",
             format!("off (enabled: {enabled}, wired: {wired}) — run `mw global on` to enable"),
         );
     }
@@ -6651,7 +6693,7 @@ fn doctor() -> Result<(), String> {
                 .collect();
             if missing.is_empty() {
                 mcp_stdio_ok = true;
-                ok(
+                report.ok(
                     "mcp",
                     format!(
                         "mw-mcp negotiated protocol {}; advertised {} tools",
@@ -6660,8 +6702,7 @@ fn doctor() -> Result<(), String> {
                     ),
                 );
             } else {
-                warn(
-                    "mcp",
+                report.warn("mcp",
                     format!(
                         "mw-mcp is missing expected tools: {}; reinstall the matching mw-mcp binary",
                         missing.join(", ")
@@ -6669,7 +6710,7 @@ fn doctor() -> Result<(), String> {
                 );
             }
         }
-        Err(err) => warn("mcp", mcp_remediation(&err)),
+        Err(err) => report.warn("mcp", mcp_remediation(&err)),
     }
 
     let conn = open_session_db().ok();
@@ -6703,7 +6744,7 @@ fn doctor() -> Result<(), String> {
         }
         line
     };
-    ok("recall notes", feedback);
+    report.ok("recall_notes", feedback);
     // Agent-written lessons do nothing until someone reviews them.
     // A store with no commands answers no search; point at the quickest fill.
     let empty = conn.as_ref().is_some_and(|conn| {
@@ -6713,8 +6754,7 @@ fn doctor() -> Result<(), String> {
         .unwrap_or(false)
     });
     if empty && default_shell_history().is_some() {
-        warn(
-            "history",
+        report.warn("history",
             "no commands recorded yet; `mw import --shell-history` adds your shell history so search has something to find".to_string(),
         );
     }
@@ -6723,16 +6763,24 @@ fn doctor() -> Result<(), String> {
         .and_then(|conn| memorywhale_cli::pending_agent_notes(conn).ok())
         .map_or(0, |notes| notes.len());
     if pending > 0 {
-        warn(
+        report.warn(
             "lessons",
             format!("{pending} waiting for review; run `mw memory pending`"),
         );
     }
 
-    print!(
-        "{}",
-        memorywhale_cli::integrate::render_doctor_reports(mcp_stdio_ok, conn.as_ref())
-    );
+    if json {
+        let integrations = memorywhale_cli::integrate::doctor_json(mcp_stdio_ok, conn.as_ref());
+        println!(
+            "{}",
+            serde_json::json!({"checks": report.checks, "integrations": integrations})
+        );
+    } else {
+        print!(
+            "{}",
+            memorywhale_cli::integrate::render_doctor_reports(mcp_stdio_ok, conn.as_ref())
+        );
+    }
 
     Ok(())
 }

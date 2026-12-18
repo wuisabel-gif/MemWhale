@@ -243,6 +243,13 @@ timeout = "15s"
         rho_block.contains("skill               installed"),
         "{text}"
     );
+    let json = doctor_json(&mut doctor(&home, &claude, &rho));
+    let clients = &json["integrations"];
+    assert_eq!(clients["claude"]["detected"], true);
+    assert_eq!(clients["claude"]["hook"], "installed");
+    assert_eq!(clients["claude"]["skill"], "installed");
+    assert_eq!(clients["rho"]["hook"], "stale");
+    assert_eq!(clients["rho"]["mcp"], "not_configured");
     let _ = std::fs::remove_dir_all(&home);
     let _ = std::fs::remove_dir_all(&claude);
     let _ = std::fs::remove_dir_all(&rho);
@@ -263,4 +270,61 @@ fn doctor_exit_status_stays_ok_when_integrations_are_missing() {
     let _ = std::fs::remove_dir_all(&home);
     let _ = std::fs::remove_dir_all(&claude);
     let _ = std::fs::remove_dir_all(&rho);
+}
+
+fn doctor_json(cmd: &mut Command) -> serde_json::Value {
+    let out = cmd.arg("--json").output().unwrap();
+    assert!(out.status.success(), "{out:?}");
+    serde_json::from_slice(&out.stdout).expect("one JSON report without text headers")
+}
+
+#[test]
+fn doctor_json_is_status_only_and_distinguishes_absent_and_unreadable() {
+    let home = sandbox("PRIVATE_HOME");
+    let claude = home.join("claude");
+    let rho = home.join("rho");
+    let existing = home.join("mw-data/.doctor-write-test");
+    std::fs::create_dir_all(home.join("mw-data")).unwrap();
+    std::fs::write(&existing, "PRIVATE_EXISTING").unwrap();
+    let missing = doctor_json(
+        doctor(&home, &claude, &rho)
+            .env_remove("CLAUDE_CONFIG_DIR")
+            .env_remove("RHO_HOME"),
+    );
+    assert_eq!(
+        std::fs::read_to_string(existing).unwrap(),
+        "PRIVATE_EXISTING"
+    );
+    assert_eq!(missing["integrations"]["claude"]["detected"], false);
+    assert_eq!(missing["checks"]["data_dir"], "ok");
+    assert_eq!(missing["checks"]["database"], "ok");
+    #[cfg(unix)]
+    assert_eq!(missing["checks"]["recording"], "warn");
+
+    std::fs::create_dir_all(&claude).unwrap();
+    std::fs::write(claude.join(".claude.json"), "{ PRIVATE_TOKEN").unwrap();
+    let db = rusqlite::Connection::open(home.join("mw-data/memorywhale.sqlite3")).unwrap();
+    db.execute("INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at) VALUES('PRIVATE_COMMAND','[]','/PRIVATE_PATH',0,datetime('now'))", []).unwrap();
+    drop(db);
+    let report = doctor_json(&mut doctor(&home, &claude, &rho));
+    assert_eq!(report["integrations"]["claude"]["mcp"], "unreadable");
+    assert!(!report.to_string().contains("PRIVATE"));
+    for id in [
+        "data_dir",
+        "database",
+        "recording",
+        "auto_record",
+        "mcp",
+        "recall_notes",
+    ] {
+        assert!(
+            matches!(report["checks"][id].as_str(), Some("ok" | "warn")),
+            "{id}"
+        );
+    }
+    for args in [["capture", "--json"], ["--json", "capture"]] {
+        let out = doctor(&home, &claude, &rho).args(args).output().unwrap();
+        assert!(!out.status.success() && out.stdout.is_empty());
+    }
+    let _ = std::fs::remove_dir_all(home);
 }

@@ -217,7 +217,7 @@ mw turns --session ID [--cwd DIR]     # record JSON-line conversation turns from
 mw agent [session-id]                 # export a full session as text to paste into an agent
 mw ask [question] [--chat gemini]     # package the last failure for your chat AI → clipboard
 mw pet [--watch]                      # show the whale whose mood reflects the memory store
-mw doctor                             # check the install, shell hooks, MCP server, and Claude/Rho integrations
+mw doctor [--json]                    # check the install, shell hooks, MCP server, and Claude/Rho integrations
 mw export [project:name]              # export a bundle (Markdown + JSON + SQLite)
 mw import <bundle|sqlite>             # merge another machine's export
 mw import --shell-history [FILE]      # add your shell history, so a new store has something to search
@@ -456,6 +456,26 @@ skill are reported independently. Missing optional pieces tell you to run
 `mw integrate <client>`. Absent client configs or CLIs are `not detected`,
 not a failed MemoryWhale install. `CLAUDE_CONFIG_DIR` and `RHO_HOME` are
 honored. Doctor does not run client CLIs or print tokens.
+
+Use `mw doctor --json` to inspect the same checks from a script. For example,
+`mw doctor --json | jq '.checks.database, .integrations.claude'` shows the
+database status and Claude Code setup. Standard output is one JSON object.
+Warnings keep the normal successful exit status, so read the fields to
+decide which checks matter. The report excludes paths, tokens, raw config,
+diagnostic messages and memory content.
+
+- `checks` maps stable IDs `data_dir`, `database`, `recording`, `auto_record`,
+  `mcp` and `recall_notes` to `ok` or `warn`. The optional `history` and
+  `lessons` entries appear only when the text report warns about them.
+- `integrations` is keyed by client ID. An absent client has only
+  `"detected": false`. Detected clients report `mcp` as `reachable` (stdio
+  probe passed), `configured` (reachability unconfirmed), `not_configured`,
+  `stale` or `unreadable`. The `hook` and optional `skill` use `installed`,
+  `not_installed`, `stale` or `unreadable`. When the text report includes a
+  capture observation, `capture` is `seen` or `never`.
+
+The separate `mw doctor capture` probe is opt-in and cannot be combined
+with `--json`.
 
 `mw github context <pr>` explicitly fetches PR metadata, check runs, classic
 commit statuses, and reviews using your existing `gh` authentication. It prints
