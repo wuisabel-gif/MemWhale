@@ -189,6 +189,43 @@ impl IntegrationReport {
         }
     }
 
+    pub(super) fn status_json(&self) -> serde_json::Value {
+        use serde_json::json;
+        if !self.detected {
+            return json!({"detected": false});
+        }
+        let mcp = match self.mcp {
+            McpStatus::Configured { reachable: true } => "reachable",
+            McpStatus::Configured { reachable: false } => "configured",
+            McpStatus::NotConfigured => "not_configured",
+            McpStatus::Stale => "stale",
+            McpStatus::Unreadable => "unreadable",
+        };
+        let piece = |status| match status {
+            PieceStatus::Installed => "installed",
+            PieceStatus::NotInstalled => "not_installed",
+            PieceStatus::Stale => "stale",
+            PieceStatus::Unreadable => "unreadable",
+        };
+        let mut result = json!({"detected": true, "mcp": mcp, "hook": piece(self.hook)});
+        if let Some(skill) = self.skill {
+            result["skill"] = json!(piece(skill));
+        }
+        if let Some(observed) = self.capture_observation() {
+            result["capture"] = json!(match observed {
+                Observed::Never => "never",
+                Observed::Seen { .. } => "seen",
+            });
+        }
+        result
+    }
+
+    fn capture_observation(&self) -> Option<&Observed> {
+        self.observed
+            .as_ref()
+            .filter(|_| self.hook != PieceStatus::NotInstalled)
+    }
+
     pub fn render(&self) -> String {
         let mut out = format!("  {}\n", self.title);
         if !self.detected {
@@ -200,11 +237,7 @@ impl IntegrationReport {
         if let Some(skill) = self.skill {
             out.push_str(&line("skill", skill.phrase(self.client)));
         }
-        if let Some(observed) = self
-            .observed
-            .as_ref()
-            .filter(|_| self.hook != PieceStatus::NotInstalled)
-        {
+        if let Some(observed) = self.capture_observation() {
             out.push_str(&line("last captured", observed.phrase(self.client)));
         }
         out
