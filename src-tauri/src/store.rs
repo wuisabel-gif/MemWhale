@@ -543,16 +543,52 @@ fn build_engine(
     }
 }
 
+#[derive(Default, serde::Deserialize)]
+pub struct SearchFilters {
+    agent: Option<String>,
+    source: Option<String>,
+    from: Option<chrono::NaiveDate>,
+    through: Option<chrono::NaiveDate>,
+}
+
+fn search_memories(
+    conn: &Connection,
+    filters: SearchFilters,
+) -> Res<Vec<memorywhale_core::Memory>> {
+    if matches!((filters.from, filters.through), (Some(start), Some(end)) if start > end) {
+        return Err("Start date must not be later than the end date.".into());
+    }
+    let agent = filters.agent.map(|value| format!("agent:{value}"));
+    let source = filters.source.map(|value| format!("source:{value}"));
+    let terms: Vec<_> = [agent.as_deref(), source.as_deref()]
+        .into_iter()
+        .flatten()
+        .collect();
+    let (criteria, _) = memorywhale_cli::parse_search_filters(&terms)?;
+    let memories = memorywhale_core::sqlite::load_memories(conn).map_err(|e| e.to_string())?;
+    let mut memories = memorywhale_cli::filter_memories(memories, &criteria);
+    // Compare local calendar days, including fractional seconds and DST transitions.
+    if filters.from.is_some() || filters.through.is_some() {
+        memories.retain(|m| {
+            let day = m.created_at.with_timezone(&chrono::Local).date_naive();
+            filters.from.is_none_or(|start| day >= start)
+                && filters.through.is_none_or(|end| day <= end)
+        });
+    }
+    Ok(memories)
+}
+
 #[tauri::command]
 pub fn search(
     state: tauri::State<AppState>,
     query: String,
     limit: Option<usize>,
+    filters: Option<SearchFilters>,
 ) -> Res<Vec<SearchHit>> {
     let engine = {
         let conn = db(&state)?;
-        let mems = memorywhale_core::sqlite::load_memories(&conn).map_err(|e| e.to_string())?;
-        build_engine(&conn, mems)
+        let memories = search_memories(&conn, filters.unwrap_or_default())?;
+        build_engine(&conn, memories)
     };
     let q = memorywhale_core::Query::new(query, Utc::now());
     Ok(engine
@@ -565,6 +601,79 @@ pub fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_search_scopes_before_ranking_and_limit() {
+        use chrono::{Local, TimeZone};
+        let conn = Connection::open_in_memory().unwrap();
+        memorywhale_cli::storage::initialize(&conn).unwrap();
+        let day = chrono::NaiveDate::from_ymd_opt(2025, 2, 12).unwrap();
+        let at = |h, m, s, ns| {
+            Local
+                .from_local_datetime(&day.and_hms_nano_opt(h, m, s, ns).unwrap())
+                .single()
+                .unwrap()
+                .with_timezone(&Utc)
+        };
+        let first = at(0, 0, 0, 0);
+        let last = at(23, 59, 59, 999_999_999);
+        let add = |agent: Option<&str>, when: chrono::DateTime<Utc>| {
+            conn.execute(
+                "INSERT INTO command_runs(command, argv_json, cwd, exit_code, stderr, notes, created_at, agent)
+                 VALUES('linker', '[\"linker\"]', '/w', 0, '', '', ?1, ?2)",
+                params![when.to_rfc3339(), agent],
+            ).unwrap();
+        };
+        for n in 0..25 {
+            add(Some("claude"), last + chrono::Duration::days(n + 1));
+        }
+        add(Some("claude"), first);
+        add(None, first - chrono::Duration::nanoseconds(1));
+        add(None, first);
+        add(None, last);
+        add(None, last + chrono::Duration::nanoseconds(1));
+        let q = memorywhale_core::Query::new("linker", last + chrono::Duration::days(26));
+        let run = |filters| {
+            memorywhale_core::engine::BuiltinEngine::new(search_memories(&conn, filters).unwrap())
+                .retrieve_matches(&q, 20)
+        };
+        let page = run(SearchFilters::default());
+        assert_eq!(page.len(), 20);
+        let filters = || SearchFilters {
+            agent: Some("terminal".into()),
+            source: Some("command".into()),
+            from: Some(day),
+            through: Some(day),
+        };
+        let hits = run(filters());
+        assert_eq!(hits.len(), 2);
+        for hit in hits {
+            assert!(hit.memory.agent.is_none());
+            assert!([first, last].contains(&hit.memory.created_at));
+            assert!(!page.iter().any(|other| other.memory.id == hit.memory.id));
+        }
+        assert!(run(SearchFilters {
+            source: Some("note".into()),
+            ..filters()
+        })
+        .is_empty());
+        assert!(search_memories(
+            &conn,
+            SearchFilters {
+                through: day.pred_opt(),
+                ..filters()
+            }
+        )
+        .is_err());
+        assert!(search_memories(
+            &conn,
+            SearchFilters {
+                agent: Some("invalid".into()),
+                ..filters()
+            }
+        )
+        .is_err());
+    }
 
     #[test]
     fn runs_filter_and_detail_shows_what_ran_next() {

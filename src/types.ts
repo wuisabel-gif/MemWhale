@@ -109,3 +109,10 @@ export type PageProps = {
   go: (page: Page) => void;
   openRun: (id: number) => void;
 };
+
+export interface SearchFilters {
+  agent?: string;
+  source?: string;
+  from?: string;
+  through?: string;
+}

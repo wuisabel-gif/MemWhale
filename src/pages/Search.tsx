@@ -2,7 +2,7 @@ import { ChevronDown, Search as SearchIcon, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ago, call } from "../api";
 import { AgentPill, Empty, PageHead } from "../components/bits";
-import type { PageProps, SearchHit } from "../types";
+import type { PageProps, SearchFilters, SearchHit } from "../types";
 
 const SOURCE_LABEL: Record<SearchHit["source"], string> = {
   command: "command",
@@ -14,6 +14,14 @@ const SOURCE_LABEL: Record<SearchHit["source"], string> = {
 
 export function SearchPage({ openRun }: PageProps) {
   const [query, setQuery] = useState("");
+  const [filters, setFilters] = useState<SearchFilters>({});
+  const active = Object.values(filters).some(Boolean);
+  const reversed = !!(filters.from && filters.through && filters.from > filters.through);
+  const field = (key: keyof SearchFilters) => ({
+    value: filters[key] ?? "",
+    onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) =>
+      setFilters({ ...filters, [key]: event.target.value || undefined })
+  });
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
@@ -26,10 +34,10 @@ export function SearchPage({ openRun }: PageProps) {
     setHits(null);
     setError("");
     setOpen(null);
-    if (!query.trim()) return;
+    if (reversed || !query.trim()) return;
     let stale = false;
     const timer = window.setTimeout(() => {
-      call<SearchHit[]>("search", { query, limit: 20 }).then(
+      call<SearchHit[]>("search", { query, limit: 20, ...(active && { filters }) }).then(
         (next) => !stale && (setHits(next), setError("")),
         (e) => !stale && setError(String(e))
       );
@@ -38,7 +46,7 @@ export function SearchPage({ openRun }: PageProps) {
       stale = true;
       window.clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, filters, active, reversed]);
 
   return (
     <>
@@ -70,8 +78,32 @@ export function SearchPage({ openRun }: PageProps) {
           </button>
         )}
       </div>
+      <div className="search-filters" role="group" aria-label="Search filters">
+        <label>Agent
+          <select {...field("agent")}>
+            <option value="">All agents</option>
+            {["claude", "codewhale", "codex", "cursor", "gemini", "kiro", "pi", "rho", "terminal"].map((name) =>
+              <option key={name} value={name}>{name}</option>
+            )}
+          </select>
+        </label>
+        <label>Source
+          <select {...field("source")}>
+            <option value="">All sources</option>
+            {Object.entries(SOURCE_LABEL).map(([value, label]) =>
+              <option key={value} value={value}>{label}</option>
+            )}
+          </select>
+        </label>
+        <label>From<input type="date" {...field("from")} /></label>
+        <label>Through<input type="date" {...field("through")} /></label>
+        <button type="button" className="link-button" disabled={!active} onClick={() => setFilters({})}>
+          Reset filters
+        </button>
+      </div>
+      {reversed && <p role="alert" className="error-banner">Start date must not be later than the end date.</p>}
       {error && <p className="error-banner">{error}</p>}
-      {hits === null ? (
+      {reversed || error ? null : hits === null ? (
         <Empty>Ask your memory about an error, a command, or a project. Search runs on this machine only.</Empty>
       ) : hits.length === 0 ? (
         <Empty>Nothing matches “{query}” yet.</Empty>

@@ -1,6 +1,6 @@
 // Sample data for the browser preview (`npm run dev` without the desktop
 // shell). Nothing here touches a real store.
-import type { Knowledge, Lesson, Overview, RecallEvent, Run, RunDetail, SearchHit } from "./types";
+import type { Knowledge, Lesson, Overview, RecallEvent, Run, RunDetail, SearchFilters, SearchHit } from "./types";
 
 const minutesAgo = (m: number) => new Date(Date.now() - m * 60_000).toISOString();
 
@@ -45,7 +45,7 @@ const overview = (): Overview => ({
   store: "/Users/you/Library/Application Support/MemoryWhale/memorywhale.sqlite3"
 });
 
-function search(query: string): SearchHit[] {
+function search(query: string, filters: SearchFilters = {}, limit = 20): SearchHit[] {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const texts = [
     ...runs.map((r) => ({ source: "command" as const, row_id: r.id, text: `${r.command}\n${output[r.id]?.stderr ?? ""}`.trim(), at: r.created_at, agent: r.agent })),
@@ -53,8 +53,14 @@ function search(query: string): SearchHit[] {
   ];
   return texts
     .map((t, i) => ({ ...t, hits: words.filter((w) => t.text.toLowerCase().includes(w)).length, i }))
-    .filter((t) => t.hits > 0)
+    .filter((t) => {
+      if (!t.hits || (filters.agent && filters.agent !== t.agent) || (filters.source && filters.source !== t.source)) return false;
+      const date = new Date(t.at);
+      const day = [date.getFullYear(), date.getMonth() + 1, date.getDate()].map(n => String(n).padStart(2, "0")).join("-");
+      return (!filters.from || day >= filters.from) && (!filters.through || day <= filters.through);
+    })
     .sort((a, b) => b.hits - a.hits)
+    .slice(0, limit)
     .map((t) => {
       const score = Math.round((60 * t.hits) / words.length + 30);
       return {
@@ -102,7 +108,7 @@ export async function mockCall<T>(command: string, args: Record<string, unknown>
         return { run, stdout: output[run.id]?.stdout ?? "", stderr: output[run.id]?.stderr ?? "", next };
       }
       case "search":
-        return search(String(args.query ?? ""));
+        return search(String(args.query ?? ""), args.filters as SearchFilters | undefined, Number(args.limit ?? 20));
       case "list_lessons":
         return lessons;
       case "add_lesson": {
