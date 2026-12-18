@@ -1,4 +1,4 @@
-import { ChevronDown, Search as SearchIcon } from "lucide-react";
+import { ChevronDown, Search as SearchIcon, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ago, call } from "../api";
 import { AgentPill, Empty, PageHead } from "../components/bits";
@@ -43,17 +43,33 @@ export function SearchPage({ openRun }: PageProps) {
   return (
     <>
       <PageHead title="Search">Everything you and your agents ran, saw, or saved, ranked with the reasons why.</PageHead>
-      <label className="search-field">
+      <div className="search-field">
         <SearchIcon size={20} aria-hidden="true" />
-        <span className="sr-only">Search memory</span>
+        <label className="sr-only" htmlFor="memory-search">
+          Search memory
+        </label>
         <input
+          id="memory-search"
           ref={input}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="linker cc not found, npm test, a lesson you saved…"
           spellCheck={false}
         />
-      </label>
+        {query && (
+          <button
+            type="button"
+            className="link-button"
+            aria-label="Clear search"
+            onClick={() => {
+              setQuery("");
+              input.current?.focus();
+            }}
+          >
+            <X size={16} aria-hidden="true" />
+          </button>
+        )}
+      </div>
       {error && <p className="error-banner">{error}</p>}
       {hits === null ? (
         <Empty>Ask your memory about an error, a command, or a project. Search runs on this machine only.</Empty>
