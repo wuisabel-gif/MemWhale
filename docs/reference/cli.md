@@ -60,6 +60,12 @@ are guesses from the program and subcommand. Older commands without an
 agent are grouped with terminal commands. Folder names are visible, but the
 report omits command arguments, conversation text and terminal output.
 
+For a Markdown standup report, run `mw recap --markdown --yesterday > standup.md`.
+Omit the date flag for today or use `--week` for the last seven local dates.
+The report includes **folder paths** and activity counts. Review the paths
+before sharing. Command arguments, terminal output and chat content are
+excluded. Choose either `--markdown` or `--json`, never both.
+
 ### Review memory health
 
 `mw health` shows a terminal dashboard. It lists approved, active notes

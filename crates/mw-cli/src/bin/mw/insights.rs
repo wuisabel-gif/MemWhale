@@ -18,24 +18,23 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         return super::print_preview(&text);
     }
     if cmd == "recap" {
-        let json_flags = args[1..].iter().filter(|a| a.as_str() == "--json").count();
-        let dates: Vec<&str> = args[1..]
-            .iter()
-            .map(String::as_str)
-            .filter(|a| *a != "--json")
-            .collect();
-        let flag = match dates.as_slice() {
-            [] => None,
-            [f @ ("--yesterday" | "--week")] => Some(*f),
-            _ => return Err("usage: mw recap [--json] [--yesterday | --week]".into()),
-        };
-        if json_flags > 1 {
-            return Err("usage: mw recap [--json] [--yesterday | --week]".into());
+        let mut format = RecapFormat::Text;
+        let mut flag = None;
+        for arg in &args[1..] {
+            match arg.as_str() {
+                "--json" if format == RecapFormat::Text => format = RecapFormat::Json,
+                "--markdown" if format == RecapFormat::Text => format = RecapFormat::Markdown,
+                date @ ("--yesterday" | "--week") if flag.is_none() => flag = Some(date),
+                _ => {
+                    return Err(
+                        "usage: mw recap [--json | --markdown] [--yesterday | --week]".into(),
+                    )
+                }
+            }
         }
-        let json = json_flags == 1;
         let mut conn = super::open_session_db()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
-        return recap(&tx, flag, json).map_err(|e| e.to_string());
+        return recap(&tx, flag, format).map_err(|e| e.to_string());
     }
     let flag = args.get(1).map(String::as_str);
     match (cmd, flag) {
@@ -90,7 +89,30 @@ fn counts(items: &BTreeMap<String, usize>) -> String {
         .join(", ")
 }
 
-fn recap(conn: &Connection, flag: Option<&str>, json: bool) -> rusqlite::Result<()> {
+#[derive(PartialEq)]
+enum RecapFormat {
+    Text,
+    Json,
+    Markdown,
+}
+
+// Keep untrusted labels on one line and outside Markdown links, HTML and emphasis.
+fn markdown_label(label: &str) -> String {
+    let mut text = String::new();
+    for c in label.chars() {
+        if c.is_control() || matches!(c, '\u{2028}' | '\u{2029}') {
+            text.extend(c.escape_debug());
+        } else {
+            if r"\`*_{}[]()<>#+!|~&$".contains(c) {
+                text.push('\\');
+            }
+            text.push(c);
+        }
+    }
+    text
+}
+
+fn recap(conn: &Connection, flag: Option<&str>, format: RecapFormat) -> rusqlite::Result<()> {
     let today = Local::now().date_naive();
     let (start, end) = match flag {
         Some("--week") => (today - chrono::Days::new(6), today),
@@ -161,7 +183,7 @@ fn recap(conn: &Connection, flag: Option<&str>, json: bool) -> rusqlite::Result<
             }
         }
     }
-    if json {
+    if format == RecapFormat::Json {
         // Counts only: no command arguments, output or conversation text.
         let folders: Vec<_> = groups
             .iter()
@@ -188,15 +210,29 @@ fn recap(conn: &Connection, flag: Option<&str>, json: bool) -> rusqlite::Result<
         );
         return Ok(());
     }
+    let markdown = format == RecapFormat::Markdown;
+    let heading = if markdown { "# " } else { "" };
     if start == end {
-        println!("Daily recap · {start} · local time");
+        println!("{heading}Daily recap · {start} · local time");
     } else {
-        println!("Weekly recap · {start} through {end} · local time");
+        println!("{heading}Weekly recap · {start} through {end} · local time");
     }
     if groups.is_empty() {
         println!("No activity recorded for this period.");
     }
     for (cwd, a) in groups {
+        if markdown {
+            println!("\n## {}\n", markdown_label(&cwd));
+            println!(
+                "- Sessions started {} · Agent turns {} · Commands {} · Failed {}",
+                a.sessions, a.turns, a.commands, a.failed
+            );
+            if a.commands > 0 {
+                println!("- Sources: {}", markdown_label(&counts(&a.agents)));
+                println!("- Tasks: {}", counts(&a.tools));
+            }
+            continue;
+        }
         println!(
             "\n{}\n  Sessions started {} · Agent turns {} · Commands {} · Failed {}",
             cwd.escape_debug(),

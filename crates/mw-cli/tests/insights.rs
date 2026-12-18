@@ -533,3 +533,64 @@ fn rho_resume_uses_only_latest_real_failure_and_deduplicates_retries() {
     record(1, "");
     assert!(!preview().contains("passed later"));
 }
+
+#[test]
+fn recap_markdown_matches_json_and_keeps_private_data_out() {
+    let store = Store::new("recap-markdown");
+    let empty = store.run(&["recap", "--markdown"]);
+    assert!(empty.contains("No activity recorded for this period."));
+    store.db().execute_batch(r#"INSERT INTO command_runs(command,argv_json,cwd,exit_code,stderr,created_at,agent) VALUES
+        ('cargo','["cargo","test","SECRET_ARG"]','/demo',1,'SECRET_OUTPUT',datetime('now'),'codex'),
+        ('cargo','["cargo","test"]','/demo',0,'',datetime('now'),'codex'),
+        ('git status','[]','/past',0,'',datetime('now','localtime','-1 day','start of day','+12 hours','utc'),NULL);
+        INSERT INTO sessions(cwd,started_at) VALUES('/demo',datetime('now'));
+        INSERT INTO agent_turns(session_id,ts,direction,text,cwd) VALUES('1',datetime('now'),'user','SECRET_CHAT','/demo');"#).unwrap();
+    let report = recap_json(&store, &["recap", "--json"]);
+    let a = &report["folders"][0];
+    let md = store.run(&["recap", "--markdown"]);
+    assert!(md.starts_with(&format!(
+        "# Daily recap · {} · local time",
+        report["start"].as_str().unwrap()
+    )));
+    assert!(md.contains("## /demo") && !md.contains("/past") && !md.contains("SECRET"));
+    assert!(md.contains(&format!(
+        "- Sessions started {} · Agent turns {} · Commands {} · Failed {}",
+        a["sessions"], a["turns"], a["commands"], a["failures"]
+    )));
+    assert!(md.contains(&format!("- Tasks: tests ×{}", a["tasks"]["tests"])));
+    assert!(md.contains(&format!("- Sources: codex ×{}", a["sources"]["codex"])));
+    let week = store.run(&["recap", "--week", "--markdown"]);
+    assert_eq!(week, store.run(&["recap", "--markdown", "--week"]));
+    assert!(week.starts_with("# Weekly recap") && week.contains(" through "));
+    assert!(week.find("## /demo").unwrap() < week.find("## /past").unwrap());
+    let yesterday = store.run(&["recap", "--markdown", "--yesterday"]);
+    assert!(yesterday.contains("## /past") && !yesterday.contains("/demo"));
+}
+
+#[test]
+fn recap_markdown_escapes_folder_labels_and_rejects_conflicting_flags() {
+    let store = Store::new("recap-label");
+    store.run(&["recap"]);
+    store
+        .db()
+        .execute(
+            "INSERT INTO sessions(cwd,started_at) VALUES(?1,datetime('now'))",
+            ["/a*[b](c)|`d`<e>&_~\\\r\n# fake"],
+        )
+        .unwrap();
+    let md = store.run(&["recap", "--markdown"]);
+    assert!(
+        md.contains(r"## /a\*\[b\]\(c\)\|\`d\`\<e\>\&\_\~\\\r\n\# fake"),
+        "{md}"
+    );
+    assert!(!md.contains("\n# fake"));
+    for other in ["--markdown", "--json"] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(["recap", "--markdown", other])
+            .output()
+            .unwrap();
+        assert!(!out.status.success() && out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("usage: mw recap"));
+    }
+}
