@@ -283,10 +283,17 @@ fn doctor_json_is_status_only_and_distinguishes_absent_and_unreadable() {
     let home = sandbox("PRIVATE_HOME");
     let claude = home.join("claude");
     let rho = home.join("rho");
+    let existing = home.join("mw-data/.doctor-write-test");
+    std::fs::create_dir_all(home.join("mw-data")).unwrap();
+    std::fs::write(&existing, "PRIVATE_EXISTING").unwrap();
     let missing = doctor_json(
         doctor(&home, &claude, &rho)
             .env_remove("CLAUDE_CONFIG_DIR")
             .env_remove("RHO_HOME"),
+    );
+    assert_eq!(
+        std::fs::read_to_string(existing).unwrap(),
+        "PRIVATE_EXISTING"
     );
     assert_eq!(missing["integrations"]["claude"]["detected"], false);
     assert_eq!(missing["checks"]["data_dir"], "ok");

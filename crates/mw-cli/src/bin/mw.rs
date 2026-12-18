@@ -6568,10 +6568,16 @@ fn doctor(json: bool) -> Result<(), String> {
     match memorywhale_dir() {
         Ok(dir) => {
             let writable = fs::create_dir_all(&dir).is_ok() && {
-                let probe = dir.join(".doctor-write-test");
-                let r = fs::write(&probe, b"ok").is_ok();
-                let _ = fs::remove_file(&probe);
-                r
+                use std::io::Write;
+                let probe = dir.join(format!(".doctor-write-test-{}", std::process::id()));
+                if let Ok(mut file) = fs::File::create_new(&probe) {
+                    let written = file.write_all(b"ok").is_ok();
+                    drop(file);
+                    let _ = fs::remove_file(&probe);
+                    written
+                } else {
+                    false
+                }
             };
             if writable {
                 report.ok("data_dir", dir.display().to_string());
