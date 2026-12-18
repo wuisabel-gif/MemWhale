@@ -14,6 +14,35 @@ use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
+/// Run the ordinary importer on a disposable store. Proposal identity depends
+/// only on text_hash, including for rejected and pending statements. Do not
+/// copy private text, sources or audit records into the preview.
+pub fn preview_store(path: &Path) -> Result<Connection, String> {
+    let preview = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    if !path.try_exists().map_err(|e| e.to_string())? {
+        return Ok(preview);
+    }
+    let history = crate::storage::open_read_only_snapshot(path)?;
+    if !crate::table_exists(&history, "knowledge_memories")? {
+        return Ok(preview);
+    }
+    ensure(&preview)?;
+    let seed = || -> rusqlite::Result<()> {
+        let mut select = history.prepare("SELECT text_hash FROM knowledge_memories")?;
+        let mut insert = preview.prepare(
+            "INSERT INTO knowledge_memories
+             (uid, canonical_text, text_hash, kind, created_at, updated_at)
+             VALUES (?1, '', ?1, '', '', '')",
+        )?;
+        for hash in select.query_map([], |row| row.get::<_, String>(0))? {
+            insert.execute([hash?])?;
+        }
+        Ok(())
+    };
+    seed().map_err(|e| format!("failed to read knowledge history: {e}"))?;
+    Ok(preview)
+}
+
 /// Create the knowledge tables if this store has never used the feature.
 ///
 /// ponytail: created on first use instead of a numbered migration, so the

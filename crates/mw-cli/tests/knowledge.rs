@@ -331,3 +331,99 @@ fn a_zip_bak_suffix_is_not_discovered_as_a_chat_export() {
 
     let _ = std::fs::remove_dir_all(&home);
 }
+
+#[test]
+fn import_preview_discovers_sources_without_creating_a_store() {
+    let home = std::env::temp_dir().join(format!("mw-preview-fresh-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    let folder = home.join(".claude/projects/demo");
+    std::fs::create_dir_all(&folder).unwrap();
+    let source = folder.join("a.jsonl");
+    let line =
+        r#"{"type":"user","message":{"role":"user","content":"I prefer small pull requests."}}"#;
+    std::fs::write(&source, line).unwrap();
+    let (ok, out) = mw(&home, &["knowledge", "import", "--dry-run"]);
+    assert!(
+        ok && out.contains("1 new statement(s) would enter review"),
+        "{out}"
+    );
+    assert!(!out.contains("small pull requests"));
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), line);
+    let (ok, _) = mw(
+        &home,
+        &[
+            "knowledge",
+            "import",
+            "--dry-run",
+            home.join("absent").to_str().unwrap(),
+        ],
+    );
+    assert!(!ok);
+    assert!(!home.join("data").exists());
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn import_preview_counts_match_import_without_changing_review_history() {
+    let home = std::env::temp_dir().join(format!("mw-preview-known-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let source = home.join("a.jsonl");
+    let path = source.to_str().unwrap();
+    let line = |text: &str| {
+        serde_json::json!({"type":"user","message":{"role":"user","content":text}}).to_string()
+    };
+    let rejected = line("I prefer small pull requests.");
+    std::fs::write(&source, &rejected).unwrap();
+    assert!(mw(&home, &["knowledge", "import", path]).0);
+    assert!(mw(&home, &["knowledge", "reject", "all"]).0);
+    assert!(mw(&home, &["knowledge", "add", "I prefer black coffee."]).0);
+    let new = line("I work at a robotics lab.");
+    let input = [
+        rejected,
+        line("I prefer black coffee."),
+        new.clone(),
+        new,
+        line("I always use Authorization: Bearer sk-abcdef1234567890abcdef for the API"),
+    ]
+    .join("\n");
+    std::fs::write(&source, &input).unwrap();
+    let damaged = home.join("bad.zip");
+    std::fs::write(&damaged, "damaged").unwrap();
+    let bad = damaged.to_str().unwrap();
+    let db = home.join("data/memorywhale.sqlite3");
+    let before = std::fs::read(&db).unwrap();
+    let (ok, preview) = mw(&home, &["knowledge", "import", path, "--dry-run", bad]);
+    assert!(
+        ok && preview.contains("1 new statement(s) would enter review"),
+        "{preview}"
+    );
+    let counts = "3 already known; 1 skipped as secret-shaped; 1 file(s) unreadable";
+    assert!(preview.contains(counts), "{preview}");
+    assert!(!preview.contains("robotics") && !preview.contains("abcdef"));
+    assert_eq!(std::fs::read(&db).unwrap(), before);
+    assert_eq!(std::fs::read_to_string(&source).unwrap(), input);
+    assert_eq!(std::fs::read_to_string(&damaged).unwrap(), "damaged");
+    assert!(mw(&home, &["knowledge", "pending"])
+        .1
+        .contains("no statements"));
+    let (ok, real) = mw(&home, &["knowledge", "import", path, bad]);
+    assert!(
+        ok && real.contains(counts) && real.contains("1 new statement(s) are waiting"),
+        "{real}"
+    );
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn import_preview_does_not_replace_unreadable_history() {
+    let home = std::env::temp_dir().join(format!("mw-preview-broken-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(home.join("data")).unwrap();
+    let db = home.join("data/memorywhale.sqlite3");
+    std::fs::write(&db, b"damaged store").unwrap();
+    let (ok, _) = mw(&home, &["knowledge", "import", "--dry-run"]);
+    assert!(!ok);
+    assert_eq!(std::fs::read(&db).unwrap(), b"damaged store");
+    let _ = std::fs::remove_dir_all(home);
+}

@@ -37,6 +37,21 @@ To import one file or folder, name it:
 mw knowledge import ~/Downloads/my-export.zip
 ```
 
+Preview the review queue before saving anything:
+
+```bash
+mw knowledge import --dry-run
+mw knowledge import --dry-run ~/Downloads/my-export.zip
+```
+
+The first command discovers sources as usual. The second checks just the
+named export. Both report how many statements would enter review, how many
+are already known, how many look like secrets and how many files could not
+be read. No conversation text is printed. The preview checks duplicates
+within the batch and against pending, approved and rejected statements.
+It runs in memory, leaves the review queue unchanged and creates no database
+on a fresh profile. Remove `--dry-run` to import for review.
+
 MemoryWhale reads ZIP files directly, one `conversations*.json` entry at a
 time. Each entry may contain up to 1 GiB of uncompressed data. Oversized,
 encrypted or damaged conversation entries count as unreadable. Other entries
