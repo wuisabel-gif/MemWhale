@@ -594,3 +594,306 @@ fn recap_markdown_escapes_folder_labels_and_rejects_conflicting_flags() {
         assert!(String::from_utf8_lossy(&out.stderr).contains("usage: mw recap"));
     }
 }
+
+#[test]
+fn recap_project_filters_exact_name_across_text_json_and_markdown() {
+    let store = Store::new("recap-project");
+    store.run(&["recap"]);
+    store
+        .db()
+        .execute_batch(
+            r#"
+            -- Sessions: explicit column, notes tag, repository_name fallback, demo-old, and unassigned.
+            INSERT INTO sessions(id, cwd, started_at, project, notes, repository_name) VALUES
+                (1, '/work/demo', datetime('now'), 'demo', '', NULL),
+                (2, '/work/demo', datetime('now'), NULL, 'env:dev project:demo', NULL),
+                (3, '/work/demo-repo', datetime('now'), NULL, '', 'demo'),
+                (4, '/work/demo', datetime('now'), 'demo-old', 'project:demo-old', 'demo'),
+                (5, '/work/unassigned', datetime('now'), NULL, '', NULL);
+
+            -- Agent turns: inherit project from their linked session; unlinked or unassigned stay unassigned.
+            INSERT INTO agent_turns(session_id, ts, direction, text, cwd) VALUES
+                ('1', datetime('now'), 'user', 'SECRET_DEMO_TURN', '/work/demo'),
+                ('2', datetime('now'), 'agent', 'SECRET_DEMO_TURN_2', '/work/demo'),
+                ('3', datetime('now'), 'user', 'SECRET_DEMO_REPO_TURN', '/work/demo-repo'),
+                ('4', datetime('now'), 'user', 'SECRET_OLD_TURN', '/work/demo'),
+                ('5', datetime('now'), 'user', 'SECRET_UNASSIGNED_TURN', '/work/unassigned'),
+                ('999', datetime('now'), 'user', 'SECRET_ORPHAN_TURN', '/work/demo'),
+                ('1extra', datetime('now'), 'user', 'SECRET_PREFIX_ID_TURN', '/work/demo');
+
+            -- Commands: explicit project:<name> tag wins over repository_name; fallback to repository_name; unassigned excluded.
+            INSERT INTO command_runs(command, argv_json, cwd, exit_code, notes, created_at, agent, repository_name) VALUES
+                ('cargo', '["cargo","test","SECRET_ARG"]', '/work/demo', 1, 'project:demo', datetime('now'), 'codex', 'demo-old'),
+                ('git status', '[]', '/work/demo-repo', 0, '', datetime('now'), 'claude', 'demo'),
+                ('cargo build', '[]', '/work/demo', 0, 'project:demo-old', datetime('now'), 'codex', 'demo'),
+                ('pytest', '[]', '/work/unassigned', 1, '', datetime('now'), NULL, NULL);
+            "#,
+        )
+        .unwrap();
+
+    // Exact match for `demo`: excludes `demo-old` and unassigned rows even in the same folder.
+    let demo_json = recap_json(&store, &["recap", "--project", "demo", "--json"]);
+    let demo_json_text = demo_json.to_string();
+    assert!(!demo_json_text.contains("SECRET"), "{demo_json_text}");
+    assert_eq!(demo_json["project"], "demo", "{demo_json}");
+    assert_eq!(
+        demo_json["folders"],
+        json!([
+            {
+                "folder": "/work/demo",
+                "sessions": 2,
+                "turns": 2,
+                "commands": 1,
+                "failures": 1,
+                "sources": {"codex": 1},
+                "tasks": {"tests": 1}
+            },
+            {
+                "folder": "/work/demo-repo",
+                "sessions": 1,
+                "turns": 1,
+                "commands": 1,
+                "failures": 0,
+                "sources": {"claude": 1},
+                "tasks": {"version control": 1}
+            }
+        ]),
+        "{demo_json}"
+    );
+    // Optional `project:` prefix normalizes to the same exact project name.
+    assert_eq!(
+        recap_json(&store, &["recap", "--json", "--project", "project:demo"]),
+        demo_json
+    );
+
+    // Default text output matches JSON counts and excludes other projects/unassigned folders.
+    let demo_text = store.run(&["recap", "--project", "demo"]);
+    assert!(
+        demo_text.starts_with(&format!(
+            "Daily recap · {} · project demo · local time",
+            demo_json["start"].as_str().unwrap()
+        )),
+        "{demo_text}"
+    );
+    assert!(
+        demo_text
+            .contains("/work/demo\n  Sessions started 2 · Agent turns 2 · Commands 1 · Failed 1"),
+        "{demo_text}"
+    );
+    assert!(
+        demo_text.contains(
+            "/work/demo-repo\n  Sessions started 1 · Agent turns 1 · Commands 1 · Failed 0"
+        ),
+        "{demo_text}"
+    );
+    assert!(
+        !demo_text.contains("/work/unassigned")
+            && !demo_text.contains("demo-old")
+            && !demo_text.contains("SECRET"),
+        "{demo_text}"
+    );
+
+    // Markdown output also matches JSON counts and carries the project in its heading.
+    let demo_md = store.run(&["recap", "--markdown", "--project", "demo"]);
+    assert!(
+        demo_md.starts_with(&format!(
+            "# Daily recap · {} · project demo · local time",
+            demo_json["start"].as_str().unwrap()
+        )),
+        "{demo_md}"
+    );
+    assert!(
+        demo_md.contains(
+            "## /work/demo\n\n- Sessions started 2 · Agent turns 2 · Commands 1 · Failed 1"
+        ),
+        "{demo_md}"
+    );
+    assert!(
+        demo_md.contains(
+            "## /work/demo-repo\n\n- Sessions started 1 · Agent turns 1 · Commands 1 · Failed 0"
+        ),
+        "{demo_md}"
+    );
+    assert!(
+        !demo_md.contains("/work/unassigned") && !demo_md.contains("SECRET"),
+        "{demo_md}"
+    );
+
+    // Exact match for `demo-old` sees only its own activity.
+    let old_json = recap_json(&store, &["recap", "--project", "demo-old", "--json"]);
+    assert_eq!(old_json["project"], "demo-old");
+    assert_eq!(
+        old_json["folders"],
+        json!([{
+            "folder": "/work/demo",
+            "sessions": 1,
+            "turns": 1,
+            "commands": 1,
+            "failures": 0,
+            "sources": {"codex": 1},
+            "tasks": {"builds": 1}
+        }]),
+        "{old_json}"
+    );
+
+    // Unfiltered recap preserves all projects and unassigned activity and omits the JSON project field.
+    let all_json = recap_json(&store, &["recap", "--json"]);
+    assert!(all_json.get("project").is_none(), "{all_json}");
+    let all_folders = all_json["folders"].as_array().unwrap();
+    assert_eq!(all_folders.len(), 3, "{all_json}");
+    let work_demo = all_folders
+        .iter()
+        .find(|f| f["folder"] == "/work/demo")
+        .unwrap();
+    assert_eq!(work_demo["sessions"], 3);
+    assert_eq!(work_demo["turns"], 5);
+    assert_eq!(work_demo["commands"], 2);
+    let unassigned = all_folders
+        .iter()
+        .find(|f| f["folder"] == "/work/unassigned")
+        .unwrap();
+    assert_eq!(unassigned["sessions"], 1);
+    assert_eq!(unassigned["turns"], 1);
+    assert_eq!(unassigned["commands"], 1);
+}
+
+#[test]
+fn recap_project_supports_yesterday_week_and_empty_project() {
+    let store = Store::new("recap-project-periods");
+    store.run(&["recap"]);
+    store
+        .db()
+        .execute_batch(
+            r#"
+            INSERT INTO sessions(id, cwd, started_at, project, notes) VALUES
+                (10, '/work/demo', datetime('now','localtime','-1 day','start of day','+12 hours','utc'), 'demo', ''),
+                (11, '/work/old', datetime('now','localtime','-1 day','start of day','+12 hours','utc'), 'demo-old', '');
+            -- A turn today attached to yesterday's `demo` session still maps to `demo`.
+            INSERT INTO agent_turns(session_id, ts, direction, text, cwd) VALUES
+                ('10', datetime('now'), 'user', 'today follow-up', '/work/demo'),
+                ('10', datetime('now','localtime','-1 day','start of day','+13 hours','utc'), 'agent', 'yesterday reply', '/work/demo'),
+                ('11', datetime('now','localtime','-1 day','start of day','+13 hours','utc'), 'agent', 'old reply', '/work/old');
+            INSERT INTO command_runs(command, argv_json, cwd, exit_code, notes, created_at, agent) VALUES
+                ('cargo test', '[]', '/work/demo', 0, 'project:demo', datetime('now','localtime','-1 day','start of day','+12 hours','utc'), 'codex'),
+                ('git status', '[]', '/work/demo', 0, 'project:demo', datetime('now'), 'codex'),
+                ('pytest', '[]', '/work/old', 0, 'project:demo-old', datetime('now','localtime','-1 day','start of day','+12 hours','utc'), 'codex');
+            "#,
+        )
+        .unwrap();
+
+    // Today sees only today's turn (via session 10) and today's command for `demo`.
+    let today = recap_json(&store, &["recap", "--project", "demo", "--json"]);
+    assert_eq!(
+        today["folders"],
+        json!([{
+            "folder": "/work/demo",
+            "sessions": 0,
+            "turns": 1,
+            "commands": 1,
+            "failures": 0,
+            "sources": {"codex": 1},
+            "tasks": {"version control": 1}
+        }]),
+        "{today}"
+    );
+
+    // Yesterday sees session 10, yesterday's turn, and yesterday's command for `demo` only.
+    let yesterday = recap_json(
+        &store,
+        &["recap", "--yesterday", "--project", "demo", "--json"],
+    );
+    assert_eq!(
+        yesterday["folders"],
+        json!([{
+            "folder": "/work/demo",
+            "sessions": 1,
+            "turns": 1,
+            "commands": 1,
+            "failures": 0,
+            "sources": {"codex": 1},
+            "tasks": {"tests": 1}
+        }]),
+        "{yesterday}"
+    );
+    let yesterday_text = store.run(&["recap", "--project", "demo", "--yesterday"]);
+    assert!(
+        yesterday_text.contains("Sessions started 1 · Agent turns 1 · Commands 1 · Failed 0"),
+        "{yesterday_text}"
+    );
+    assert!(!yesterday_text.contains("/work/old"), "{yesterday_text}");
+
+    // Week combines both days for `demo`, regardless of flag order.
+    let week_a = recap_json(&store, &["recap", "--week", "--project", "demo", "--json"]);
+    let week_b = recap_json(&store, &["recap", "--project", "demo", "--json", "--week"]);
+    assert_eq!(week_a, week_b);
+    assert_eq!(
+        week_a["folders"],
+        json!([{
+            "folder": "/work/demo",
+            "sessions": 1,
+            "turns": 2,
+            "commands": 2,
+            "failures": 0,
+            "sources": {"codex": 2},
+            "tasks": {"tests": 1, "version control": 1}
+        }]),
+        "{week_a}"
+    );
+    let week_text = store.run(&["recap", "--week", "--project", "demo"]);
+    assert!(
+        week_text.contains("Weekly recap ·") && week_text.contains("· project demo · local time"),
+        "{week_text}"
+    );
+    assert!(
+        week_text.contains("Sessions started 1 · Agent turns 2 · Commands 2 · Failed 0"),
+        "{week_text}"
+    );
+
+    // A project with no matching activity returns an empty report across all formats.
+    let empty_json = recap_json(&store, &["recap", "--project", "empty-proj", "--json"]);
+    assert_eq!(empty_json["project"], "empty-proj");
+    assert_eq!(empty_json["folders"], json!([]));
+    let empty_text = store.run(&["recap", "--project", "empty-proj"]);
+    assert!(
+        empty_text.contains("No activity recorded for project empty-proj in this period."),
+        "{empty_text}"
+    );
+    let empty_md = store.run(&["recap", "--markdown", "--project", "empty-proj"]);
+    assert!(
+        empty_md.contains("# Daily recap ·")
+            && empty_md.contains("· project empty-proj · local time")
+            && empty_md.contains("No activity recorded for project empty-proj in this period."),
+        "{empty_md}"
+    );
+}
+
+#[test]
+fn recap_project_rejects_missing_empty_duplicate_values_and_escapes_markdown() {
+    let store = Store::new("recap-project-errors");
+    store.run(&["recap"]);
+    for bad in [
+        vec!["recap", "--project"],
+        vec!["recap", "--json", "--project"],
+        vec!["recap", "--project", ""],
+        vec!["recap", "--project", "   "],
+        vec!["recap", "--project", "project:"],
+        vec!["recap", "--project", "--json"],
+        vec!["recap", "--project", "--week"],
+        vec!["recap", "--project", "demo", "--project", "demo-old"],
+    ] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(&bad)
+            .output()
+            .unwrap();
+        assert!(
+            !out.status.success() && out.stdout.is_empty(),
+            "expected failure for {bad:?}, got {out:?}"
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("usage: mw recap"), "{bad:?}: {stderr}");
+    }
+
+    let md = store.run(&["recap", "--markdown", "--project", "demo*[1]"]);
+    assert!(md.contains(r"project demo\*\[1\]"), "{md}");
+}

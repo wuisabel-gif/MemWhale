@@ -18,23 +18,10 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         return super::print_preview(&text);
     }
     if cmd == "recap" {
-        let mut format = RecapFormat::Text;
-        let mut flag = None;
-        for arg in &args[1..] {
-            match arg.as_str() {
-                "--json" if format == RecapFormat::Text => format = RecapFormat::Json,
-                "--markdown" if format == RecapFormat::Text => format = RecapFormat::Markdown,
-                date @ ("--yesterday" | "--week") if flag.is_none() => flag = Some(date),
-                _ => {
-                    return Err(
-                        "usage: mw recap [--json | --markdown] [--yesterday | --week]".into(),
-                    )
-                }
-            }
-        }
+        let opts = parse_recap_args(&args[1..])?;
         let mut conn = super::open_session_db()?;
         let tx = conn.transaction().map_err(|e| e.to_string())?;
-        return recap(&tx, flag, format).map_err(|e| e.to_string());
+        return recap(&tx, &opts).map_err(|e| e.to_string());
     }
     let flag = args.get(1).map(String::as_str);
     match (cmd, flag) {
@@ -89,11 +76,83 @@ fn counts(items: &BTreeMap<String, usize>) -> String {
         .join(", ")
 }
 
-#[derive(PartialEq)]
+const RECAP_USAGE: &str =
+    "usage: mw recap [--json | --markdown] [--yesterday | --week] [--project NAME]";
+
+#[derive(Debug, PartialEq, Eq)]
 enum RecapFormat {
     Text,
     Json,
     Markdown,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum RecapPeriod {
+    Today,
+    Yesterday,
+    Week,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+struct RecapOptions {
+    format: RecapFormat,
+    period: RecapPeriod,
+    project: Option<String>,
+}
+
+fn parse_recap_args(args: &[String]) -> Result<RecapOptions, String> {
+    let mut format = None;
+    let mut period = None;
+    let mut project = None;
+    let mut iter = args.iter();
+    while let Some(arg) = iter.next() {
+        match arg.as_str() {
+            "--json" if format.is_none() => format = Some(RecapFormat::Json),
+            "--markdown" if format.is_none() => format = Some(RecapFormat::Markdown),
+            "--yesterday" if period.is_none() => period = Some(RecapPeriod::Yesterday),
+            "--week" if period.is_none() => period = Some(RecapPeriod::Week),
+            "--project" if project.is_none() => {
+                let raw = iter
+                    .next()
+                    .ok_or_else(|| format!("--project requires a value; {RECAP_USAGE}"))?;
+                if raw.starts_with("--") {
+                    return Err(format!("--project requires a value; {RECAP_USAGE}"));
+                }
+                let normalized = raw.strip_prefix("project:").unwrap_or(raw);
+                if normalized.trim().is_empty() {
+                    return Err(format!(
+                        "--project requires a non-empty project name; {RECAP_USAGE}"
+                    ));
+                }
+                project = Some(normalized.to_string());
+            }
+            _ => return Err(RECAP_USAGE.into()),
+        }
+    }
+    Ok(RecapOptions {
+        format: format.unwrap_or(RecapFormat::Text),
+        period: period.unwrap_or(RecapPeriod::Today),
+        project,
+    })
+}
+
+/// Resolve the project name associated with a recorded activity row using
+/// existing metadata columns: explicit `sessions.project`, then a
+/// `project:<name>` tag in `notes`, then `repository_name`.
+fn resolve_row_project(
+    explicit: Option<&str>,
+    notes: Option<&str>,
+    repository_name: Option<&str>,
+) -> Option<String> {
+    explicit
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .or_else(|| notes.and_then(memorywhale_cli::project_of))
+        .or_else(|| {
+            repository_name
+                .filter(|s| !s.is_empty())
+                .map(str::to_string)
+        })
 }
 
 // Keep untrusted labels on one line and outside Markdown links, HTML and emphasis.
@@ -112,26 +171,47 @@ fn markdown_label(label: &str) -> String {
     text
 }
 
-fn recap(conn: &Connection, flag: Option<&str>, format: RecapFormat) -> rusqlite::Result<()> {
+fn recap(conn: &Connection, opts: &RecapOptions) -> rusqlite::Result<()> {
     let today = Local::now().date_naive();
-    let (start, end) = match flag {
-        Some("--week") => (today - chrono::Days::new(6), today),
-        Some("--yesterday") => {
+    let (start, end) = match opts.period {
+        RecapPeriod::Week => (today - chrono::Days::new(6), today),
+        RecapPeriod::Yesterday => {
             let day = today - chrono::Days::new(1);
             (day, day)
         }
-        _ => (today, today),
+        RecapPeriod::Today => (today, today),
     };
     let mut stmt = conn.prepare(
-        "SELECT cwd, 'session', NULL, NULL, NULL, NULL, NULL FROM sessions WHERE date(started_at,'localtime') BETWEEN ?1 AND ?2
-         UNION ALL SELECT cwd, 'turn', NULL, NULL, NULL, NULL, NULL FROM agent_turns WHERE date(ts,'localtime') BETWEEN ?1 AND ?2
-         UNION ALL SELECT cwd, 'run', agent, exit_code, command,
+        "SELECT cwd, 'session', NULL, NULL, NULL, NULL, NULL, project, notes, repository_name
+         FROM sessions WHERE date(started_at,'localtime') BETWEEN ?1 AND ?2
+         UNION ALL
+         SELECT t.cwd, 'turn', NULL, NULL, NULL, NULL, NULL, s.project, s.notes, s.repository_name
+         FROM agent_turns t
+         LEFT JOIN sessions s ON CAST(s.id AS TEXT) = t.session_id
+         WHERE date(t.ts,'localtime') BETWEEN ?1 AND ?2
+         UNION ALL
+         SELECT cwd, 'run', agent, exit_code, command,
              CAST(json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[1]') AS TEXT),
-             command IS json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[0]')
-         FROM command_runs WHERE date(created_at,'localtime') BETWEEN ?1 AND ?2")?;
+             command IS json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[0]'),
+             NULL, notes, repository_name
+         FROM command_runs WHERE date(created_at,'localtime') BETWEEN ?1 AND ?2",
+    )?;
     let mut rows = stmt.query([start.to_string(), end.to_string()])?;
     let mut groups = BTreeMap::<String, Activity>::new();
     while let Some(row) = rows.next()? {
+        if let Some(target_project) = opts.project.as_deref() {
+            let explicit: Option<String> = row.get(7)?;
+            let notes: Option<String> = row.get(8)?;
+            let repository_name: Option<String> = row.get(9)?;
+            let resolved = resolve_row_project(
+                explicit.as_deref(),
+                notes.as_deref(),
+                repository_name.as_deref(),
+            );
+            if resolved.as_deref() != Some(target_project) {
+                continue;
+            }
+        }
         let cwd = row
             .get::<_, Option<String>>(0)?
             .filter(|s| !s.is_empty())
@@ -183,7 +263,7 @@ fn recap(conn: &Connection, flag: Option<&str>, format: RecapFormat) -> rusqlite
             }
         }
     }
-    if format == RecapFormat::Json {
+    if opts.format == RecapFormat::Json {
         // Counts only: no command arguments, output or conversation text.
         let folders: Vec<_> = groups
             .iter()
@@ -199,26 +279,43 @@ fn recap(conn: &Connection, flag: Option<&str>, format: RecapFormat) -> rusqlite
                 })
             })
             .collect();
-        println!(
-            "{}",
-            serde_json::json!({
-                "start": start.to_string(),
-                "end": end.to_string(),
-                "timezone": "local",
-                "folders": folders,
-            })
-        );
+        let mut report = serde_json::Map::new();
+        report.insert("start".into(), serde_json::json!(start.to_string()));
+        report.insert("end".into(), serde_json::json!(end.to_string()));
+        report.insert("timezone".into(), serde_json::json!("local"));
+        if let Some(project) = opts.project.as_deref() {
+            report.insert("project".into(), serde_json::json!(project));
+        }
+        report.insert("folders".into(), serde_json::Value::Array(folders));
+        println!("{}", serde_json::Value::Object(report));
         return Ok(());
     }
-    let markdown = format == RecapFormat::Markdown;
+    let markdown = opts.format == RecapFormat::Markdown;
     let heading = if markdown { "# " } else { "" };
+    let project_segment = opts.project.as_deref().map(|name| {
+        if markdown {
+            format!(" · project {}", markdown_label(name))
+        } else {
+            format!(" · project {}", name.escape_debug())
+        }
+    });
+    let project_suffix = project_segment.as_deref().unwrap_or("");
     if start == end {
-        println!("{heading}Daily recap · {start} · local time");
+        println!("{heading}Daily recap · {start}{project_suffix} · local time");
     } else {
-        println!("{heading}Weekly recap · {start} through {end} · local time");
+        println!("{heading}Weekly recap · {start} through {end}{project_suffix} · local time");
     }
     if groups.is_empty() {
-        println!("No activity recorded for this period.");
+        if let Some(name) = opts.project.as_deref() {
+            let label = if markdown {
+                markdown_label(name)
+            } else {
+                name.escape_debug().to_string()
+            };
+            println!("No activity recorded for project {label} in this period.");
+        } else {
+            println!("No activity recorded for this period.");
+        }
     }
     for (cwd, a) in groups {
         if markdown {
@@ -394,4 +491,78 @@ fn health(conn: &Connection, json: bool) -> Result<(), String> {
     }
     println!("\nUp to 10 per section. Inspect with mw explain <id> or mw contradictions list. No decisions applied.");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn s(items: &[&str]) -> Vec<String> {
+        items.iter().map(|v| (*v).to_string()).collect()
+    }
+
+    #[test]
+    fn parse_recap_args_accepts_project_in_any_order() {
+        assert_eq!(
+            parse_recap_args(&s(&["--project", "demo"])),
+            Ok(RecapOptions {
+                format: RecapFormat::Text,
+                period: RecapPeriod::Today,
+                project: Some("demo".into()),
+            })
+        );
+        assert_eq!(
+            parse_recap_args(&s(&["--json", "--week", "--project", "project:demo-old"])),
+            Ok(RecapOptions {
+                format: RecapFormat::Json,
+                period: RecapPeriod::Week,
+                project: Some("demo-old".into()),
+            })
+        );
+        assert_eq!(
+            parse_recap_args(&s(&["--project", "demo", "--yesterday", "--markdown"])),
+            Ok(RecapOptions {
+                format: RecapFormat::Markdown,
+                period: RecapPeriod::Yesterday,
+                project: Some("demo".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn parse_recap_args_rejects_missing_empty_and_duplicate_project() {
+        for bad in [
+            s(&["--project"]),
+            s(&["--project", ""]),
+            s(&["--project", "   "]),
+            s(&["--project", "project:"]),
+            s(&["--project", "--json"]),
+            s(&["--project", "--week"]),
+            s(&["--project", "demo", "--project", "demo-old"]),
+            s(&["--json", "--markdown", "--project", "demo"]),
+            s(&["--yesterday", "--week", "--project", "demo"]),
+        ] {
+            let err = parse_recap_args(&bad).expect_err(&format!("expected error for {bad:?}"));
+            assert!(err.contains("usage: mw recap"), "{err}");
+        }
+    }
+
+    #[test]
+    fn resolve_row_project_prefers_explicit_then_notes_then_repository() {
+        assert_eq!(
+            resolve_row_project(Some("demo"), Some("project:demo-old"), Some("repo")).as_deref(),
+            Some("demo")
+        );
+        assert_eq!(
+            resolve_row_project(None, Some("tag project:demo host:box"), Some("demo-old"))
+                .as_deref(),
+            Some("demo")
+        );
+        assert_eq!(
+            resolve_row_project(Some(""), Some("no tag here"), Some("demo")).as_deref(),
+            Some("demo")
+        );
+        assert_eq!(resolve_row_project(None, Some(""), Some("")), None);
+        assert_eq!(resolve_row_project(None, None, None), None);
+    }
 }
