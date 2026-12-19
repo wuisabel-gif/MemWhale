@@ -180,7 +180,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       ;;
     integrate)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor gemini delphin" -- "$cur") )
+        COMPREPLY=( $(compgen -W "claude claude-code hermes rho codex cursor gemini pi delphin" -- "$cur") )
       else
         # Path arguments and skill-only mode are shared by portable clients.
         case "${COMP_WORDS[2]}" in
@@ -224,6 +224,21 @@ compare timeline recall recipe retention contradictions recap health preview onb
             local options="--config --dry-run --check --revert --capture"
             [ "${COMP_WORDS[2]}" != gemini ] && options="$options --skill"
             COMPREPLY=( $(compgen -W "$options" -- "$cur") )
+            ;;
+          pi)
+            if [ "$prev" = --config ]; then
+              COMPREPLY=( $(compgen -f -- "$cur") )
+              return
+            fi
+            local word pi_capture=0
+            for word in "${COMP_WORDS[@]:3:COMP_CWORD-3}"; do
+              [ "$word" = --capture ] && pi_capture=1
+            done
+            if [ "$pi_capture" -eq 1 ]; then
+              COMPREPLY=( $(compgen -W "--config --dry-run --check --revert" -- "$cur") )
+            else
+              COMPREPLY=( $(compgen -W "--capture --config --dry-run --check --revert" -- "$cur") )
+            fi
             ;;
         esac
       fi

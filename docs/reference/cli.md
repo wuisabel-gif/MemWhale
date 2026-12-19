@@ -24,8 +24,11 @@ execution receipts. The base
 Codewhale MCP plugin remains hook-free; MCP access alone does not enable
 capture. There is no `mw integrate codewhale --capture` installer command.
 
-The development branch adds `mw integrate codex|cursor` with `--dry-run`,
+The development branch adds `mw integrate codex|cursor|gemini|pi` with `--dry-run`,
 `--check`, `--revert`, and optional `--config <file>` for owned MCP setup.
+`mw integrate pi --capture` also installs the embedded Pi capture extension into
+`~/.pi/agent/extensions/memorywhale.ts` (or `$PI_CODING_AGENT_DIR/extensions/`),
+refusing to overwrite or remove user-modified files.
 These are configuration checks, not proof of a running client connection.
 
 `mw integrate rho|codex|cursor --skill <local SKILL.md>` installs only an
@@ -110,8 +113,8 @@ The dashboard itself never flags, retires or removes notes.
 
 ### Choose an integration and preview its data
 
-Run `mw onboard` to look for Claude Code, Rho, Codex, Cursor, Gemini CLI
-and Hermes using local executables and configuration. An old config
+Run `mw onboard` to look for Claude Code, Rho, Codex, Cursor, Gemini CLI,
+Pi and Hermes using local executables and configuration. An old config
 directory can still trigger detection. Run only the suggested
 `mw integrate` command for a client you want to connect. Claude Code and
 Rho setup also installs capture hooks and a skill. Use `mw doctor` to
@@ -229,6 +232,7 @@ mw audit                              # inspect capture policy and retained volu
 mw integrate claude [--revert]           # install or remove Claude Code hook, skill, and MCP server
 mw integrate claude --on <host> [--revert]  # add another machine's memory as a second MCP server, over ssh
 mw integrate rho [--revert] [--http [url]] [--token secret]  # Rho hook, skill, and MCP (stdio default; --http for mw-serve POST /mcp)
+mw integrate pi [--capture] [--config FILE] [--dry-run|--check|--revert]  # Pi MCP config (--capture also installs the extension)
 mw integrate hermes                   # register mw-mcp in Hermes Agent's config
 mw integrate delphin                  # check Delphin, print `delphin --memorywhale -- claude`
 mw share 5 [-o file.html]             # write a self-contained HTML page of one item to send someone

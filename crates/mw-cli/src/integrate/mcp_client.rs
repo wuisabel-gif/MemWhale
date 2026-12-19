@@ -391,6 +391,8 @@ fn desired_entry(client: &str) -> Result<Value, String> {
         json!({"command":exe.to_str().ok_or("MCP binary path is not UTF-8")?, "args":[]});
     if client == "cursor" {
         entry["type"] = json!("stdio");
+    } else if client == "pi" {
+        entry["exposure"] = json!("direct");
     }
     if let Some(dir) = std::env::var_os("MEMORYWHALE_DATA_DIR") {
         // Anchor relative paths without changing parent/symlink filesystem semantics.
@@ -411,12 +413,14 @@ fn config_path(client: &str, explicit: Option<PathBuf>) -> Result<PathBuf, Strin
         None => {
             let home = || {
                 std::env::var_os("HOME")
+                    .filter(|p| !p.is_empty())
                     .map(PathBuf::from)
                     .or_else(dirs::home_dir)
                     .ok_or("Cannot determine home directory".to_string())
             };
             if client == "codex" {
                 std::env::var_os("CODEX_HOME")
+                    .filter(|p| !p.is_empty())
                     .map(PathBuf::from)
                     .map(Ok)
                     .unwrap_or_else(|| home().map(|p| p.join(".codex")))?
@@ -424,6 +428,14 @@ fn config_path(client: &str, explicit: Option<PathBuf>) -> Result<PathBuf, Strin
             } else if client == "gemini" {
                 // https://geminicli.com/docs/cli/tutorials/mcp-setup/
                 home()?.join(".gemini/settings.json")
+            } else if client == "pi" {
+                // https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/mcp.md
+                std::env::var_os("PI_CODING_AGENT_DIR")
+                    .filter(|p| !p.is_empty())
+                    .map(PathBuf::from)
+                    .map(Ok)
+                    .unwrap_or_else(|| home().map(|p| p.join(".pi/agent")))?
+                    .join("mcp.json")
             } else {
                 home()?.join(".cursor/mcp.json")
             }
@@ -438,6 +450,32 @@ pub(super) fn installed_command(client: &str) -> Result<Option<String>, String> 
     Ok(doc.command().map(str::to_string))
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum McpMode {
+    Install,
+    DryRun,
+    Check,
+    Revert,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum McpAction {
+    Installed,
+    Updated,
+    Unchanged,
+    Removed,
+    NothingToRemove,
+    WouldInstall,
+    WouldUpdate,
+    Checked,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct McpOutcome {
+    pub path: PathBuf,
+    pub action: McpAction,
+}
+
 pub fn cli(args: &[String]) -> Result<(), String> {
     let client = args
         .first()
@@ -445,7 +483,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         .filter(|s| matches!(*s, "codex" | "cursor" | "gemini"))
         .ok_or("Expected codex, cursor, or gemini")?;
     let mut config = None;
-    let mut mode = "install";
+    let mut mode = McpMode::Install;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -455,7 +493,9 @@ pub fn cli(args: &[String]) -> Result<(), String> {
                     args.get(i).ok_or("--config requires a file")?,
                 ));
             }
-            "--dry-run" | "--check" | "--revert" if mode == "install" => mode = args[i].as_str(),
+            "--dry-run" if mode == McpMode::Install => mode = McpMode::DryRun,
+            "--check" if mode == McpMode::Install => mode = McpMode::Check,
+            "--revert" if mode == McpMode::Install => mode = McpMode::Revert,
             _ => return Err(
                 "Usage: mw integrate codex|cursor|gemini [--config FILE] [--dry-run | --check | --revert]"
                     .into(),
@@ -463,6 +503,25 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         }
         i += 1;
     }
+    let outcome = run_client(client, config, mode)?;
+    match outcome.action {
+        McpAction::Checked => println!("MemoryWhale MCP configuration is installed (configuration only; connectivity not tested). No automatic capture or skills configured."),
+        McpAction::NothingToRemove => println!("No owned MemoryWhale MCP configuration to remove."),
+        McpAction::Unchanged => println!("Owned MemoryWhale MCP configuration matches the current executable and data-directory settings; no changes. Connectivity not tested."),
+        McpAction::WouldInstall => println!("Would install MemoryWhale MCP configuration only; no files written, no connectivity test, no automatic capture or skills."),
+        McpAction::WouldUpdate => println!("Would update the executable path in the MemoryWhale MCP configuration only; no files written, no connectivity test, no automatic capture or skills."),
+        McpAction::Removed => println!("MemoryWhale MCP configuration removed. Connectivity not tested; no automatic capture or skills configured."),
+        McpAction::Updated => println!("MemoryWhale MCP configuration updated to the current executable path. Connectivity not tested; no automatic capture or skills configured."),
+        McpAction::Installed => println!("MemoryWhale MCP configuration installed. Connectivity not tested; no automatic capture or skills configured."),
+    }
+    Ok(())
+}
+
+pub(super) fn run_client(
+    client: &str,
+    config: Option<PathBuf>,
+    mode: McpMode,
+) -> Result<McpOutcome, String> {
     let path = config_path(client, config)?;
     let journal = sidecar(&path, ".memorywhale-mcp-owner.json");
     let lock = sidecar(&path, ".memorywhale-mcp.lock");
@@ -492,7 +551,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             "An unowned MemoryWhale entry already exists; leaving configuration untouched".into(),
         );
     }
-    if mode == "--check" {
+    if mode == McpMode::Check {
         if owner.is_none() {
             return Err("MemoryWhale MCP configuration is not installed (configuration only; connectivity not tested)".into());
         }
@@ -502,14 +561,18 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         {
             return Err(format!("MemoryWhale MCP configuration points at a missing or unusable mw-mcp; run mw integrate {client} to update it"));
         }
-        println!("MemoryWhale MCP configuration is installed (configuration only; connectivity not tested). No automatic capture or skills configured.");
-        return Ok(());
+        return Ok(McpOutcome {
+            path,
+            action: McpAction::Checked,
+        });
     }
-    if mode == "--revert" && owner.is_none() {
-        println!("No owned MemoryWhale MCP configuration to remove.");
-        return Ok(());
+    if mode == McpMode::Revert && owner.is_none() {
+        return Ok(McpOutcome {
+            path,
+            action: McpAction::NothingToRemove,
+        });
     }
-    if mode == "--revert" {
+    if mode == McpMode::Revert {
         doc.update(None)?;
     } else {
         let entry = desired_entry(client).map_err(|error| {
@@ -526,28 +589,36 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         return Err("MCP configuration exceeds the supported size limit".into());
     }
     // Snapshot the reparsed serialized form: TOML table decorations normalize on output.
-    let entry = if mode == "--revert" {
+    let entry = if mode == McpMode::Revert {
         owner.as_ref().ok_or_else(err)?.entry.clone()
     } else {
         Config::parse(client, Some(&output))?
             .entry()?
             .ok_or_else(err)?
     };
-    let refresh = mode != "--revert"
+    let refresh = mode != McpMode::Revert
         && owner.is_some()
         && current
             .as_ref()
             .is_some_and(|current| only_command_differs(current, &entry));
-    if mode != "--revert" && owner.is_some() && !refresh {
+    if mode != McpMode::Revert && owner.is_some() && !refresh {
         if current.as_ref() != Some(&entry) {
             return Err(REINSTALL.into());
         }
-        println!("Owned MemoryWhale MCP configuration matches the current executable and data-directory settings; no changes. Connectivity not tested.");
-        return Ok(());
+        return Ok(McpOutcome {
+            path,
+            action: McpAction::Unchanged,
+        });
     }
-    if mode == "--dry-run" {
-        println!("Would {} MemoryWhale MCP configuration only; no files written, no connectivity test, no automatic capture or skills.", if refresh { "update the executable path in the" } else { "install" });
-        return Ok(());
+    if mode == McpMode::DryRun {
+        return Ok(McpOutcome {
+            path,
+            action: if refresh {
+                McpAction::WouldUpdate
+            } else {
+                McpAction::WouldInstall
+            },
+        });
     }
     let parent = path.parent().ok_or_else(err)?;
     safe(parent)?;
@@ -564,7 +635,7 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         atomic_tracked(&journal, &owned_bytes, &pending, journal_started)?;
         // After journaling any failure intentionally leaves pending ownership and lock.
         atomic(&path, &original, &output).map_err(|_| RECOVERY.to_string())?;
-        if mode == "--revert" {
+        if mode == McpMode::Revert {
             fs::remove_file(&journal).map_err(|_| RECOVERY.to_string())?;
         } else {
             next.state = "active".into();
@@ -577,8 +648,16 @@ pub fn cli(args: &[String]) -> Result<(), String> {
         }
         Ok(())
     })?;
-    println!("MemoryWhale MCP configuration {}. Connectivity not tested; no automatic capture or skills configured.", if mode == "--revert" { "removed" } else if refresh { "updated to the current executable path" } else { "installed" });
-    Ok(())
+    Ok(McpOutcome {
+        path,
+        action: if mode == McpMode::Revert {
+            McpAction::Removed
+        } else if refresh {
+            McpAction::Updated
+        } else {
+            McpAction::Installed
+        },
+    })
 }
 
 #[cfg(test)]
@@ -599,6 +678,9 @@ mod tests {
         let json = |cmd: &str| json!({"command": cmd, "args": [], "type": "stdio"});
         assert!(only_command_differs(&json(old), &json(new)));
         assert!(!only_command_differs(&json(new), &json(new)));
+        let pi_json = |cmd: &str| json!({"command": cmd, "args": [], "exposure": "direct"});
+        assert!(only_command_differs(&pi_json(old), &pi_json(new)));
+        assert!(!only_command_differs(&pi_json(new), &pi_json(new)));
     }
 
     #[test]

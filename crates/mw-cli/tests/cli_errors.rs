@@ -77,7 +77,7 @@ fn ask_chat_needs_a_target() {
 fn integrate_without_client_lists_all_clients_including_gemini() {
     mw_fails(
         &["integrate"],
-        "usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)",
+        "usage: mw integrate claude|rho|codex|cursor|gemini|pi|hermes|delphin (see mw --help)",
     );
 }
 
@@ -85,7 +85,7 @@ fn integrate_without_client_lists_all_clients_including_gemini() {
 fn integrate_unknown_client_lists_all_clients_including_gemini() {
     mw_fails(
         &["integrate", "unknown"],
-        "unsupported integration \"unknown\"; usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)",
+        "unsupported integration \"unknown\"; usage: mw integrate claude|rho|codex|cursor|gemini|pi|hermes|delphin (see mw --help)",
     );
 }
 

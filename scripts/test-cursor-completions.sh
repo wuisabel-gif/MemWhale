@@ -32,7 +32,7 @@ lacks() {
 }
 
 complete_words _mw_complete mw integrate ''
-for client in claude claude-code rho hermes codex cursor gemini delphin; do has "$client"; done
+for client in claude claude-code rho hermes codex cursor gemini pi delphin; do has "$client"; done
 complete_words _mw_complete mw integrate del
 has delphin
 complete_words _mw_complete mw integrate delphin ''
@@ -47,6 +47,14 @@ done
 complete_words _mw_complete mw integrate gemini ''
 for flag in --config --capture --dry-run --check --revert; do has "$flag"; done
 lacks --skill
+complete_words _mw_complete mw integrate pi ''
+for flag in --config --capture --dry-run --check --revert; do has "$flag"; done
+lacks --skill
+complete_words _mw_complete mw integrate pi --capture ''
+for flag in --config --dry-run --check --revert; do has "$flag"; done
+for flag in --skill --hooks-file --capture; do lacks "$flag"; done
+complete_words _mw_complete mw integrate pi --config linux/man/mw-rem
+has linux/man/mw-remember.1
 for client in cursor codex gemini; do
   complete_words _mw_complete mw integrate "$client" --capture ''
   for flag in --hooks-file --dry-run --check --revert; do has "$flag"; done
