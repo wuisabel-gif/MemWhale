@@ -114,7 +114,34 @@ _mw() {
       fi
       ;;
     recap)
-      _arguments '(--week)--yesterday[previous local day]' '(--yesterday)--week[last seven local dates]'
+      () {
+        local curcontext="${curcontext:-:::}"
+        curcontext="${curcontext%:*:*}:mw-recap:"
+        local tok='' current_word="${words[CURRENT]}"
+        local -i has_date=0 has_format=0
+        local -a specs=()
+        if (( CURRENT > 3 )); then
+          for tok in "${(@)words[3,CURRENT-1]}"; do
+            case "$tok" in
+              --yesterday|--week) has_date=1 ;;
+              --json|--markdown) has_format=1 ;;
+            esac
+          done
+        fi
+        (( has_date )) || specs+=(
+          '--yesterday[previous local day]'
+          '--week[last seven local dates]'
+        )
+        (( has_format )) || specs+=(
+          '--json[emit machine-readable results]'
+        )
+        (( ${#specs} )) || return 1
+        local -a words
+        local -i CURRENT
+        words=(recap "$current_word")
+        CURRENT=2
+        _arguments "${specs[@]}"
+      }
       ;;
     health)
       _arguments '--json[emit machine-readable results]'

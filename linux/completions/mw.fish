@@ -270,9 +270,18 @@ complete -c mw -f -n '__mw_search' -a 'after:' -d 'after YYYY-MM-DD'
 complete -c mw -f -n '__mw_search' -a 'before:' -d 'before YYYY-MM-DD'
 complete -c mw -f -n '__mw_search' -a 'limit:' -d 'result limit'
 
-# `mw recap` takes only one date option: offer neither once one is typed.
+# `mw recap` takes at most one date option and one format option.
+function __mw_is_recap
+    set -l cmd (commandline -opc)
+    test (count $cmd) -ge 2; and test "$cmd[2]" = recap
+end
+complete -c mw -n '__mw_is_recap' -f
 complete -c mw -n '__fish_seen_subcommand_from recap; and not __fish_seen_argument -l yesterday -l week' -l yesterday -d 'previous local day'
 complete -c mw -n '__fish_seen_subcommand_from recap; and not __fish_seen_argument -l yesterday -l week' -l week -d 'last seven local dates'
+complete -c mw -n '__mw_is_recap; and not __fish_seen_argument -l json -l markdown' -l json -d 'emit machine-readable results'
+complete -c mw -n '__mw_is_recap; and not string length -q -- (commandline -ct); and not __fish_seen_argument -l yesterday -l week' -f -a "'--yesterday'" -d 'previous local day'
+complete -c mw -n '__mw_is_recap; and not string length -q -- (commandline -ct); and not __fish_seen_argument -l yesterday -l week' -f -a "'--week'" -d 'last seven local dates'
+complete -c mw -n '__mw_is_recap; and not string length -q -- (commandline -ct); and not __fish_seen_argument -l json -l markdown' -f -a "'--json'" -d 'emit machine-readable results'
 complete -c mw -n '__fish_seen_subcommand_from health' -l json -d 'emit machine-readable results'
 complete -c mw -n '__fish_seen_subcommand_from onboard; and not __fish_seen_argument -l json' -l json -d 'emit machine-readable results'
 complete -c mw -f -n '__fish_seen_subcommand_from preview; and __mw_no_sub_of get_context recent_errors search_memory similar_failures stats' -a 'get_context recent_errors search_memory similar_failures stats'

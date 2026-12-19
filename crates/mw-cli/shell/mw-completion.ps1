@@ -16,9 +16,26 @@ compare timeline recall recipe retention contradictions recap health preview onb
 
     if ($before.Count -eq 1) {
         $choices = $commands
+    } elseif ($before.Count -ge 2 -and $before[1].Extent.Text -eq 'recap') {
+        $dateUsed = $false
+        $formatUsed = $false
+        for ($i = 2; $i -lt $before.Count; $i++) {
+            $arg = $before[$i].Extent.Text
+            if ($arg -eq '--yesterday' -or $arg -eq '--week') {
+                $dateUsed = $true
+            } elseif ($arg -eq '--json' -or $arg -eq '--markdown') {
+                $formatUsed = $true
+            }
+        }
+        $choices = @()
+        if (-not $dateUsed) {
+            $choices += '--yesterday', '--week'
+        }
+        if (-not $formatUsed) {
+            $choices += '--json'
+        }
     } elseif ($before.Count -eq 2) {
         $choices = switch ($before[1].Extent.Text) {
-            'recap'     { '--yesterday', '--week' }
             'health'    { '--json' }
             'onboard'   { '--json' }
             'preview'   { 'get_context', 'recent_errors', 'search_memory', 'similar_failures', 'stats' }

@@ -24,3 +24,18 @@ foreach ($name in 'powershell','pwsh','cmd') {
     Assert-MwSuggestion 'mw hooks install ' $name
     Assert-MwSuggestion 'mw --shell ' $name
 }
+Assert-MwSuggestion 'mw recap ' '--json'
+Assert-MwSuggestion 'mw recap --j' '--json'
+Assert-MwSuggestion 'mw recap --week ' '--json'
+Assert-MwSuggestion 'mw recap --yesterday ' '--json'
+Assert-MwSuggestion 'mw recap --week --j' '--json'
+Assert-MwSuggestion 'mw recap --json ' '--yesterday'
+Assert-MwSuggestion 'mw recap --json ' '--week'
+Assert-MwSuggestion 'mw recap --json --w' '--week'
+Assert-MwSuggestion 'mw recap --json --y' '--yesterday'
+$afterRecapJson = (TabExpansion2 'mw recap --json ' 16).CompletionMatches.CompletionText
+if ($afterRecapJson -contains '--json') { throw "Unexpected --json after 'mw recap --json '" }
+$afterRecapMarkdown = (TabExpansion2 'mw recap --markdown ' 20).CompletionMatches.CompletionText
+if ($afterRecapMarkdown -contains '--json') { throw "Unexpected --json after 'mw recap --markdown '" }
+$afterRecapWeekJson = (TabExpansion2 'mw recap --week --json ' 23).CompletionMatches.CompletionText
+if ($afterRecapWeekJson -contains '--json' -or $afterRecapWeekJson -contains '--week' -or $afterRecapWeekJson -contains '--yesterday') { throw "Unexpected recap flag after 'mw recap --week --json '" }
