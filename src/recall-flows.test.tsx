@@ -116,6 +116,40 @@ describe("Search page", () => {
     await waitFor(() => expect(invoke).toHaveBeenLastCalledWith("search", { query: "npm", limit: 20 }));
   });
 
+  it("keeps announcing a pending search when an older request finishes first", async () => {
+    const user = userEvent.setup();
+    const pending = new Map<string, (hits: SearchHit[]) => void>();
+    invoke.mockImplementation((command: string, args?: { query?: string }) => {
+      if (command === "overview") return Promise.resolve(overview);
+      if (command === "list_runs") return Promise.resolve(noRuns);
+      if (command === "recall_history") return Promise.resolve([]);
+      if (command === "search" && args?.query) {
+        const query = args.query;
+        return new Promise<SearchHit[]>((resolve) => pending.set(query, resolve));
+      }
+      return Promise.reject(new Error(command));
+    });
+
+    render(<App />);
+    goTo("Search");
+    await user.type(searchField(), "  ");
+    expect(screen.getByText(/Ask your memory/)).toBeTruthy();
+    expect(screen.queryByText(/Searching/)).toBeNull();
+    await user.clear(searchField());
+    await user.type(searchField(), "link");
+    await waitFor(() => expect(pending.has("link")).toBe(true));
+    expect(screen.getByRole("status").textContent).toMatch(/Searching/);
+    expect(screen.queryByText(/Ask your memory/)).toBeNull();
+    await user.type(searchField(), "er");
+    await waitFor(() => expect(pending.has("linker")).toBe(true));
+    await act(async () => pending.get("link")!([]));
+    expect(screen.queryByText(/Nothing matches/)).toBeNull();
+    expect(screen.getByRole("status").textContent).toMatch(/Searching/);
+    await act(async () => pending.get("linker")!([]));
+    expect(screen.getByText(/Nothing matches/)).toBeTruthy();
+    expect(screen.queryByText(/Searching/)).toBeNull();
+  });
+
   it("ignores a late unfiltered response after selecting a source", async () => {
     const user = userEvent.setup();
     let finish!: (hits: SearchHit[]) => void;
@@ -221,6 +255,7 @@ describe("Search page", () => {
     // A new query typed over the old one; its request fails.
     await user.type(searchField(), "x");
     expect(await screen.findByText(/index unavailable/)).toBeTruthy();
+    expect(screen.queryByText(/Searching/)).toBeNull();
     expect(screen.queryByText(/linker `cc` not found/)).toBeNull();
 
     await user.clear(searchField());
@@ -289,6 +324,7 @@ describe("Search page", () => {
     await user.type(searchField(), "slow");
     await waitFor(() => expect(resolveDelayed).not.toBeNull());
     await user.click(screen.getByRole("button", { name: "Clear search" }));
+    expect(screen.queryByText(/Searching/)).toBeNull();
     await act(async () => {
       resolveDelayed!([commandHit]);
     });
