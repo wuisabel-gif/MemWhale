@@ -181,6 +181,7 @@ fn capture_install_idempotent_reinstall_upgrade_and_revert() {
     assert!(ok(sb.run(&["--capture", "--dry-run"])).contains("would write"));
     assert!(!sb.pi_dir().exists());
 
+    fs::create_dir_all(sb.pi_dir().join("extensions")).unwrap();
     let out = ok(sb.run(&["--capture"]));
     assert!(out.contains("mcp:") && out.contains("extension:"), "{out}");
     assert_eq!(
@@ -224,6 +225,7 @@ fn capture_install_idempotent_reinstall_upgrade_and_revert() {
     );
     assert!(ok(sb.run(&["--revert"])).contains("removed"));
     assert!(!sb.ext_path().exists() && !sb.ext_owner().exists() && !sb.mcp_owner().exists());
+    assert!(sb.pi_dir().join("extensions").is_dir());
     let after: Value = serde_json::from_slice(&fs::read(sb.mcp_path()).unwrap()).unwrap();
     assert!(after["mcpServers"].get("memorywhale").is_none());
 }
@@ -367,4 +369,15 @@ fn rejects_symlink_extension_and_ancestor_without_touching_target() {
     symlink(&linked_dir, sb.ext_path().parent().unwrap()).unwrap();
     bad(sb.run(&["--capture"]));
     assert!(!linked_dir.join("memorywhale.ts").exists());
+}
+
+#[test]
+fn interrupted_extension_revert_leaves_mcp_untouched() {
+    let sb = Sandbox::new();
+    ok(sb.run(&["--capture"]));
+    let before = fs::read(sb.mcp_path()).unwrap();
+    fs::write(sb.ext_owner(), "incomplete").unwrap();
+    assert!(bad(sb.run(&["--revert"])).contains("recovery"));
+    assert_eq!(fs::read(sb.mcp_path()).unwrap(), before);
+    assert!(sb.mcp_owner().is_file() && sb.ext_path().is_file());
 }

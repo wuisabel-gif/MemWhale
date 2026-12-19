@@ -278,9 +278,6 @@ impl ExtSnapshot {
                     fs::remove_file(&self.path).map_err(|_| EXT_RECOVERY.to_string())?;
                     fs::remove_file(&self.journal).map_err(|_| EXT_RECOVERY.to_string())
                 })?;
-                if let Some(ext_dir) = self.path.parent() {
-                    let _ = fs::remove_dir(ext_dir);
-                }
                 Ok(Some(format!("removed {p}")))
             }
         }
@@ -329,7 +326,16 @@ pub fn cli(args: &[String]) -> Result<(), String> {
                 None
             };
             let mcp = mcp_client::run_client("pi", parsed.config, McpMode::Install)?;
-            let ext = ext_snap.as_ref().map(ExtSnapshot::install).transpose()?;
+            let ext = ext_snap
+                .as_ref()
+                .map(ExtSnapshot::install)
+                .transpose()
+                .map_err(|err| {
+                    format!(
+                        "MCP: {}. Pi extension install failed: {err}",
+                        describe_mcp(&mcp)
+                    )
+                })?;
             let header = if ext.is_some() {
                 "MemoryWhale installed for Pi."
             } else {
@@ -381,13 +387,23 @@ pub fn cli(args: &[String]) -> Result<(), String> {
             );
         }
         McpMode::Revert => {
-            let custom_config = parsed.config.is_some();
+            let snapshot = parsed
+                .config
+                .is_none()
+                .then(ExtSnapshot::load)
+                .transpose()?;
             let mcp = mcp_client::run_client("pi", parsed.config, McpMode::Revert)?;
-            let ext = if custom_config {
-                None
-            } else {
-                ExtSnapshot::load()?.revert()?
-            };
+            let ext = snapshot
+                .as_ref()
+                .map(ExtSnapshot::revert)
+                .transpose()
+                .map_err(|err| {
+                    format!(
+                        "MCP: {}. Pi extension revert failed: {err}",
+                        describe_mcp(&mcp)
+                    )
+                })?
+                .flatten();
             print_summary(
                 "MemoryWhale reverted for Pi.",
                 Some(&mcp),
