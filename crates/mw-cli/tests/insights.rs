@@ -136,6 +136,7 @@ fn onboard_json(store: &Store) -> Value {
         .cmd(env!("CARGO_BIN_EXE_mw"))
         .env("PATH", &path)
         .env_remove("HERMES_HOME")
+        .env_remove("PI_CODING_AGENT_DIR")
         .args(["onboard", "--json"])
         .output()
         .unwrap();

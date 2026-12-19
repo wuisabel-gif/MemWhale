@@ -32,6 +32,11 @@ class PiAssets(unittest.TestCase):
         self.assertEqual(sources, ['integrations/pi/extension/memorywhale.ts'])
         self.assertTrue((ROOT / sources[0]).is_file())
 
+    def test_embedded_extension_matches_shipped_source(self):
+        shipped = (GUIDE / 'extension/memorywhale.ts').read_text(encoding='utf-8')
+        embedded = (ROOT / 'crates/mw-cli/integrate/pi/memorywhale.ts').read_text(encoding='utf-8')
+        self.assertEqual(embedded, shipped)
+
 
 if __name__ == '__main__':
     unittest.main()

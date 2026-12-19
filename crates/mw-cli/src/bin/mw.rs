@@ -571,6 +571,7 @@ fn print_help() {
          mw integrate cursor --capture [--hooks-file <file>] [--dry-run|--check|--revert]  opt-in local Shell capture only\n\
          mw integrate codex --capture [--hooks-file <file>] [--dry-run|--check|--revert]  opt-in local Bash capture only\n\
          mw integrate gemini --capture [--hooks-file <file>] [--dry-run|--check|--revert]  opt-in local shell capture only\n\
+         mw integrate pi [--capture] [--config <file>] [--dry-run|--check|--revert]  configure Pi MCP memory access (--capture also installs the extension)\n\
          mw integrate <rho|codex|cursor> --skill <SKILL.md> [--skills-dir <dir>] [--revert|--check|--dry-run]  optional local skill only\n\
          mw integrate hermes       register mw-mcp in Hermes Agent's config\n\
          mw integrate delphin      check Delphin and print the command that records its turns here\n\
@@ -584,9 +585,12 @@ fn print_help() {
 }
 
 const INTEGRATE_USAGE: &str =
-    "usage: mw integrate claude|rho|codex|cursor|gemini|hermes|delphin (see mw --help)";
+    "usage: mw integrate claude|rho|codex|cursor|gemini|pi|hermes|delphin (see mw --help)";
 
 fn integrate_cmd(args: &[String]) -> Result<(), String> {
+    if args.first().map(String::as_str) == Some("pi") {
+        return memorywhale_cli::integrate::pi::cli(&args[1..]);
+    }
     let capture_client = args
         .first()
         .filter(|client| matches!(client.as_str(), "cursor" | "codex" | "gemini"));

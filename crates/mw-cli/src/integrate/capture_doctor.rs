@@ -31,7 +31,7 @@ pub(crate) fn doctor_report(
     )
 }
 
-fn mcp_status(command: Result<Option<String>, String>, stdio_ok: bool) -> McpStatus {
+pub(super) fn mcp_status(command: Result<Option<String>, String>, stdio_ok: bool) -> McpStatus {
     match command {
         Err(_) => McpStatus::Unreadable,
         Ok(None) => McpStatus::NotConfigured,

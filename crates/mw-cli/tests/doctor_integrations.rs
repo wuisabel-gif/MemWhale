@@ -23,6 +23,7 @@ fn doctor(home: &std::path::Path, claude: &std::path::Path, rho: &std::path::Pat
         .env("HOME", home)
         .env("CLAUDE_CONFIG_DIR", claude)
         .env("RHO_HOME", rho)
+        .env_remove("PI_CODING_AGENT_DIR")
         .env("MEMORYWHALE_DATA_DIR", data)
         .env("PATH", "");
     cmd
@@ -121,6 +122,7 @@ fn doctor_reports_not_detected_when_client_configs_are_absent() {
         .env("MEMORYWHALE_DATA_DIR", &data)
         .env_remove("CLAUDE_CONFIG_DIR")
         .env_remove("RHO_HOME")
+        .env_remove("PI_CODING_AGENT_DIR")
         .env("PATH", "")
         .output()
         .expect("run mw doctor");
@@ -153,6 +155,7 @@ fn doctor_ignores_empty_claude_config_dir() {
         .env("MEMORYWHALE_DATA_DIR", &data)
         .env("CLAUDE_CONFIG_DIR", "")
         .env_remove("RHO_HOME")
+        .env_remove("PI_CODING_AGENT_DIR")
         .env("PATH", "")
         .output()
         .expect("run mw doctor");

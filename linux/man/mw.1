@@ -47,6 +47,12 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .IR file ]
 .RB [ --dry-run | --check | --revert ]
 .br
+.B mw integrate pi
+.RB [ --capture ]
+.RB [ --config
+.IR file ]
+.RB [ --dry-run | --check | --revert ]
+.br
 .B mw integrate rho|codex|cursor --skill
 .I SKILL.md
 .RB [ --skills-dir
@@ -317,6 +323,24 @@ This installs a hook configuration only; the client must still trust/load the
 hook (for Codex, confirm with
 .BR /hooks ),
 and live capture is not verified by install, check, or dry-run.
+.TP
+.B mw integrate pi [--capture] [--config file] [--dry-run|--check|--revert]
+Configure MemoryWhale MCP access in Pi's
+.I ~/.pi/agent/mcp.json
+(or
+.IR $PI_CODING_AGENT_DIR/mcp.json ),
+preserving other
+.B mcpServers
+entries. Adding
+.B --capture
+also installs the embedded Pi capture extension into
+.I extensions/memorywhale.ts
+under the same directory.
+.B --revert
+removes the owned MCP entry and any unmodified installed copy of the extension
+(or only the extension when combined with
+.BR --capture ),
+never overwriting or deleting user-modified files.
 .TP
 .B mw integrate rho|codex|cursor --skill SKILL.md [--skills-dir directory] [--dry-run|--check|--revert]
 Install an explicitly supplied local skill only; MCP and capture configuration
@@ -643,7 +667,7 @@ mw health --json
 .RE
 .TP
 .B mw onboard [--json]
-Look for Claude Code, Rho, Codex, Cursor, Gemini CLI and Hermes using local
+Look for Claude Code, Rho, Codex, Cursor, Gemini CLI, Pi and Hermes using local
 executables and configuration. An old config directory can trigger detection.
 For clients with a verified MemoryWhale MCP configuration, suggest
 .BR "mw doctor" .

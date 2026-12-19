@@ -9,12 +9,13 @@ pub mod claude;
 pub mod hermes;
 pub mod hook_capture;
 pub mod mcp_client;
+pub mod pi;
 pub mod portable;
 pub mod rho;
 
 pub(crate) const SKILL: &str = include_str!("../../integrate/SKILL.md");
 
-/// Claude Code, Rho, Codex, Cursor, and Gemini CLI integration status for
+/// Claude Code, Rho, Codex, Cursor, Gemini CLI, and Pi integration status for
 /// `mw doctor`, with what the database shows each client actually captured
 /// when `conn` is available.
 pub fn render_doctor_reports(mcp_stdio_ok: bool, conn: Option<&rusqlite::Connection>) -> String {
@@ -91,6 +92,7 @@ fn inspect_clients(mcp_stdio_ok: bool) -> Vec<report::IntegrationReport> {
             ".gemini",
             mcp_stdio_ok,
         ),
+        pi::doctor_report(mcp_stdio_ok),
     ]
 }
 

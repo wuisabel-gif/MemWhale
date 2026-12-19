@@ -52,6 +52,12 @@ command's output. Set `MEMORYWHALE_HOOK_FEEDBACK=0` to record silently.
 Used by `mw integrate rho` and `mw doctor` to locate Rho configuration. Without
 it, those commands use `~/.rho/`.
 
+## `PI_CODING_AGENT_DIR`
+
+Used by `mw integrate pi`, `mw doctor`, and `mw onboard` to locate Pi
+configuration (`mcp.json` and `extensions/memorywhale.ts`). Without it, those
+commands use `~/.pi/agent/`.
+
 Additional command-specific variables are documented beside their commands in
 the [CLI reference](cli.md).
 

@@ -325,10 +325,18 @@ _mw() {
               '(--dry-run --check)--revert[remove the owned MCP registration]'
           fi
           ;;
+        pi)
+          _arguments \
+            '--capture[also install the Pi capture extension]' \
+            '--config[MCP configuration file]:file:_files' \
+            '(--check --revert)--dry-run[preview without writing]' \
+            '(--dry-run --revert)--check[check the installed integration]' \
+            '(--dry-run --check)--revert[remove what was installed]'
+          ;;
         hermes) ;;
       esac
       if (( CURRENT == 3 )); then
-        _values 'target' claude claude-code hermes rho codex cursor gemini delphin
+        _values 'target' claude claude-code hermes rho codex cursor gemini pi delphin
       fi
       ;;
     sync-mempalace)

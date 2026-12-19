@@ -128,6 +128,7 @@ impl Observed {
                     "gemini" => "approve the hook when Gemini CLI asks",
                     "claude" => "restart Claude Code and run a command",
                     "cursor" => "restart Cursor and run a command",
+                    "pi" => "restart Pi or run /reload, then run a command",
                     _ => "restart the client and run a command",
                 }
             ),

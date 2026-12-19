@@ -31,7 +31,21 @@ Pi's default `codemode` exposure and `direct` exposure.
 
 ### Give Pi access to memory
 
-Add the MemoryWhale MCP server with Pi's own command, then check it:
+Add the MemoryWhale MCP server to `~/.pi/agent/mcp.json` (or
+`$PI_CODING_AGENT_DIR/mcp.json`) with `mw integrate`:
+
+```bash
+mw integrate pi            # add MemoryWhale MCP to ~/.pi/agent/mcp.json
+mw integrate pi --check    # confirm it is installed
+```
+
+`--dry-run` shows what would change without writing, `--revert` removes only
+what MemoryWhale installed (never overwriting or deleting a file you changed),
+and `--config PATH` edits another `mcp.json` file (such as a project's
+`.pi/mcp.json`). Other `mcpServers` entries are preserved. For a non-default
+store, set `MEMORYWHALE_DATA_DIR` when running `mw integrate pi`.
+
+To configure it with Pi's own command instead, run:
 
 ```bash
 pi mcp add memorywhale --exposure direct -- "$(command -v mw-mcp)"
@@ -45,11 +59,12 @@ pi mcp list
 new Pi session, or run `/reload` in an open one. For a store other than the
 default, add `--env MEMORYWHALE_DATA_DIR=/path/to/store` before the `--`.
 
-`--exposure direct` declares the six tools to the model like built-in tools,
-as `mcp__memorywhale__search_memory` and so on. Without it Pi uses its default
-`codemode` exposure: the tools are not declared, and the model reaches them by
-writing a short script for Pi's `codemode` tool. Both were verified. Six tools
-is a small set, so `direct` is the simpler choice.
+`mw integrate pi` sets `"exposure": "direct"`, which declares the six tools to
+the model like built-in tools, as `mcp__memorywhale__search_memory` and so on.
+Without `--exposure direct`, Pi uses its default `codemode` exposure: the tools
+are not declared, and the model reaches them by writing a short script for Pi's
+`codemode` tool. Both were verified. Six tools is a small set, so `direct` is
+the simpler choice.
 
 ### Use the CLI instead
 
@@ -71,7 +86,16 @@ MEMORYWHALE_DATA_DIR=/path/to/store mw context --last-error
 
 ### Capture Pi's commands
 
-Copy the extension into Pi's global extensions folder:
+Install both MCP access and the embedded capture extension into
+`~/.pi/agent/extensions/memorywhale.ts` (or
+`$PI_CODING_AGENT_DIR/extensions/memorywhale.ts`):
+
+```bash
+mw integrate pi --capture            # configure MCP and install the extension
+mw integrate pi --capture --check    # confirm MCP and extension are installed
+```
+
+To install the extension manually instead, copy it into Pi's global extensions folder:
 
 ```bash
 mkdir -p ~/.pi/agent/extensions && cp /path/to/MemWhale/integrations/pi/extension/memorywhale.ts ~/.pi/agent/extensions/
@@ -120,6 +144,8 @@ Verify the MemoryWhale side independently:
 
 ```bash
 command -v mw
+mw integrate pi --check
+mw integrate pi --capture --check
 mw doctor
 mw context --last-error
 ```
@@ -132,8 +158,8 @@ checks the MCP connection; the six tools are described in the canonical
 
 | Capability | Available |
 | --- | --- |
-| MCP memory access | Yes, through Pi's built-in MCP support (`pi mcp add`) |
-| Automatic execution capture | Yes, opt-in extension; exit codes recorded |
+| MCP memory access | Yes (`mw integrate pi` or `pi mcp add`) |
+| Automatic execution capture | Yes, opt-in extension (`mw integrate pi --capture`); exit codes recorded |
 | Stop before a command runs | Yes, same extension; once per command, from a saved lesson |
 | Memory-use guidance | Yes, through a Pi project instruction or extension |
 
@@ -170,7 +196,6 @@ python3 scripts/verify-pi.py --pi "$(command -v pi)" --bin-dir /path/to/memorywh
   path was not exercised through Pi.
 - An extension that registers `/mcp`, such as `pi-mcp-adapter`, replaces Pi's
   built-in MCP support, and Pi then does not read `mcp.json`.
-- There is no `mw integrate pi` installer.
 - Pi gets the stop only. The pre-run note about a past failure with a known
   fix, which Claude Code and Codex receive, is not made for Pi: its extension
   API can block a call but cannot hand the model a note before it.
@@ -194,8 +219,14 @@ python3 scripts/verify-pi.py --pi "$(command -v pi)" --bin-dir /path/to/memorywh
 
 ## Uninstall
 
-Remove the MCP server with `pi mcp remove memorywhale`. Delete
-`~/.pi/agent/extensions/memorywhale.ts` (or the project copy) and remove any
-Pi-specific instruction you added. This does not delete
-the MemoryWhale database; use the documented `mw rm` or retention commands for
-data lifecycle operations.
+Run `mw integrate pi --revert` to remove the owned `memorywhale` entry from
+`mcp.json` and remove an unmodified installed copy of
+`~/.pi/agent/extensions/memorywhale.ts` (if you modified the extension,
+`--revert` leaves it untouched). To remove only the extension while keeping MCP
+configured, run `mw integrate pi --capture --revert`.
+
+If you set Pi up manually instead, remove the MCP server with
+`pi mcp remove memorywhale`, delete `~/.pi/agent/extensions/memorywhale.ts` (or
+the project copy), and remove any Pi-specific instruction you added. This does
+not delete the MemoryWhale database; use the documented `mw rm` or retention
+commands for data lifecycle operations.
