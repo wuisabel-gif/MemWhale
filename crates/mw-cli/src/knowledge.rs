@@ -1476,15 +1476,22 @@ pub fn import_messages(
     Ok(())
 }
 
+/// Only the immediate files of an unpacked export, without reading their contents.
+fn conversation_files(dir: &Path) -> impl Iterator<Item = PathBuf> {
+    std::fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter(|entry| is_conversations_entry(&entry.file_name().to_string_lossy()))
+        .map(|entry| entry.path())
+        .filter(|path| path.is_file())
+}
+
 /// Conversation documents from an unpacked folder or a plain JSON file.
 fn export_documents(path: &Path) -> Vec<String> {
     if path.is_dir() {
-        return std::fs::read_dir(path)
-            .into_iter()
-            .flatten()
-            .filter_map(Result::ok)
-            .filter(|entry| is_conversations_entry(&entry.file_name().to_string_lossy()))
-            .filter_map(|entry| std::fs::read_to_string(entry.path()).ok())
+        return conversation_files(path)
+            .filter_map(|file| std::fs::read_to_string(file).ok())
             .collect();
     }
     std::fs::read_to_string(path).into_iter().collect()
@@ -1691,7 +1698,7 @@ fn import_paths_with<P: AsRef<Path>, F: FnMut(&Path) -> String>(
 /// Import one file or folder: a Claude Code or Codex transcript (`.jsonl`,
 /// or a compressed Codex rollout as `.jsonl.zst`), a Claude Code memory file
 /// (`.md`), a Waku Agent home (the folder, or its `state.db`), or a ChatGPT
-/// or Claude chat export (`.zip`, its folder, or `conversations.json`).
+/// or Claude chat export (`.zip`, its folder, or a `conversations*.json` file).
 /// Which one it is comes from what the file holds.
 pub fn import_path(
     conn: &Connection,
@@ -1767,8 +1774,8 @@ pub fn home() -> Option<PathBuf> {
 }
 
 /// Every conversation source on this machine, under `home`: Claude Code
-/// transcripts and memory files, Codex sessions, and chat exports in the downloads folder (a
-/// `.zip` that lists `conversations.json`, or a folder that holds it).
+/// transcripts and memory files, Codex sessions, and chat exports in Downloads
+/// (a `.zip` or an unpacked folder containing `conversations*.json`).
 pub fn discover(home: &Path) -> Vec<PathBuf> {
     fn jsonl_under(dir: &Path, depth: usize, out: &mut Vec<PathBuf>) {
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
@@ -1825,7 +1832,7 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
     {
         let path = entry.path();
         let is_export = if path.is_dir() {
-            path.join("conversations.json").is_file()
+            conversation_files(&path).next().is_some()
         } else {
             is_zip(&path)
                 && open_zip(&path).is_some_and(|archive| {
@@ -1843,10 +1850,14 @@ pub fn discover(home: &Path) -> Vec<PathBuf> {
 }
 
 /// A discovered ChatGPT or Claude chat export: a `.zip`, or a folder that
-/// holds `conversations.json`. Transcripts (plain or `.jsonl.zst`), memory
+/// holds `conversations*.json`. Transcripts (plain or `.jsonl.zst`), memory
 /// files, and a Waku home are not exports.
 pub fn is_chat_export(path: &Path) -> bool {
-    is_zip(path) || path.join("conversations.json").is_file()
+    if path.is_dir() {
+        conversation_files(path).next().is_some()
+    } else {
+        is_zip(path)
+    }
 }
 
 /// A `.zip` by extension, in any letter case (`export.ZIP`, `export.Zip`).
@@ -2505,6 +2516,95 @@ mod tests {
             (stack.kind.as_str(), stack.project.as_deref()),
             ("project", Some("alpha"))
         );
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn unpacked_exports_are_discovered_once_and_import_all_conversation_files() {
+        let home = std::env::temp_dir().join(format!("mw-unpacked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let downloads = home.join("Downloads");
+        let first = r#"[{"uuid":"a","chat_messages":[{"sender":"human","text":"I prefer short commit messages."}]}]"#;
+        let second = r#"[{"uuid":"b","chat_messages":[{"sender":"human","text":"I work at a robotics lab."}]}]"#;
+        // The same conversations*.json rule as ZIP entries, including nonnumeric suffixes.
+        let exports: &[(&str, &[&str])] = &[
+            ("dash", &["conversations-.json"]),
+            ("mixed", &["conversations.json", "conversations-001.json"]),
+            (
+                "multiple",
+                &["conversations-001.json", "conversations-002.json"],
+            ),
+            ("numbered", &["conversations-001.json"]),
+            ("single", &["conversations.json"]),
+            ("suffix", &["conversations-foo.json"]),
+        ];
+        for (folder, names) in exports {
+            let dir = downloads.join(folder);
+            std::fs::create_dir_all(&dir).unwrap();
+            for (name, document) in names.iter().zip([first, second]) {
+                std::fs::write(dir.join(name), document).unwrap();
+            }
+        }
+        std::fs::write(downloads.join("multiple/other.json"), "invalid").unwrap();
+        let ignored = [
+            "conversations.json",
+            "conversations-001.json",
+            "unrelated",
+            "nested",
+            "directories",
+            "directories/conversations.json",
+            "directories/conversations-001.json",
+        ];
+        for folder in ignored {
+            std::fs::create_dir_all(downloads.join(folder)).unwrap();
+        }
+        std::fs::write(downloads.join("unrelated/other.json"), "[]").unwrap();
+        std::fs::create_dir(downloads.join("nested/inner")).unwrap();
+        std::fs::write(downloads.join("nested/inner/conversations-001.json"), "[]").unwrap();
+
+        let found: Vec<_> = discover(&home)
+            .into_iter()
+            .filter(|path| path.starts_with(&downloads))
+            .collect();
+        let expected: Vec<_> = exports.iter().map(|(dir, _)| downloads.join(dir)).collect();
+        assert_eq!(found, expected);
+        for (path, (_, names)) in found.iter().zip(exports) {
+            assert!(is_chat_export(path));
+            let mut report = ImportReport::default();
+            import_path(&store(), path, &mut report).unwrap();
+            assert_eq!(report.proposed_total(), names.len());
+            assert_eq!(report.unreadable, 0);
+        }
+        for folder in ignored {
+            let path = downloads.join(folder);
+            assert!(!is_chat_export(&path));
+            assert!(export_documents(&path).is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&home);
+    }
+
+    #[test]
+    fn loose_conversation_files_are_only_imported_by_path() {
+        let home = std::env::temp_dir().join(format!("mw-loose-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&home);
+        let downloads = home.join("Downloads");
+        std::fs::create_dir_all(&downloads).unwrap();
+        for name in ["conversations.json", "conversations-001.json"] {
+            let path = downloads.join(name);
+            std::fs::write(
+                &path,
+                r#"[{"uuid":"a","chat_messages":[{"sender":"human","text":"I prefer short commit messages."}]}]"#,
+            )
+            .unwrap();
+            assert!(!is_chat_export(&path));
+            let mut report = ImportReport::default();
+            import_path(&store(), &path, &mut report).unwrap();
+            assert_eq!(report.proposed_total(), 1);
+            assert_eq!(report.unreadable, 0);
+        }
+        assert!(!discover(&home)
+            .iter()
+            .any(|path| path.starts_with(&downloads)));
         let _ = std::fs::remove_dir_all(&home);
     }
 
