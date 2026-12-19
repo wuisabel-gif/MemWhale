@@ -33,10 +33,27 @@ compare timeline recall recipe retention contradictions recap health preview onb
       esac
       ;;
     recap|health|preview|onboard)
-      if [ "$COMP_CWORD" -eq 2 ]; then
+      if [ "${COMP_WORDS[1]}" = "recap" ] && [ "$COMP_CWORD" -ge 2 ]; then
+        local options=""
+        local i date_used=0 format_used=0
+        for ((i = 2; i < COMP_CWORD; i++)); do
+          case "${COMP_WORDS[i]}" in
+            --yesterday|--week) date_used=1 ;;
+            --json|--markdown) format_used=1 ;;
+          esac
+        done
+        if [ "$date_used" -eq 0 ]; then
+          options="--yesterday --week"
+        fi
+        if [ "$format_used" -eq 0 ]; then
+          options="${options:+$options }--json"
+        fi
+        if [ -n "$options" ]; then
+          COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
+        fi
+      elif [ "$COMP_CWORD" -eq 2 ]; then
         local options
         case "${COMP_WORDS[1]}" in
-          recap) options="--yesterday --week" ;;
           health|onboard) options="--json" ;;
           preview) options="get_context recent_errors search_memory similar_failures stats" ;;
         esac
