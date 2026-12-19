@@ -1,0 +1,66 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createSidebar } from './sidebar.mjs'
+
+function reply(items, page = 0, has_more = false) {
+  return { content: [{ type: 'text', text: JSON.stringify({ items, page, has_more }) }] }
+}
+
+test('browse and expand locally, page with the current query, reset on search', async () => {
+  const calls = []
+  const panel = createSidebar(async request => {
+    calls.push(request)
+    const { page, query } = request.arguments
+    return reply(query ? [{ id: String(page), detail: { agent: 'rho' } }] : [], page, page === 0 && !!query)
+  })
+  await panel.setProject('/a')
+  assert.equal(panel.state.status, 'empty')
+  await panel.search('test')
+  panel.toggle('0')
+  assert.equal(panel.state.expanded, '0')
+  assert.equal(calls.length, 2)
+  await panel.next()
+  assert.equal(panel.state.expanded, undefined)
+  assert.deepEqual(calls[2], {
+    name: 'search_memory',
+    arguments: { project_path: '/a', query: 'test', page: 1, view: 'sidebar' }
+  })
+  await panel.next()
+  assert.equal(calls.length, 3)
+  await panel.previous()
+  assert.equal(panel.state.page, 0)
+})
+
+test('project change clears old rows immediately and ignores stale responses and errors', async () => {
+  const pending = []
+  const panel = createSidebar(() => new Promise((resolve, reject) => pending.push({ resolve, reject })))
+  const initial = panel.setProject('/a')
+  pending.shift().resolve(reply([{ id: 'a' }]))
+  await initial
+  panel.toggle('a')
+  const second = panel.setProject('/b')
+  assert.deepEqual(panel.state.items, [])
+  assert.equal(panel.state.expanded, undefined)
+  const third = panel.search('slow')
+  const latest = panel.setProject('/c')
+  pending[2].resolve(reply([{ id: 'c' }]))
+  await latest
+  pending[0].resolve(reply([{ id: 'b' }]))
+  pending[1].reject(new Error('offline'))
+  await Promise.all([second, third])
+  assert.deepEqual(panel.state.items, [{ id: 'c' }])
+  await panel.setProject(null)
+  assert.equal(panel.state.status, 'idle')
+  assert.deepEqual(panel.state.items, [])
+})
+
+test('transport and MCP errors are distinct from empty results', async () => {
+  const panel = createSidebar(async ({ arguments: args }) => {
+    if (!args.query) throw new Error('offline')
+    return { isError: true, ...reply([]) }
+  })
+  await panel.setProject('/a')
+  assert.equal(panel.state.status, 'unavailable')
+  await panel.search('again')
+  assert.equal(panel.state.status, 'unavailable')
+})

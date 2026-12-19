@@ -52,6 +52,8 @@ pub(super) fn tool_defs() -> Value {
             "description": "Search remembered commands, sessions, and notes for a term. Results are ranked by an explainable engine and each includes the reasons it ranked where it did.",
             "inputSchema": {"type": "object", "properties": {
                 "query": {"type": "string", "description": "text to search for"},
+                "view": {"type":"string", "enum":["sidebar"], "description":"Return a JSON page for an explicit project_path. An empty query browses ranked memories."},
+                "page": {"type":"integer","minimum":0,"maximum":9,"description":"Zero-based sidebar page of ten hits (default 0)"},
                 "project": {"type": "string", "description": "optional: only memory recorded for this project, e.g. demo"},
                 "project_path": {"type": "string", "description": "optional absolute path to an existing workspace directory; combined with project and Roots defaults; required for HTTP; must stay within the active root"},
                 "machine": {"type": "string", "description": "optional: only memory recorded on this machine"},
@@ -149,6 +151,7 @@ pub(super) fn call_tool_scoped(
                     .unwrap_or(false),
                 mode_arg(args)?,
                 ranking_arg(args)?,
+                sidebar_page(args)?,
                 args.get("use_feedback")
                     .and_then(Value::as_bool)
                     .unwrap_or(false),
@@ -323,6 +326,66 @@ fn recent_errors(limit: i64, root: Option<&std::path::Path>) -> Result<String, S
     })
 }
 
+fn hit_snippet(text: &str) -> String {
+    text.lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(160)
+        .collect()
+}
+
+const PAGE_SIZE: usize = 10;
+const PAGE_COUNT: usize = 10;
+
+fn sidebar_page(args: &Value) -> Result<Option<usize>, String> {
+    match args.get("view") {
+        None if args.get("page").is_none() => return Ok(None),
+        Some(view) if view == "sidebar" => {}
+        _ => {
+            return Err(
+                "search_memory supports only view 'sidebar' and page requires that view".into(),
+            )
+        }
+    }
+    // resolved_project_path has already validated the path against Roots.
+    if args.get("project_path").is_none() {
+        return Err("sidebar requires an explicit project_path".into());
+    }
+    match args.get("page") {
+        None => Ok(Some(0)),
+        Some(value) => value
+            .as_u64()
+            .filter(|&page| page < PAGE_COUNT as u64)
+            .map(|page| Some(page as usize))
+            .ok_or_else(|| "sidebar page must be an integer from 0 to 9".into()),
+    }
+}
+
+fn render_sidebar(hits: &[memorywhale_core::ScoredMemory], page: usize) -> String {
+    let start = page * PAGE_SIZE;
+    let items: Vec<_> = hits
+        .iter()
+        .skip(start)
+        .take(PAGE_SIZE)
+        .map(|sm| {
+            let (source, id) = memorywhale_core::sqlite::decode_id(sm.memory.id);
+            json!({
+                "id": format!("{}:{id}", source.tag()),
+                "source": source.tag(),
+                "date": sm.memory.created_at.to_rfc3339(),
+                "snippet": hit_snippet(&sm.memory.text),
+                "detail": {
+                    "agent": memorywhale_core::provenance::label(sm.memory.agent.as_deref()),
+                    "reasons": sm.reasons()
+                }
+            })
+        })
+        .collect();
+    json!({"page":page,"items":items,"has_more":hits.len() > start + PAGE_SIZE}).to_string()
+}
+
 /// One ranked hit rendered for an agent: score, source, a snippet, the
 /// `reasons` the engine ranked it where it did, and — for remembered notes —
 /// who wrote it, so an agent can weigh a peer's lesson differently from a
@@ -336,16 +399,7 @@ fn render_hit(conn: &Connection, sm: &memorywhale_core::ScoredMemory, explain: b
         _ => (String::new(), true),
     };
     let rendered_source = sm.memory.text.trim();
-    let snippet: String = sm
-        .memory
-        .text
-        .lines()
-        .find(|l| !l.trim().is_empty())
-        .unwrap_or("")
-        .trim()
-        .chars()
-        .take(160)
-        .collect();
+    let snippet = hit_snippet(&sm.memory.text);
     // The renderer intentionally keeps only the first non-empty line. Compare
     // against the rendered source, rather than only that line, so multiline
     // memories report the omission accurately too.
@@ -429,6 +483,7 @@ fn search_memory(
     explain: bool,
     mode: Option<crate::SearchMode>,
     ranking: memorywhale_core::Ranking,
+    sidebar_page: Option<usize>,
     use_feedback: bool,
 ) -> Result<String, String> {
     let conn = open()?;
@@ -460,13 +515,21 @@ fn search_memory(
     if !tags.is_empty() {
         q = q.with_task(tags);
     }
-    let mut hits = engine.retrieve_matches(&q, 20);
+    let limit = if sidebar_page.is_some() {
+        PAGE_SIZE * PAGE_COUNT
+    } else {
+        20
+    };
+    let mut hits = engine.retrieve_matches(&q, limit);
     // Opt-in feedback reranking (order only; scores/explanations untouched).
     let feedback_net = if use_feedback {
         crate::feedback_rerank(&conn, &mut hits)
     } else {
         std::collections::HashMap::new()
     };
+    if let Some(page) = sidebar_page {
+        return Ok(render_sidebar(&hits, page));
+    }
     if hits.is_empty() {
         return Ok(format!("(insufficient evidence: no content matches for {query:?}; try a more specific error or command)"));
     }
@@ -1224,6 +1287,54 @@ mod tests {
         )
         .unwrap_err();
         assert!(err.contains("unsupported ranking"), "{err}");
+    }
+
+    #[test]
+    fn sidebar_pages_only_the_requested_project() {
+        let dir = std::env::temp_dir().join(format!("mw-sidebar-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        {
+            let _lock = crate::TEST_ENV_LOCK.lock().unwrap();
+            let _env = EnvVarGuard::set("MEMORYWHALE_DATA_DIR", &dir);
+            let conn = open().unwrap();
+            let workspace = std::env::current_dir().unwrap();
+            for i in 0..12 {
+                let path = if i == 11 { &dir } else { &workspace };
+                conn.execute("INSERT INTO bookmarks (label,cwd,created_at,approved) VALUES (?1,?2,'2026-11-01T00:00:00Z',1)",
+                    [format!("quasar {i}"),path.display().to_string()]).unwrap();
+            }
+            let search = |args| call_tool("search_memory", &args, Caller::default());
+            assert!(search(json!({"query":"","view":"sidebar"})).is_err());
+            let mut args = json!({"query":"quasar","view":"sidebar","project_path":workspace});
+            let page = |args: &Value| {
+                serde_json::from_str::<Value>(&search(args.clone()).unwrap()).unwrap()
+            };
+            let first = page(&args);
+            let rows = first["items"].as_array().unwrap();
+            assert_eq!(rows.len(), 10);
+            assert_eq!(first["has_more"], true);
+            args["page"] = json!(1);
+            let last = page(&args);
+            assert_eq!(last["items"].as_array().unwrap().len(), 1);
+            assert_eq!(last["has_more"], false);
+            let mut ids = std::collections::HashSet::new();
+            for row in rows.iter().chain(last["items"].as_array().unwrap()) {
+                assert!(ids.insert(row["id"].as_str().unwrap()));
+                assert_ne!(row["snippet"], "quasar 11");
+                assert!(row["source"].is_string() && row["date"].is_string());
+            }
+            args["query"] = json!("");
+            assert_eq!(page(&args)["items"].as_array().unwrap().len(), 1);
+            args["query"] = json!("xylophonium");
+            args["page"] = json!(0);
+            assert_eq!(page(&args)["items"], json!([]));
+            for invalid in [json!(-1), json!(10), json!("0")] {
+                args["page"] = invalid;
+                assert!(search(args.clone()).is_err());
+            }
+        }
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[test]

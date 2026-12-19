@@ -310,6 +310,50 @@ successful retry of the same command in the same directory within the
 latest 2,000 candidate runs. A passing retry does not establish the cause.
 No suggested command runs during lookup.
 
+### Project sidebar (MemWhale API and mock only)
+
+A panel can browse the current workspace without sending a chat message.
+Call MCP directly with the absolute project directory **on the server**.
+For example, send this request with an active root containing /work/demo:
+
+```json
+{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"search_memory","arguments":{"project_path":"/work/demo","view":"sidebar","query":"SDK","page":0}}}
+```
+
+Example after decoding the JSON string in `result.content[0].text`:
+
+```json
+{
+  "page": 0,
+  "has_more": false,
+  "items": [{
+    "id": "note:42",
+    "source": "note",
+    "date": "2026-11-01T00:00:00+00:00",
+    "snippet": "Use the system SDK",
+    "detail": { "agent": "rho", "reasons": ["matched SDK"] }
+  }]
+}
+```
+
+Use an empty query to browse. Pages start at zero and contain up to ten
+ranked hits from the top 100. Stop when `has_more` is false. Each call ranks
+again, so changes to memory can move rows between pages. The snippet uses
+the first non-empty line (up to 160 characters). Expansion shows the agent
+and ranking reasons locally, without fetching the full record.
+
+**Changes needed in Rho UI:** Wire [the mock controller](sidebar.mjs) to a
+panel and a direct MCP client returning the tool result. Call `setProject`
+immediately on workspace changes (null on close), render its cleared state
+before awaiting the request, and render again on completion. Bind search,
+previous/next and row toggles to the controller. Render memory as plain text.
+Show an empty state for no matches and a retry action for unavailable tools.
+Keep the composer, conversation and model context untouched.
+
+Run `node --test integrations/rho/sidebar.test.mjs` from the repository root.
+This simulates paging, expansion, empty results, failures and out-of-order
+project switches. It does not exercise a live Rho UI.
+
 ### Automatic capture
 
 `mw-remember --from-hook rho` receives Rho's hook JSON on standard input. It
