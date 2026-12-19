@@ -66,6 +66,28 @@ The report includes **folder paths** and activity counts. Review the paths
 before sharing. Command arguments, terminal output and chat content are
 excluded. Choose either `--markdown` or `--json`, never both.
 
+Add `--project NAME` (in any position, with or without `--yesterday`, `--week`,
+`--json`, or `--markdown`) to restrict the recap to one exact project name
+before aggregating counts (an optional `project:` prefix such as
+`--project project:demo` is accepted and normalized to `demo`). Matching is
+exact, so `--project demo` does not include `demo-old`. Activity is mapped to a
+project from existing metadata only:
+
+- **Sessions**: explicit `sessions.project`, falling back to a `project:<name>`
+  tag in `sessions.notes`, then `sessions.repository_name`.
+- **Commands**: a `project:<name>` tag in `command_runs.notes`, falling back to
+  `command_runs.repository_name`.
+- **Agent turns**: counted when sessions and commands with project metadata
+  in the same folder on the same local day identify exactly one project.
+  Shared folders with conflicting labels and turns without a folder stay
+  unassigned. Agent session IDs are independent of terminal session IDs.
+
+Unassigned activity—records with no project metadata, and agent turns that do
+not have an unambiguous folder and day match—is excluded when `--project` is set
+and remains included in unfiltered recaps. Filtered JSON output adds
+`"project": "<name>"` alongside `start`, `end`, `timezone`, and `folders`;
+unfiltered output is unchanged.
+
 ### Review memory health
 
 `mw health` shows a terminal dashboard. It lists approved, active notes
