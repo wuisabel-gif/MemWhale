@@ -82,6 +82,32 @@ fn recap_groups_today_without_printing_raw_text() {
 }
 
 #[test]
+fn recap_week_includes_today_and_six_previous_local_dates() {
+    for attempt in 0..2 {
+        let store = Store::new("recap-week");
+        store.run(&["recap"]);
+        let today = chrono::Local::now().date_naive();
+        store.db().execute_batch(
+            "INSERT INTO command_runs(command,argv_json,cwd,exit_code,created_at) VALUES
+             ('git','[]','/last-week',0,datetime('now','localtime','start of day','-7 days','+12 hours','utc')),
+             ('git','[]','/first-day',0,datetime('now','localtime','start of day','-6 days','+12 hours','utc')),
+             ('git','[]','/today',0,datetime('now','localtime','start of day','+12 hours','utc')),
+             ('git','[]','/tomorrow',0,datetime('now','localtime','start of day','+1 day','+12 hours','utc'));",
+        ).unwrap();
+        let week = store.run(&["recap", "--week"]);
+        // Retry with fresh rows if local midnight fell between seeding and recap.
+        if attempt == 0 && chrono::Local::now().date_naive() != today {
+            continue;
+        }
+        assert!(week.contains("/first-day"), "{week}");
+        assert!(week.contains("/today"), "{week}");
+        assert!(!week.contains("/last-week"), "{week}");
+        assert!(!week.contains("/tomorrow"), "{week}");
+        return;
+    }
+}
+
+#[test]
 fn health_excludes_unapproved_and_respects_review() {
     let store = Store::new("health");
     store.run(&["health"]);
