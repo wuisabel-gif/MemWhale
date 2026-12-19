@@ -182,24 +182,36 @@ fn recap(conn: &Connection, opts: &RecapOptions) -> rusqlite::Result<()> {
         RecapPeriod::Today => (today, today),
     };
     let mut stmt = conn.prepare(
-        "SELECT cwd, 'session', NULL, NULL, NULL, NULL, NULL, project, notes, repository_name
+        "SELECT cwd, 'session', NULL, NULL, NULL, NULL, NULL, project, notes, repository_name, date(started_at,'localtime')
          FROM sessions WHERE date(started_at,'localtime') BETWEEN ?1 AND ?2
          UNION ALL
-         SELECT t.cwd, 'turn', NULL, NULL, NULL, NULL, NULL, s.project, s.notes, s.repository_name
+         SELECT t.cwd, 'turn', NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, date(t.ts,'localtime')
          FROM agent_turns t
-         LEFT JOIN sessions s ON CAST(s.id AS TEXT) = t.session_id
          WHERE date(t.ts,'localtime') BETWEEN ?1 AND ?2
          UNION ALL
          SELECT cwd, 'run', agent, exit_code, command,
              CAST(json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[1]') AS TEXT),
              command IS json_extract(CASE WHEN json_valid(argv_json) THEN argv_json END,'$[0]'),
-             NULL, notes, repository_name
+             NULL, notes, repository_name, date(created_at,'localtime')
          FROM command_runs WHERE date(created_at,'localtime') BETWEEN ?1 AND ?2",
     )?;
     let mut rows = stmt.query([start.to_string(), end.to_string()])?;
     let mut groups = BTreeMap::<String, Activity>::new();
+    // Turn IDs come from external clients, not the sessions table. Only
+    // attribute a folder/day if all known project labels agree.
+    let mut turn_counts = BTreeMap::<(String, String), usize>::new();
+    let mut projects = BTreeMap::<(String, String), Option<String>>::new();
     while let Some(row) = rows.next()? {
+        let folder = row.get::<_, Option<String>>(0)?.filter(|s| !s.is_empty());
+        let kind: String = row.get(1)?;
         if let Some(target_project) = opts.project.as_deref() {
+            let day: String = row.get(10)?;
+            if kind == "turn" {
+                if let Some(dir) = folder {
+                    *turn_counts.entry((dir, day)).or_default() += 1;
+                }
+                continue;
+            }
             let explicit: Option<String> = row.get(7)?;
             let notes: Option<String> = row.get(8)?;
             let repository_name: Option<String> = row.get(9)?;
@@ -208,16 +220,23 @@ fn recap(conn: &Connection, opts: &RecapOptions) -> rusqlite::Result<()> {
                 notes.as_deref(),
                 repository_name.as_deref(),
             );
+            if let (Some(dir), Some(name)) = (&folder, &resolved) {
+                projects
+                    .entry((dir.clone(), day))
+                    .and_modify(|known| {
+                        if known.as_ref() != Some(name) {
+                            *known = None;
+                        }
+                    })
+                    .or_insert_with(|| Some(name.clone()));
+            }
             if resolved.as_deref() != Some(target_project) {
                 continue;
             }
         }
-        let cwd = row
-            .get::<_, Option<String>>(0)?
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "(no folder)".into());
+        let cwd = folder.unwrap_or_else(|| "(no folder)".into());
         let group = groups.entry(cwd).or_default();
-        match row.get::<_, String>(1)?.as_str() {
+        match kind.as_str() {
             "session" => group.sessions += 1,
             "turn" => group.turns += 1,
             _ => {
@@ -261,6 +280,11 @@ fn recap(conn: &Connection, opts: &RecapOptions) -> rusqlite::Result<()> {
                 };
                 *group.tools.entry(task.into()).or_default() += 1;
             }
+        }
+    }
+    for (key, count) in turn_counts {
+        if projects.get(&key).and_then(Option::as_deref) == opts.project.as_deref() {
+            groups.entry(key.0).or_default().turns += count;
         }
     }
     if opts.format == RecapFormat::Json {

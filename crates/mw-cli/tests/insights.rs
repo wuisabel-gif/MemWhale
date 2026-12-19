@@ -611,11 +611,11 @@ fn recap_project_filters_exact_name_across_text_json_and_markdown() {
                 (4, '/work/demo', datetime('now'), 'demo-old', 'project:demo-old', 'demo'),
                 (5, '/work/unassigned', datetime('now'), NULL, '', NULL);
 
-            -- Agent turns: inherit project from their linked session; unlinked or unassigned stay unassigned.
+            -- Agent turns: numeric IDs in a shared folder must not inherit unrelated session projects.
             INSERT INTO agent_turns(session_id, ts, direction, text, cwd) VALUES
                 ('1', datetime('now'), 'user', 'SECRET_DEMO_TURN', '/work/demo'),
                 ('2', datetime('now'), 'agent', 'SECRET_DEMO_TURN_2', '/work/demo'),
-                ('3', datetime('now'), 'user', 'SECRET_DEMO_REPO_TURN', '/work/demo-repo'),
+                ('external-uuid', datetime('now'), 'user', 'SECRET_DEMO_REPO_TURN', '/work/demo-repo'),
                 ('4', datetime('now'), 'user', 'SECRET_OLD_TURN', '/work/demo'),
                 ('5', datetime('now'), 'user', 'SECRET_UNASSIGNED_TURN', '/work/unassigned'),
                 ('999', datetime('now'), 'user', 'SECRET_ORPHAN_TURN', '/work/demo'),
@@ -642,7 +642,7 @@ fn recap_project_filters_exact_name_across_text_json_and_markdown() {
             {
                 "folder": "/work/demo",
                 "sessions": 2,
-                "turns": 2,
+                "turns": 0,
                 "commands": 1,
                 "failures": 1,
                 "sources": {"codex": 1},
@@ -677,7 +677,7 @@ fn recap_project_filters_exact_name_across_text_json_and_markdown() {
     );
     assert!(
         demo_text
-            .contains("/work/demo\n  Sessions started 2 · Agent turns 2 · Commands 1 · Failed 1"),
+            .contains("/work/demo\n  Sessions started 2 · Agent turns 0 · Commands 1 · Failed 1"),
         "{demo_text}"
     );
     assert!(
@@ -704,7 +704,7 @@ fn recap_project_filters_exact_name_across_text_json_and_markdown() {
     );
     assert!(
         demo_md.contains(
-            "## /work/demo\n\n- Sessions started 2 · Agent turns 2 · Commands 1 · Failed 1"
+            "## /work/demo\n\n- Sessions started 2 · Agent turns 0 · Commands 1 · Failed 1"
         ),
         "{demo_md}"
     );
@@ -727,7 +727,7 @@ fn recap_project_filters_exact_name_across_text_json_and_markdown() {
         json!([{
             "folder": "/work/demo",
             "sessions": 1,
-            "turns": 1,
+            "turns": 0,
             "commands": 1,
             "failures": 0,
             "sources": {"codex": 1},
@@ -768,7 +768,7 @@ fn recap_project_supports_yesterday_week_and_empty_project() {
             INSERT INTO sessions(id, cwd, started_at, project, notes) VALUES
                 (10, '/work/demo', datetime('now','localtime','-1 day','start of day','+12 hours','utc'), 'demo', ''),
                 (11, '/work/old', datetime('now','localtime','-1 day','start of day','+12 hours','utc'), 'demo-old', '');
-            -- A turn today attached to yesterday's `demo` session still maps to `demo`.
+            -- Today's command identifies the project for today's turn.
             INSERT INTO agent_turns(session_id, ts, direction, text, cwd) VALUES
                 ('10', datetime('now'), 'user', 'today follow-up', '/work/demo'),
                 ('10', datetime('now','localtime','-1 day','start of day','+13 hours','utc'), 'agent', 'yesterday reply', '/work/demo'),
@@ -781,7 +781,7 @@ fn recap_project_supports_yesterday_week_and_empty_project() {
         )
         .unwrap();
 
-    // Today sees only today's turn (via session 10) and today's command for `demo`.
+    // Today sees only today's turn and today's command for `demo`.
     let today = recap_json(&store, &["recap", "--project", "demo", "--json"]);
     assert_eq!(
         today["folders"],
