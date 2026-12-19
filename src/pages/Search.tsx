@@ -25,6 +25,7 @@ export function SearchPage({ openRun }: PageProps) {
   const [hits, setHits] = useState<SearchHit[] | null>(null);
   const [open, setOpen] = useState<number | null>(null);
   const [error, setError] = useState("");
+  const searching = !!query.trim() && !reversed && !error && hits === null;
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => input.current?.focus(), []);
@@ -103,7 +104,10 @@ export function SearchPage({ openRun }: PageProps) {
       </div>
       {reversed && <p role="alert" className="error-banner">Start date must not be later than the end date.</p>}
       {error && <p className="error-banner">{error}</p>}
-      {reversed || error ? null : hits === null ? (
+      <div role="status" className={searching ? "empty" : undefined}>
+        {searching && "Searching memory…"}
+      </div>
+      {reversed || error || searching ? null : hits === null ? (
         <Empty>Ask your memory about an error, a command, or a project. Search runs on this machine only.</Empty>
       ) : hits.length === 0 ? (
         <Empty>Nothing matches “{query}” yet.</Empty>
