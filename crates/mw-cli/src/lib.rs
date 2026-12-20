@@ -2255,6 +2255,28 @@ impl Verdict {
 }
 
 impl LessonEvidence {
+    /// The verdict and the observations behind it, in words, the same in
+    /// every interface: `trusted: helpful 2, worked 3`, `thin: helpful 1`,
+    /// or `no evidence`. Deliveries are not in it.
+    pub fn summary(&self) -> String {
+        let verdict = self.verdict();
+        if verdict == Verdict::NoEvidence {
+            return verdict.name().to_string();
+        }
+        let tally = [
+            ("helpful", self.helpful),
+            ("doubted", self.doubted),
+            ("worked", self.worked),
+            ("failed", self.failed),
+        ]
+        .iter()
+        .filter(|(_, n)| *n > 0)
+        .map(|(name, n)| format!("{name} {n}"))
+        .collect::<Vec<_>>()
+        .join(", ");
+        format!("{}: {tally}", verdict.name())
+    }
+
     pub fn verdict(&self) -> Verdict {
         let good = self.helpful + self.worked;
         let bad = self.doubted + self.failed;
@@ -6052,6 +6074,12 @@ mod tests {
         assert_eq!(e(2, 1, 0, 1).verdict(), Verdict::Doubted);
         assert_eq!(e(3, 0, 0, 2).verdict(), Verdict::Mixed);
         assert_eq!(Verdict::NoEvidence.name(), "no evidence");
+        assert_eq!(e(0, 0, 0, 0).summary(), "no evidence");
+        assert_eq!(e(1, 0, 0, 0).summary(), "thin: helpful 1");
+        assert_eq!(
+            e(2, 0, 3, 1).summary(),
+            "trusted: helpful 2, worked 3, failed 1"
+        );
     }
 
     #[test]

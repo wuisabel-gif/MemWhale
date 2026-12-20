@@ -326,29 +326,13 @@ fn line(lesson: &Lesson) -> String {
     // Only a verdict that was earned is worth a word in an agent's context;
     // "thin" and "no evidence" would be noise on nearly every line.
     let weight = match lesson.evidence.verdict() {
-        Verdict::Trusted => format!(", trusted: {}", tally(&lesson.evidence)),
-        Verdict::Doubted => format!(", doubted: {}", tally(&lesson.evidence)),
+        Verdict::Trusted | Verdict::Doubted => format!(", {}", lesson.evidence.summary()),
         _ => String::new(),
     };
     format!(
         "- #{} ({who}, {}{helpful}{weight}): \"{}\"",
         lesson.id, lesson.saved_on, lesson.text
     )
-}
-
-/// The non-zero observations, in words: `helpful 2, worked 3, failed 1`.
-fn tally(e: &LessonEvidence) -> String {
-    [
-        ("helpful", e.helpful),
-        ("doubted", e.doubted),
-        ("worked", e.worked),
-        ("failed", e.failed),
-    ]
-    .iter()
-    .filter(|(_, n)| *n > 0)
-    .map(|(name, n)| format!("{name} {n}"))
-    .collect::<Vec<_>>()
-    .join(", ")
 }
 
 impl LeftOut {
@@ -401,16 +385,12 @@ pub fn explain(playbook: &Playbook, repo: &RepositoryIdentity) -> String {
             (Some(last), times) => format!("; given to an agent {times} times, last on {last}"),
             (None, _) => String::new(),
         };
-        let e = &lesson.evidence;
-        let weight = match e.verdict() {
-            Verdict::NoEvidence => "no evidence".to_string(),
-            verdict => format!("{}: {}", verdict.name(), tally(e)),
-        };
         out.push_str(&format!(
-            "  {}. #{}  {why}; saved {}{given}; {weight}\n",
+            "  {}. #{}  {why}; saved {}{given}; {}\n",
             at + 1,
             lesson.id,
-            lesson.saved_on
+            lesson.saved_on,
+            lesson.evidence.summary()
         ));
     }
     if !playbook.left_out.is_empty() {

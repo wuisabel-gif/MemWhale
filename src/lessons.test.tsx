@@ -16,6 +16,7 @@ const sampleLessons: Lesson[] = [
     id: 1,
     label: "Run cargo clean after switching target triples.",
     provenance: "human · 2026-11-01",
+    evidence: "trusted: helpful 2, worked 3",
     approved: true,
     created_at: "2026-11-01T10:00:00Z",
   },
@@ -23,6 +24,7 @@ const sampleLessons: Lesson[] = [
     id: 2,
     label: "Install pkg-config before building openssl-sys.",
     provenance: "claude-code · 2026-11-02",
+    evidence: "no evidence",
     approved: false,
     created_at: "2026-11-02T12:00:00Z",
   },
@@ -68,9 +70,9 @@ describe("Lessons page", () => {
     goTo("Lessons");
 
     expect(await screen.findByText("Run cargo clean after switching target triples.")).toBeTruthy();
-    expect(screen.getByText("human · 2026-11-01")).toBeTruthy();
+    expect(screen.getByText("human · 2026-11-01 · trusted: helpful 2, worked 3")).toBeTruthy();
     expect(screen.getByText("Install pkg-config before building openssl-sys.")).toBeTruthy();
-    expect(screen.getByText("claude-code · 2026-11-02")).toBeTruthy();
+    expect(screen.getByText("claude-code · 2026-11-02 · no evidence")).toBeTruthy();
     expect(screen.getAllByRole("button", { name: /Approve/ })).toHaveLength(1);
     expect(invoke).toHaveBeenCalledWith("list_lessons", undefined);
   });

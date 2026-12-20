@@ -76,6 +76,8 @@ export type Lesson = {
   created_at: string;
   approved: boolean;
   provenance: string;
+  /** What the store observed about it, in words: "no evidence", "thin: helpful 1", "trusted: helpful 2, worked 3". */
+  evidence: string;
 };
 
 /** One statement in knowledge memory (see docs/reference/knowledge.md). */

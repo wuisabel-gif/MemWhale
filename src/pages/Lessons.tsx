@@ -97,7 +97,10 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
           <li className={`lesson card ${lesson.approved ? "" : "pending"}`} key={lesson.id}>
             <p className="lesson-text">{lesson.label}</p>
             <div className="lesson-foot">
-              <span className="run-meta">{lesson.provenance}</span>
+              <span className="run-meta">
+                {lesson.provenance}
+                {lesson.evidence && <> · {lesson.evidence}</>}
+              </span>
               <span className="lesson-actions">
                 {!lesson.approved && (
                   <button className="button small good" onClick={() => void act("approve_lesson", { id: lesson.id })} type="button">

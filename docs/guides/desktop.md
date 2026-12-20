@@ -87,3 +87,9 @@ the same schema migrations as the CLI. Captured text is redacted again before it
 is shown. Search ranks memories on this machine; if a local
 [Ollama](https://ollama.com) is running with `nomic-embed-text`, it also uses
 those embeddings and caches them in the store.
+
+The Lessons page shows each lesson with who saved it and what the store has
+observed about it since: `no evidence`, `thin: helpful 1`, or
+`trusted: helpful 2, worked 3`. The words and the counts are the ones
+`mw memory evidence` prints; [lesson evidence](../reference/lesson-evidence.md)
+explains them. They describe the lesson and change nothing about it.
