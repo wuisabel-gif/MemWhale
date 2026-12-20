@@ -2417,6 +2417,30 @@ pub fn lesson_evidence(conn: &Connection) -> Result<HashMap<i64, LessonEvidence>
     Ok(out)
 }
 
+/// Lessons still in use whose evidence says `doubted`: approved, active, no
+/// expiry, and more observations against them than for. Newest first. Read
+/// only; the caller decides what to do, and nothing retires a lesson here.
+pub fn doubted_lessons(conn: &Connection) -> Result<Vec<(i64, String, LessonEvidence)>, String> {
+    let evidence = lesson_evidence(conn)?;
+    let mut stmt = conn
+        .prepare(
+            "SELECT id, label FROM bookmarks
+             WHERE approved = 1 AND status = 'active' AND expires_at IS NULL
+             ORDER BY id DESC",
+        )
+        .map_err(|e| format!("failed to read lessons: {e}"))?;
+    let rows = stmt
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| format!("failed to read lessons: {e}"))?;
+    Ok(rows
+        .flatten()
+        .filter_map(|(id, label)| {
+            let e = evidence.get(&id)?;
+            (e.verdict() == Verdict::Doubted).then(|| (id, label, e.clone()))
+        })
+        .collect())
+}
+
 /// A note for the agent right after a captured command, or `None`:
 ///
 /// - the command failed (or its exit is unknown, as for Codex) with an error
@@ -6170,6 +6194,24 @@ mod tests {
         // Retired lessons keep their evidence.
         assert_eq!(get(5).doubted, 1);
         assert_eq!(all.len(), 5);
+
+        // Only the doubted lesson still in use is suggested for retirement.
+        conn.execute_batch(
+            "INSERT INTO bookmarks (id, label, cwd, created_at) VALUES (6, 'retired doubted', '/w', 'x');
+             UPDATE bookmarks SET status = 'stale' WHERE id = 6;
+             INSERT INTO retrieval_feedback (memory_id, kind, created_at) VALUES
+                 (3000000006, 'outdated', 'x'), (3000000006, 'outdated', 'x'), (3000000006, 'outdated', 'x');",
+        )
+        .unwrap();
+        let doubted = doubted_lessons(&conn).unwrap();
+        assert_eq!(
+            doubted
+                .iter()
+                .map(|(id, label, _)| (*id, label.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(2, "doubted one")]
+        );
+        assert_eq!(doubted[0].2.summary(), "doubted: doubted 1, failed 2");
     }
 
     #[test]

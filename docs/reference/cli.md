@@ -208,7 +208,7 @@ mw rm 5                               # delete a session (+ its transcript); mw 
 mw prune [--min-bytes N] [--dry-run]  # delete empty auto-recorded sessions (noise cleanup)
 mw memory publish                     # write this repo's lessons to .memorywhale/lessons.md
 mw memory adopt                       # read that file into your review queue
-mw memory suggest                     # draft a lesson for each error that came back on three or more days
+mw memory suggest                     # draft a lesson for each error that came back on three or more days; list doubted lessons to retire
 mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
@@ -347,6 +347,13 @@ that text, so approving it stops the command before it runs. Errors about a
 path are skipped, since they group unrelated mistakes. Each error is drafted
 once: a rejected draft does not come back. To add the fix, reject the draft
 and save your own sentence with `mw remember`.
+
+`mw memory suggest` also lists the lessons still in use whose
+[evidence](lesson-evidence.md) says `doubted`, with the counts behind the
+word, and the two commands that act on one: `mw memory stale <id>` to retire
+it, or `mw memory supersede <id> <new-id>` to replace it. It lists; it does
+not retire. A lesson stays in notes, warnings, stops, and playbooks until
+you decide.
 
 Lessons can travel with a repository. `mw memory publish` writes the approved
 lessons saved inside the current git repository to `.memorywhale/lessons.md`,

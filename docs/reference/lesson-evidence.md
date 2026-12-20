@@ -56,7 +56,9 @@ The verdict changes nothing. Pending, stale, superseded, and temporary lessons
 are listed with their state so their history can be read, but no lesson is
 shown, hidden, ranked, or retired because of its verdict. `mw playbook` keeps
 its own order (negative feedback leaves a lesson out; nothing else moves one),
-and `mw search` ranks as before. To act on what you see:
+and `mw search` ranks as before. `mw memory suggest` lists the lessons in
+use whose verdict is `doubted`, so they are not forgotten. To act on what you
+see:
 
 | To | Run |
 | --- | --- |
