@@ -2201,6 +2201,200 @@ pub fn recall_stats(conn: &Connection) -> RecallStats {
     .unwrap_or_default()
 }
 
+/// What the store has observed about one saved lesson. Every count is read
+/// from tables that already exist: a person's feedback, the notes, warnings,
+/// and stops that quoted the lesson and what ran afterwards, and how often a
+/// playbook handed it over. Nothing here changes what is shown or ranked.
+#[derive(Debug, Default, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct LessonEvidence {
+    pub lesson_id: i64,
+    /// `mw feedback add <id> helpful`, not undone.
+    pub helpful: i64,
+    /// `irrelevant`, `outdated`, or `contradicted`, not undone.
+    pub doubted: i64,
+    /// Notes, warnings, and stops that quoted this lesson.
+    pub quoted: i64,
+    /// Of those, the ones followed by success under the same rules as
+    /// [`recall_stats`]: a note's fix ran and the failing program then passed,
+    /// a warned program passed within five runs, a stopped command was
+    /// followed by a passing one.
+    pub worked: i64,
+    /// Quoted, acted on, and the program still did not pass in the window.
+    pub failed: i64,
+    /// Handed to an agent at task start by a playbook. Not evidence: it says
+    /// nothing about whether the agent used it.
+    pub delivered: i64,
+}
+
+/// One word for a lesson's evidence, so nobody averages it into a number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Verdict {
+    /// Nothing but deliveries, if that.
+    NoEvidence,
+    /// Fewer than three observations.
+    Thin,
+    /// At least three, and the good ones outnumber the bad at least two to one.
+    Trusted,
+    /// At least three, and the bad ones are at least as many as the good.
+    Doubted,
+    /// At least three, neither trusted nor doubted.
+    Mixed,
+}
+
+impl Verdict {
+    pub fn name(self) -> &'static str {
+        match self {
+            Verdict::NoEvidence => "no evidence",
+            Verdict::Thin => "thin",
+            Verdict::Trusted => "trusted",
+            Verdict::Doubted => "doubted",
+            Verdict::Mixed => "mixed",
+        }
+    }
+}
+
+impl LessonEvidence {
+    pub fn verdict(&self) -> Verdict {
+        let good = self.helpful + self.worked;
+        let bad = self.doubted + self.failed;
+        match good + bad {
+            0 => Verdict::NoEvidence,
+            1 | 2 => Verdict::Thin,
+            _ if good >= 2 * bad => Verdict::Trusted,
+            _ if bad >= good => Verdict::Doubted,
+            _ => Verdict::Mixed,
+        }
+    }
+}
+
+/// Evidence for every lesson row, including pending, stale, superseded, and
+/// expired ones: retiring a lesson keeps what was observed about it. Needs
+/// [`register_sql_functions`] on `conn`.
+pub fn lesson_evidence(conn: &Connection) -> Result<HashMap<i64, LessonEvidence>, String> {
+    let failed = |e: rusqlite::Error| format!("failed to read lesson evidence: {e}");
+    let mut out: HashMap<i64, LessonEvidence> = HashMap::new();
+    let mut ids = conn.prepare("SELECT id FROM bookmarks").map_err(failed)?;
+    for id in ids
+        .query_map([], |r| r.get::<_, i64>(0))
+        .map_err(failed)?
+        .flatten()
+    {
+        out.insert(
+            id,
+            LessonEvidence {
+                lesson_id: id,
+                ..LessonEvidence::default()
+            },
+        );
+    }
+    let note_ns = memorywhale_core::sqlite::encode_id(memorywhale_core::sqlite::Source::Note, 0);
+    if table_exists(conn, "retrieval_feedback")? {
+        let mut st = conn
+            .prepare(
+                "SELECT memory_id - ?1,
+                        SUM(kind = 'helpful'),
+                        SUM(kind IN ('irrelevant', 'outdated', 'contradicted'))
+                 FROM retrieval_feedback
+                 WHERE undone_at IS NULL AND memory_id >= ?1 AND memory_id < ?1 + 1000000000
+                 GROUP BY memory_id",
+            )
+            .map_err(failed)?;
+        let rows = st
+            .query_map([note_ns], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, i64>(1)?,
+                    r.get::<_, i64>(2)?,
+                ))
+            })
+            .map_err(failed)?;
+        for (id, helpful, doubted) in rows.flatten() {
+            if let Some(e) = out.get_mut(&id) {
+                e.helpful = helpful;
+                e.doubted = doubted;
+            }
+        }
+    }
+    if table_exists(conn, "playbook_deliveries")? {
+        let mut st = conn
+            .prepare("SELECT lesson_id, COUNT(*) FROM playbook_deliveries GROUP BY lesson_id")
+            .map_err(failed)?;
+        let rows = st
+            .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?)))
+            .map_err(failed)?;
+        for (id, count) in rows.flatten() {
+            if let Some(e) = out.get_mut(&id) {
+                e.delivered = count;
+            }
+        }
+    }
+    if table_exists(conn, "recall_hints")? && column_exists(conn, "recall_hints", "lesson_id")? {
+        // One row per quote: the outcome columns follow `recall_stats`, so a
+        // retry that passed without the quoted fix is not credited here either.
+        let mut st = conn
+            .prepare(
+                "SELECT h.lesson_id,
+                        CASE h.kind
+                          WHEN 'note' THEN (
+                            SELECT f.id FROM command_runs f
+                            WHERE f.id > h.run_id AND f.id <= h.run_id + 10
+                              AND mw_follows(f.argv_json, h.fix_argv_json) AND f.cwd IS r.cwd
+                            ORDER BY f.id LIMIT 1) IS NOT NULL
+                          ELSE 1 END AS acted,
+                        CASE h.kind
+                          WHEN 'note' THEN EXISTS(
+                            SELECT 1 FROM command_runs s
+                            WHERE s.id > (SELECT f.id FROM command_runs f
+                                          WHERE f.id > h.run_id AND f.id <= h.run_id + 10
+                                            AND mw_follows(f.argv_json, h.fix_argv_json) AND f.cwd IS r.cwd
+                                          ORDER BY f.id LIMIT 1)
+                              AND s.id <= h.run_id + 20
+                              AND mw_stem(s.argv_json) = mw_stem(r.argv_json) AND s.cwd IS r.cwd
+                              AND s.exit_code = 0)
+                          WHEN 'warning' THEN EXISTS(
+                            SELECT 1 FROM command_runs s
+                            WHERE s.id > h.since_run_id AND s.id <= h.since_run_id + 5
+                              AND s.cwd IS r.cwd AND mw_stem(s.argv_json) = mw_stem(r.argv_json)
+                              AND s.exit_code = 0)
+                          WHEN 'stopped' THEN COALESCE((SELECT s.exit_code FROM command_runs s
+                                                        WHERE s.id > h.since_run_id ORDER BY s.id LIMIT 1) = 0, 0)
+                          ELSE 0 END AS worked,
+                        CASE h.kind
+                          WHEN 'stopped' THEN EXISTS(SELECT 1 FROM command_runs s WHERE s.id > h.since_run_id)
+                          WHEN 'warning' THEN EXISTS(
+                            SELECT 1 FROM command_runs s
+                            WHERE s.id > h.since_run_id AND s.id <= h.since_run_id + 5
+                              AND s.cwd IS r.cwd AND mw_stem(s.argv_json) = mw_stem(r.argv_json))
+                          ELSE 1 END AS settled
+                 FROM recall_hints h
+                 JOIN command_runs r ON r.id = h.run_id
+                 WHERE h.lesson_id IS NOT NULL",
+            )
+            .map_err(failed)?;
+        let rows = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, i64>(0)?,
+                    r.get::<_, bool>(1)?,
+                    r.get::<_, bool>(2)?,
+                    r.get::<_, bool>(3)?,
+                ))
+            })
+            .map_err(failed)?;
+        for (id, acted, worked, settled) in rows.flatten() {
+            let Some(e) = out.get_mut(&id) else { continue };
+            e.quoted += 1;
+            if worked {
+                e.worked += 1;
+            } else if acted && settled {
+                e.failed += 1;
+            }
+        }
+    }
+    Ok(out)
+}
+
 /// A note for the agent right after a captured command, or `None`:
 ///
 /// - the command failed (or its exit is unknown, as for Codex) with an error
@@ -5838,6 +6032,116 @@ mod tests {
             .collect::<Result<_, _>>()
             .unwrap();
         assert_eq!(left, vec![(3_000_000_002, 3_000_000_003)]);
+    }
+
+    #[test]
+    fn verdict_words_follow_the_documented_thresholds() {
+        let e = |helpful, doubted, worked, failed| LessonEvidence {
+            helpful,
+            doubted,
+            worked,
+            failed,
+            delivered: 40,
+            ..LessonEvidence::default()
+        };
+        assert_eq!(e(0, 0, 0, 0).verdict(), Verdict::NoEvidence);
+        assert_eq!(e(1, 0, 1, 0).verdict(), Verdict::Thin);
+        assert_eq!(e(2, 1, 0, 0).verdict(), Verdict::Trusted);
+        assert_eq!(e(1, 1, 1, 0).verdict(), Verdict::Trusted);
+        assert_eq!(e(1, 2, 0, 0).verdict(), Verdict::Doubted);
+        assert_eq!(e(2, 1, 0, 1).verdict(), Verdict::Doubted);
+        assert_eq!(e(3, 0, 0, 2).verdict(), Verdict::Mixed);
+        assert_eq!(Verdict::NoEvidence.name(), "no evidence");
+    }
+
+    #[test]
+    fn lesson_evidence_reads_feedback_quotes_outcomes_and_deliveries() {
+        let conn = Connection::open_in_memory().unwrap();
+        storage::initialize(&conn).unwrap();
+        migrate(&conn).unwrap();
+        register_sql_functions(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO bookmarks (id, label, cwd, created_at) VALUES
+                 (1, 'trusted one', '/w', '2026-01-01T00:00:00Z'),
+                 (2, 'doubted one', '/w', '2026-01-01T00:00:00Z'),
+                 (3, 'thin one', '/w', '2026-01-01T00:00:00Z'),
+                 (4, 'delivered only', '/w', '2026-01-01T00:00:00Z'),
+                 (5, 'retired', '/w', '2026-01-01T00:00:00Z');
+             UPDATE bookmarks SET status = 'stale' WHERE id = 5;
+             -- runs: 10 fails, 11 is the quoted fix, 12 passes (note on 10 worked)
+             INSERT INTO command_runs (id, command, argv_json, cwd, exit_code, created_at) VALUES
+                 (10, 'cargo', '[\"cargo\",\"test\"]', '/w', 1, '2026-01-02T00:00:00Z'),
+                 (11, 'cargo', '[\"cargo\",\"clean\"]', '/w', 0, '2026-01-02T00:00:01Z'),
+                 (12, 'cargo', '[\"cargo\",\"test\"]', '/w', 0, '2026-01-02T00:00:02Z'),
+                 -- 20 fails, fix 21 ran, 22 still fails: note on 20 failed
+                 (20, 'make', '[\"make\"]', '/w', 2, '2026-01-03T00:00:00Z'),
+                 (21, 'make', '[\"make\",\"clean\"]', '/w', 0, '2026-01-03T00:00:01Z'),
+                 (22, 'make', '[\"make\"]', '/w', 2, '2026-01-03T00:00:02Z'),
+                 -- 30 fails, warning given, nothing ran after: unsettled
+                 (30, 'npm', '[\"npm\",\"test\"]', '/w', 1, '2026-01-04T00:00:00Z');
+             -- lesson 1: note on run 10 quoting fix 11 (worked), and a stop followed by a pass
+             INSERT INTO recall_hints (run_id, fix_argv_json, created_at, kind, since_run_id, lesson_id) VALUES
+                 (10, '[\"cargo\",\"clean\"]', 'x', 'note', NULL, 1),
+                 (10, '[]', 'x', 'stopped', 10, 1),
+                 -- lesson 2: note on 20 (failed), warning on 20 (22 failed in window: failed)
+                 (20, '[\"make\",\"clean\"]', 'x', 'note', NULL, 2),
+                 (20, '[]', 'x', 'warning', 20, 2),
+                 -- lesson 3: a warning whose window has nothing in it yet
+                 (30, '[]', 'x', 'warning', 30, 3),
+                 -- a hint that quotes no lesson is nobody's evidence
+                 (30, '[]', 'x', 'note', NULL, NULL);
+             INSERT INTO retrieval_feedback (memory_id, kind, created_at, undone_at) VALUES
+                 (3000000001, 'helpful', 'x', NULL),
+                 (3000000002, 'outdated', 'x', NULL),
+                 (3000000002, 'helpful', 'x', 'y'),
+                 (3000000003, 'helpful', 'x', NULL),
+                 (3000000005, 'contradicted', 'x', NULL),
+                 (1000000001, 'helpful', 'x', NULL);
+             INSERT INTO playbook_deliveries (lesson_id, delivered_at) VALUES
+                 (4, 'x'), (4, 'x'), (4, 'x'), (1, 'x');",
+        )
+        .unwrap();
+        let all = lesson_evidence(&conn).unwrap();
+        let get = |id| all.get(&id).cloned().unwrap();
+
+        let one = get(1);
+        assert_eq!(
+            (
+                one.helpful,
+                one.doubted,
+                one.quoted,
+                one.worked,
+                one.failed,
+                one.delivered
+            ),
+            (1, 0, 2, 2, 0, 1),
+            "{one:?}"
+        );
+        assert_eq!(one.verdict(), Verdict::Trusted);
+
+        let two = get(2);
+        assert_eq!(
+            (two.helpful, two.doubted, two.quoted, two.worked, two.failed),
+            (0, 1, 2, 0, 2),
+            "{two:?}"
+        );
+        assert_eq!(two.verdict(), Verdict::Doubted);
+
+        let three = get(3);
+        assert_eq!(
+            (three.helpful, three.quoted, three.worked, three.failed),
+            (1, 1, 0, 0),
+            "{three:?}"
+        );
+        assert_eq!(three.verdict(), Verdict::Thin);
+
+        let four = get(4);
+        assert_eq!((four.quoted, four.delivered), (0, 3));
+        assert_eq!(four.verdict(), Verdict::NoEvidence);
+
+        // Retired lessons keep their evidence.
+        assert_eq!(get(5).doubted, 1);
+        assert_eq!(all.len(), 5);
     }
 
     #[test]

@@ -520,6 +520,7 @@ fn print_help() {
          mw memory suggest        draft a lesson for each error that came back on three or more days\n\
          mw memory pending        list agent-written lessons waiting for review\n\
          mw memory approve|reject <id>  approve a pending lesson, or delete it\n\
+         mw memory evidence [<id>] [--json]  what was observed about each lesson: feedback, quotes, outcomes, deliveries\n\
          mw memory stale <id>     retire an outdated lesson without deleting its evidence\n\
          mw memory supersede <old-id> <new-id>  replace an old lesson with a newer one\n\
          mw memory compact [--apply]  preview/apply conservative evidence compaction\n\
@@ -1591,6 +1592,9 @@ fn recipe_cmd(args: &[String]) -> Result<(), String> {
 fn memory_lifecycle_cmd(args: &[String]) -> Result<(), String> {
     let conn = open_session_db()?;
     match args {
+        [action, rest @ ..] if action == "evidence" => {
+            return memory_evidence_cmd(&conn, rest);
+        }
         [action, id] if action == "stale" => {
             let id = id
                 .parse()
@@ -1694,7 +1698,7 @@ fn memory_lifecycle_cmd(args: &[String]) -> Result<(), String> {
         _ => {
             return Err(
                 "usage: mw memory suggest | mw memory pending | mw memory approve <id> | mw memory reject <id> \
-                        | mw memory publish | mw memory adopt \
+                        | mw memory evidence [<id>] [--json] | mw memory publish | mw memory adopt \
                         | mw memory stale <id> | mw memory supersede <old-id> <new-id> \
                         | mw memory compact [--apply] [--min-session-bytes N] [--stale-days N] \
                         [--max-output-bytes N]"
@@ -1702,6 +1706,123 @@ fn memory_lifecycle_cmd(args: &[String]) -> Result<(), String> {
             )
         }
     }
+    Ok(())
+}
+
+/// `mw memory evidence [<id>] [--json]`: what the store has observed about
+/// each lesson, with a one-word verdict. Read-only; see
+/// docs/reference/lesson-evidence.md for the counts and the words.
+fn memory_evidence_cmd(conn: &rusqlite::Connection, args: &[String]) -> Result<(), String> {
+    const USAGE: &str = "usage: mw memory evidence [<id>] [--json]";
+    let mut json = false;
+    let mut only: Option<i64> = None;
+    for arg in args {
+        match arg.as_str() {
+            "--json" => json = true,
+            value if value.starts_with('-') => return Err(USAGE.into()),
+            value => {
+                if only.is_some() {
+                    return Err(USAGE.into());
+                }
+                only = Some(
+                    value
+                        .parse()
+                        .map_err(|_| format!("invalid memory id {value:?}"))?,
+                );
+            }
+        }
+    }
+    let evidence = memorywhale_cli::lesson_evidence(conn)?;
+    let mut stmt = conn
+        .prepare("SELECT id, label, approved, status, expires_at FROM bookmarks ORDER BY id DESC")
+        .map_err(|e| format!("failed to read lessons: {e}"))?;
+    let rows = stmt
+        .query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, i64>(2)?,
+                r.get::<_, String>(3)?,
+                r.get::<_, Option<String>>(4)?,
+            ))
+        })
+        .map_err(|e| format!("failed to read lessons: {e}"))?
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|e| format!("failed to read lessons: {e}"))?;
+    let rows: Vec<_> = rows
+        .into_iter()
+        .filter(|(id, ..)| only.is_none_or(|want| want == *id))
+        .collect();
+    if let Some(id) = only {
+        if rows.is_empty() {
+            return Err(format!("no lesson #{id}"));
+        }
+    }
+    let state = |approved: i64, status: &str, expires: &Option<String>| -> &'static str {
+        if approved == 0 {
+            "pending"
+        } else if status != "active" {
+            if status == "stale" {
+                "stale"
+            } else {
+                "superseded"
+            }
+        } else if expires.is_some() {
+            "temporary"
+        } else {
+            "active"
+        }
+    };
+    if json {
+        let items: Vec<serde_json::Value> = rows
+            .iter()
+            .map(|(id, label, approved, status, expires)| {
+                let e = evidence.get(id).cloned().unwrap_or_default();
+                serde_json::json!({
+                    "id": id,
+                    "text": compare_text(label),
+                    "state": state(*approved, status, expires),
+                    "verdict": e.verdict(),
+                    "helpful": e.helpful,
+                    "doubted": e.doubted,
+                    "quoted": e.quoted,
+                    "worked": e.worked,
+                    "failed": e.failed,
+                    "delivered": e.delivered,
+                })
+            })
+            .collect();
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&items).map_err(|e| e.to_string())?
+        );
+        return Ok(());
+    }
+    if rows.is_empty() {
+        println!("mw: no lessons saved yet. `mw remember <text>` saves one.");
+        return Ok(());
+    }
+    for (id, label, approved, status, expires) in &rows {
+        let e = evidence.get(id).cloned().unwrap_or_default();
+        let text: String = compare_text(label).chars().take(72).collect();
+        println!(
+            "#{id} {:<11} helpful {} doubted {} quoted {} worked {} failed {} delivered {}  [{}] {}",
+            e.verdict().name(),
+            e.helpful,
+            e.doubted,
+            e.quoted,
+            e.worked,
+            e.failed,
+            e.delivered,
+            state(*approved, status, expires),
+            text
+        );
+    }
+    println!();
+    println!(
+        "A delivery is not evidence. Verdicts need three observations (helpful, doubted, worked, failed); \
+         see docs/reference/lesson-evidence.md."
+    );
     Ok(())
 }
 
