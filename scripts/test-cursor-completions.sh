@@ -186,6 +186,17 @@ has --shell
 complete_words _mw_complete mw --shell ''
 for shell in pwsh powershell cmd; do has "$shell"; done
 
+# zsh dispatches the value at word three, after the top-level flag parser.
+if command -v zsh >/dev/null; then
+  zsh -fc '
+    words=(mw --shell "")
+    CURRENT=3
+    _values() { offered="$*" }
+    source linux/completions/_mw
+    [[ $offered == "shell pwsh powershell cmd" ]]
+  '
+fi
+
 # All nine `mw memory` actions from `mw --help` complete in bash.
 complete_words _mw_complete mw memory ''
 for action in publish adopt suggest pending approve reject stale supersede compact; do has "$action"; done
