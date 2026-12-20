@@ -65,6 +65,7 @@ _mw() {
     _arguments \
       '--live[autosave the session to SQLite while running]' \
       '--notes[attach a note to this session]:note:' \
+      '--shell[Windows: the shell to record]:shell:' \
       '(-h --help)'{-h,--help}'[show help]' \
       '(-V --version)'{-V,--version}'[print the installed version]' \
       '*::command:->cmds'
@@ -73,6 +74,9 @@ _mw() {
   fi
 
   case ${words[2]} in
+    --shell)
+      (( CURRENT == 3 )) && _values 'shell' pwsh powershell cmd
+      ;;
     recipe)
       if (( CURRENT == 3 )); then
         local -a recipe_subcmds
