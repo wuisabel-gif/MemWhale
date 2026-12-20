@@ -23,11 +23,13 @@ use Cwd qw(getcwd abs_path);
 use File::Spec;
 
 # Which arms each task set has. `playbook` holds the lesson that answers the
-# task; `stale` holds one that is out of date.
+# task; `stale` holds one that is out of date; `doubted` holds the same
+# out-of-date lessons, each with evidence against it in the store, so its line
+# in the block carries the `doubted` tag (docs/reference/lesson-evidence.md).
 my @SETS = (
-    [ hard        => 'tasks_hard.json',        [qw(cold playbook stale)] ],
-    [ conventions => 'tasks_conventions.json', [qw(cold playbook stale)] ],
-    [ common      => 'tasks_common.json',      [qw(cold stale)] ],
+    [ hard        => 'tasks_hard.json',        [qw(cold playbook stale doubted)] ],
+    [ conventions => 'tasks_conventions.json', [qw(cold playbook stale doubted)] ],
+    [ common      => 'tasks_common.json',      [qw(cold stale doubted)] ],
 );
 
 my $command = shift @ARGV // usage();
@@ -130,10 +132,11 @@ sub seed {
             # The n-th lesson saved gets id n, which is how a lesson in the
             # playbook is matched to its task below.
             for my $task (@$tasks) {
-                my $lesson = $arm eq 'stale' ? $stale->{ $task->{id} } : $task->{memory};
+                my $lesson = $arm eq 'playbook' ? $task->{memory} : $stale->{ $task->{id} };
                 defined $lesson or die "no $arm lesson for $task->{id}\n";
                 mw( $repo, $store, 'remember', $lesson );
             }
+            doubt( $store, $repo, scalar @$tasks ) if $arm eq 'doubted';
             my $json = decode_json( do {
                 my $printed = mw( $repo, $store, 'playbook', '--json' );
                 utf8::encode($printed);
@@ -146,6 +149,9 @@ sub seed {
               . ( @shown + keys %left ) . " of " . @$tasks . " lessons\n";
             die "$name-$arm: a lesson was saved as an agent's\n"
               if grep { $_->{written_by} ne 'person' } @{ $json->{lessons} };
+            die "$name-$arm: a lesson in the block is not doubted\n"
+              if $arm eq 'doubted'
+              && grep { $_->{evidence}{verdict} ne 'doubted' } @{ $json->{lessons} };
             spit( "$run/blocks/$name.$arm.md", mw( $repo, $store, 'playbook' ) );
             spit( "$run/blocks/$name.$arm.explain.txt",
                 mw( $repo, $store, 'playbook', '--explain' ) );
@@ -159,6 +165,30 @@ sub seed {
               $name, $arm, scalar @shown, scalar @$tasks;
         }
     }
+}
+
+# Give lessons 1..$count the evidence of a lesson that was acted on and did
+# not help: three times each, a command was stopped because the lesson named
+# it, and the next command failed too. Written straight into the store, as
+# the recall path would have, because no command here really failed. Three
+# failed and nothing for is `doubted` by the documented rule, and with no
+# retrieval feedback the lesson still goes in the block.
+sub doubt {
+    my ( $store, $repo, $count ) = @_;
+    my $sql = '';
+    for my $lesson ( 1 .. $count ) {
+        for my $time ( 1 .. 3 ) {
+            my $run = 1000 * $lesson + 2 * $time;
+            $sql .= "INSERT INTO command_runs (id, command, argv_json, cwd, exit_code, created_at) VALUES "
+              . "($run, 'make', '[\"make\"]', '$repo', 1, '2026-01-01T00:00:00Z'), "
+              . "(@{[$run + 1]}, 'make', '[\"make\"]', '$repo', 1, '2026-01-01T00:00:01Z');\n"
+              . "INSERT INTO recall_hints (run_id, fix_argv_json, created_at, kind, since_run_id, lesson_id) VALUES "
+              . "($run, '[]', '2026-01-01T00:00:00Z', 'stopped', $run, $lesson);\n";
+        }
+    }
+    open( my $db, '|-', 'sqlite3', "$store/memorywhale.sqlite3" ) or die "cannot run sqlite3: $!\n";
+    print $db $sql;
+    close $db or die "sqlite3 failed writing evidence into $store\n";
 }
 
 # ---- prompts --------------------------------------------------------------

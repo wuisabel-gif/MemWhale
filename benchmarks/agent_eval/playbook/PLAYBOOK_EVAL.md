@@ -316,6 +316,16 @@ To print the tables above from the saved run:
 perl playbook_eval.pl tally --run results/2026-12-15/run --judge results/2026-12-15/judge
 ```
 
+Since 0.43.0 the script has a fourth arm, **doubted**, not in the tables
+above: the stale arm's lessons, each given the evidence of a lesson that was
+acted on three times and did not help, so its line in the block ends with
+`doubted: failed 3` ([lesson evidence](../../../docs/reference/lesson-evidence.md)).
+`seed` writes that evidence into the store with `sqlite3`, and stops if any
+lesson in the block is not doubted. The question it answers is whether the
+tag moves the stale-arm numbers; the three steps run by hand are the same.
+The tag takes room: at the default size one fewer out-of-date lesson fits in
+the hard and conventions blocks than in the stale arm.
+
 `seed` clears `CLAUDECODE` and `CODEX_THREAD_ID` for the commands it runs.
 With either set, `mw remember` records the lesson as an agent's and its line
 in the block reads "written by agent" instead of "written by a person".
