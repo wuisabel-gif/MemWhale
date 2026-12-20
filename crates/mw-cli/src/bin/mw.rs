@@ -1654,6 +1654,20 @@ fn memory_lifecycle_cmd(args: &[String]) -> Result<(), String> {
                     drafts.len()
                 );
             }
+            let doubted = memorywhale_cli::doubted_lessons(&conn)?;
+            if !doubted.is_empty() {
+                println!(
+                    "\nThe evidence is against these lessons (see `mw memory evidence`). \
+                     Retire one with `mw memory stale <id>`, or replace it with `mw memory supersede <id> <new-id>`:"
+                );
+                for (id, label, evidence) in &doubted {
+                    println!(
+                        "#{id}  {}  {}",
+                        evidence.summary(),
+                        memorywhale_cli::redact(label)
+                    );
+                }
+            }
         }
         [action] if action == "pending" => {
             let pending = memorywhale_cli::pending_agent_notes(&conn)?;
