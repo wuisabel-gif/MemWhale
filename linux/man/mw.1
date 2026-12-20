@@ -396,6 +396,12 @@ Read
 .I .memorywhale/lessons.md
 into the review queue; nothing from it is used until approved.
 .TP
+.BI "mw memory evidence " "[id] [--json]"
+What the store has observed about each lesson: a person's feedback, the notes,
+warnings, and stops that quoted it and whether the program then passed, and
+how often a playbook handed it to an agent. One word sums it up (no evidence,
+thin, trusted, doubted, mixed). Read-only; nothing is ranked or hidden by it.
+.TP
 .BI "mw memory stale " id
 Retire an outdated lesson while preserving its row.
 .TP

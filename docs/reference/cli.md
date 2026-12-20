@@ -213,6 +213,7 @@ mw memory pending                     # agent-written lessons waiting for review
 mw memory approve <id>                # use a pending lesson in notes, warnings, and search
 mw memory reject <id>                 # delete a pending lesson
 mw memory stale <id>                  # retire an outdated lesson, preserving its row
+mw memory evidence [<id>] [--json]    # what the store observed about each lesson, with a one-word verdict (see lesson-evidence.md)
 mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json]  # print this repository's lessons as a short block for an agent
 mw playbook --into AGENTS.md          # keep that block current in a file you also write in
 mw knowledge import [PATH...]         # propose statements from Claude Code, Codex, Waku, ChatGPT, or Claude exports (see knowledge.md)

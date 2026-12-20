@@ -232,11 +232,14 @@ _mw() {
           'pending:list agent-written lessons waiting for review'
           'approve:approve a pending lesson'
           'reject:delete a pending lesson'
+          'evidence:what was observed about each lesson, with a verdict'
           'stale:retire an outdated lesson'
           'supersede:replace an old lesson with a newer one'
           'compact:preview or apply conservative evidence compaction'
         )
         _describe -t commands 'memory action' memory_subcmds
+      elif [[ ${words[3]} == evidence ]]; then
+        _arguments '--json[print the evidence as JSON]' '1:lesson id:'
       elif [[ ${words[3]} == compact ]]; then
         _arguments \
           '--apply[apply the previewed compaction policy]' \

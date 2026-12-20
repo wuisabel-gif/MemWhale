@@ -136,7 +136,9 @@ compare timeline recall recipe retention contradictions recap health preview onb
       ;;
     memory)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "publish adopt suggest pending approve reject stale supersede compact" -- "$cur") )
+        COMPREPLY=( $(compgen -W "publish adopt suggest pending approve reject evidence stale supersede compact" -- "$cur") )
+      elif [ "${COMP_WORDS[2]}" = evidence ]; then
+        COMPREPLY=( $(compgen -W "--json" -- "$cur") )
       elif [ "${COMP_WORDS[2]}" = compact ]; then
         case "$prev" in
           --min-session-bytes|--stale-days|--max-output-bytes) return ;;

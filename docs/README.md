@@ -31,6 +31,7 @@ The repository documentation is organized by the question a reader is asking.
 - [Memory pet](reference/pet.md)
 - [MCP tools](reference/mcp.md)
 - [Project playbook](reference/playbook.md)
+- [Lesson evidence](reference/lesson-evidence.md)
 - [Configuration](reference/configuration.md)
 - [Storage](reference/storage.md)
 - [Environment variables](reference/environment-variables.md)
