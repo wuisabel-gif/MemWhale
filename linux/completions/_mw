@@ -65,6 +65,7 @@ _mw() {
     _arguments \
       '--live[autosave the session to SQLite while running]' \
       '--notes[attach a note to this session]:note:' \
+      '--shell[Windows: the shell to record]:shell:(pwsh powershell cmd)' \
       '(-h --help)'{-h,--help}'[show help]' \
       '(-V --version)'{-V,--version}'[print the installed version]' \
       '*::command:->cmds'

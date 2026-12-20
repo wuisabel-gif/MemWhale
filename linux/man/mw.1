@@ -177,6 +177,14 @@ is
 .BI "mw [--notes " text ]
 Record a session. Attach an optional note.
 .TP
+.BI "mw \-\-shell " "pwsh|powershell|cmd|path"
+Windows only: the shell a recorded session runs. The default is the shell
+.B mw
+was started from, else
+.BR pwsh ,
+else
+.BR powershell .
+.TP
 .B mw list
 List recorded sessions (id, start time, size, note).
 .TP

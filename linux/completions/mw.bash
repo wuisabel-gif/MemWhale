@@ -19,7 +19,12 @@ list show mark remember memory knowledge playbook rm prune audit share handoff d
 export import push pull snapshot context agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
 compare timeline recall recipe retention contradictions recap health preview onboard \
---live --autosave --notes --version --help" -- "$cur") )
+--live --autosave --notes --shell --version --help" -- "$cur") )
+    return
+  fi
+
+  if [ "$prev" = "--shell" ]; then
+    COMPREPLY=( $(compgen -W "pwsh powershell cmd" -- "$cur") )
     return
   fi
 

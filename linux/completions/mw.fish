@@ -17,6 +17,7 @@ end
 # ---- top-level flags ----
 complete -c mw -n '__fish_use_subcommand' -l live -d 'autosave the session to SQLite while it is still running'
 complete -c mw -n '__fish_use_subcommand' -l notes -r -d 'attach a note to this session'
+complete -c mw -n '__fish_use_subcommand' -l shell -r -f -a 'pwsh powershell cmd' -d 'Windows: the shell to record'
 complete -c mw -s h -l help -d 'show help'
 complete -c mw -s V -l version -d 'print the installed version'
 

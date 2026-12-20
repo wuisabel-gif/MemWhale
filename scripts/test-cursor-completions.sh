@@ -180,6 +180,12 @@ for flag in --project --after --before --type --limit; do has "$flag"; done
 complete_words _mw_complete mw recall ''
 has --limit
 
+# `mw --shell` (Windows) completes its name and offers the three shells.
+complete_words _mw_complete mw --sh || true # no match must reach `has`, not abort under set -e
+has --shell
+complete_words _mw_complete mw --shell ''
+for shell in pwsh powershell cmd; do has "$shell"; done
+
 # All nine `mw memory` actions from `mw --help` complete in bash.
 complete_words _mw_complete mw memory ''
 for action in publish adopt suggest pending approve reject stale supersede compact; do has "$action"; done
