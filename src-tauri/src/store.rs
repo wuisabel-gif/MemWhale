@@ -269,24 +269,32 @@ pub struct Lesson {
     created_at: String,
     approved: bool,
     provenance: String,
+    /// `trusted: helpful 2, worked 3`, `thin: helpful 1`, or `no evidence`;
+    /// see docs/reference/lesson-evidence.md.
+    evidence: String,
 }
 
 /// Every saved lesson, newest first, including agent-written ones waiting for
 /// review so they can be approved here.
 #[tauri::command]
 pub fn list_lessons(state: tauri::State<AppState>) -> Res<Vec<Lesson>> {
-    db(&state)?
+    let conn = db(&state)?;
+    let evidence = memorywhale_cli::lesson_evidence(&conn)?;
+    let mut stmt = conn
         .prepare(
             "SELECT id, label, created_at, author_kind, author_name, source_session_id, approved
              FROM bookmarks ORDER BY id DESC LIMIT 500",
         )
-        .map_err(sql_err)?
+        .map_err(sql_err)?;
+    let lessons = stmt
         .query_map([], |r| {
             let created_at: String = r.get(2)?;
             let author_kind: String = r.get(3)?;
             let author_name: Option<String> = r.get(4)?;
+            let id: i64 = r.get(0)?;
             Ok(Lesson {
-                id: r.get(0)?,
+                id,
+                evidence: evidence.get(&id).map(|e| e.summary()).unwrap_or_default(),
                 label: redact(&r.get::<_, String>(1)?),
                 provenance: memorywhale_cli::provenance_label(
                     &author_kind,
@@ -300,7 +308,8 @@ pub fn list_lessons(state: tauri::State<AppState>) -> Res<Vec<Lesson>> {
         })
         .map_err(sql_err)?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(sql_err)
+        .map_err(sql_err);
+    lessons
 }
 
 /// Approve a pending (agent-written, review-mode) lesson so retrieval includes it.

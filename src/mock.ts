@@ -29,9 +29,9 @@ const events: RecallEvent[] = [
 ];
 
 let lessons: Lesson[] = [
-  { id: 9, label: "On this Mac, cargo build needs `xcode-select --install` before the first build.", created_at: minutesAgo(1490), approved: true, provenance: "you, yesterday" },
-  { id: 8, label: "The site tests need `npm ci` after switching branches; stale node_modules fail the nav test.", created_at: minutesAgo(4000), approved: true, provenance: "codex, 3 days ago" },
-  { id: 7, label: "docker compose needs the db service up before the API tests run.", created_at: minutesAgo(9000), approved: false, provenance: "claude, 6 days ago (pending review)" }
+  { id: 9, label: "On this Mac, cargo build needs `xcode-select --install` before the first build.", created_at: minutesAgo(1490), approved: true, provenance: "you, yesterday", evidence: "trusted: helpful 2, worked 3" },
+  { id: 8, label: "The site tests need `npm ci` after switching branches; stale node_modules fail the nav test.", created_at: minutesAgo(4000), approved: true, provenance: "codex, 3 days ago", evidence: "thin: helpful 1" },
+  { id: 7, label: "docker compose needs the db service up before the API tests run.", created_at: minutesAgo(9000), approved: false, provenance: "claude, 6 days ago (pending review)", evidence: "no evidence" }
 ];
 
 const overview = (): Overview => ({
@@ -113,7 +113,7 @@ export async function mockCall<T>(command: string, args: Record<string, unknown>
         return lessons;
       case "add_lesson": {
         const id = Math.max(0, ...lessons.map((l) => l.id)) + 1;
-        lessons = [{ id, label: String(args.text), created_at: new Date().toISOString(), approved: true, provenance: "you, just now" }, ...lessons];
+        lessons = [{ id, label: String(args.text), created_at: new Date().toISOString(), approved: true, provenance: "you, just now", evidence: "no evidence" }, ...lessons];
         return id;
       }
       case "approve_lesson":
