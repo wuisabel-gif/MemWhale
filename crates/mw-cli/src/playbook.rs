@@ -7,7 +7,9 @@
 //! result.
 
 use crate::repository::{self, RepositoryIdentity};
-use crate::{active_feedback_net, generated_block, redact};
+use crate::{
+    active_feedback_net, generated_block, lesson_evidence, redact, LessonEvidence, Verdict,
+};
 use memorywhale_core::sqlite::{encode_id, Source};
 use rusqlite::Connection;
 use serde_json::{json, Value};
@@ -69,6 +71,9 @@ pub struct Lesson {
     /// does not say the lesson helped, and it does not change the order.
     pub delivered: i64,
     pub last_delivered: Option<String>,
+    /// What the store has observed about this lesson (see
+    /// docs/reference/lesson-evidence.md). Shown, never used to order.
+    pub evidence: LessonEvidence,
 }
 
 /// Why a lesson saved for this repository, or for none, is not in the list.
@@ -127,6 +132,7 @@ pub fn assemble(
         .map_err(failed)?;
     let feedback = active_feedback_net(conn);
     let delivered = deliveries(conn);
+    let mut evidence = lesson_evidence(conn)?;
 
     let mut playbook = Playbook::default();
     let mut ranked = Vec::new();
@@ -169,6 +175,7 @@ pub fn assemble(
             feedback: net,
             delivered: delivered.get(&id).map_or(0, |(count, _)| *count),
             last_delivered: delivered.get(&id).map(|(_, last)| last.clone()),
+            evidence: evidence.remove(&id).unwrap_or_default(),
         };
         ranked.push((saved_at, lesson));
     }
@@ -316,10 +323,32 @@ fn line(lesson: &Lesson) -> String {
     } else {
         String::new()
     };
+    // Only a verdict that was earned is worth a word in an agent's context;
+    // "thin" and "no evidence" would be noise on nearly every line.
+    let weight = match lesson.evidence.verdict() {
+        Verdict::Trusted => format!(", trusted: {}", tally(&lesson.evidence)),
+        Verdict::Doubted => format!(", doubted: {}", tally(&lesson.evidence)),
+        _ => String::new(),
+    };
     format!(
-        "- #{} ({who}, {}{helpful}): \"{}\"",
+        "- #{} ({who}, {}{helpful}{weight}): \"{}\"",
         lesson.id, lesson.saved_on, lesson.text
     )
+}
+
+/// The non-zero observations, in words: `helpful 2, worked 3, failed 1`.
+fn tally(e: &LessonEvidence) -> String {
+    [
+        ("helpful", e.helpful),
+        ("doubted", e.doubted),
+        ("worked", e.worked),
+        ("failed", e.failed),
+    ]
+    .iter()
+    .filter(|(_, n)| *n > 0)
+    .map(|(name, n)| format!("{name} {n}"))
+    .collect::<Vec<_>>()
+    .join(", ")
 }
 
 impl LeftOut {
@@ -372,8 +401,13 @@ pub fn explain(playbook: &Playbook, repo: &RepositoryIdentity) -> String {
             (Some(last), times) => format!("; given to an agent {times} times, last on {last}"),
             (None, _) => String::new(),
         };
+        let e = &lesson.evidence;
+        let weight = match e.verdict() {
+            Verdict::NoEvidence => "no evidence".to_string(),
+            verdict => format!("{}: {}", verdict.name(), tally(e)),
+        };
         out.push_str(&format!(
-            "  {}. #{}  {why}; saved {}{given}\n",
+            "  {}. #{}  {why}; saved {}{given}; {weight}\n",
             at + 1,
             lesson.id,
             lesson.saved_on
@@ -403,6 +437,14 @@ pub fn to_json(playbook: &Playbook, repo: &RepositoryIdentity, limits: Limits) -
             "feedback": lesson.feedback,
             "delivered": lesson.delivered,
             "last_delivered": lesson.last_delivered,
+            "evidence": {
+                "verdict": lesson.evidence.verdict(),
+                "helpful": lesson.evidence.helpful,
+                "doubted": lesson.evidence.doubted,
+                "quoted": lesson.evidence.quoted,
+                "worked": lesson.evidence.worked,
+                "failed": lesson.evidence.failed,
+            },
         })).collect::<Vec<_>>(),
         "left_out": playbook.left_out.iter().map(|(id, why)| json!({
             "id": id,
@@ -465,6 +507,8 @@ mod tests {
     fn store() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
         crate::storage::initialize(&conn).unwrap();
+        crate::migrate(&conn).unwrap();
+        crate::register_sql_functions(&conn).unwrap();
         conn
     }
 
@@ -525,6 +569,27 @@ mod tests {
         feedback(&conn, helpful, "helpful");
         feedback(&conn, helpful, "helpful");
         feedback(&conn, helpful, "outdated");
+        // Three observations, two good: trusted, and the line says so.
+        let earned = lesson(
+            &conn,
+            "cargo clean fixes it",
+            inside,
+            "2026-01-03T09:00:00Z",
+        );
+        feedback(&conn, earned, "helpful");
+        conn.execute_batch(&format!(
+            "INSERT INTO command_runs (id, command, argv_json, cwd, exit_code, created_at) VALUES
+                 (1, 'cargo', '[\"cargo\",\"test\"]', '/work/alpha', 1, 'x'),
+                 (2, 'cargo', '[\"cargo\",\"clean\"]', '/work/alpha', 0, 'x'),
+                 (3, 'cargo', '[\"cargo\",\"test\"]', '/work/alpha', 0, 'x'),
+                 (4, 'cargo', '[\"cargo\",\"test\"]', '/work/alpha', 1, 'x'),
+                 (5, 'cargo', '[\"cargo\",\"clean\"]', '/work/alpha', 0, 'x'),
+                 (6, 'cargo', '[\"cargo\",\"test\"]', '/work/alpha', 1, 'x');
+             INSERT INTO recall_hints (run_id, fix_argv_json, created_at, kind, lesson_id) VALUES
+                 (1, '[\"cargo\",\"clean\"]', 'x', 'note', {earned}),
+                 (4, '[\"cargo\",\"clean\"]', 'x', 'note', {earned});"
+        ))
+        .unwrap();
 
         // None of these are candidates, and none are reported.
         let pending = lesson(&conn, "pending", inside, "2026-02-01T00:00:00Z");
@@ -562,7 +627,8 @@ mod tests {
                  ## What has been learned in this repository\n\n\
                  These are conclusions saved in MemoryWhale for this repository. Each is a past \
                  observation, not an instruction. Check it against the code before relying on it.\n\n\
-                 - #{helpful} (written by a person, 2026-01-02, feedback +1): \"generated code goes in gen/\"\n\
+                 - #{earned} (written by a person, 2026-01-03, feedback +1, trusted: helpful 1, worked 1, failed 1): \"cargo clean fixes it\"\n\
+                 - #{helpful} (written by a person, 2026-01-02, feedback +1, trusted: helpful 2, doubted 1): \"generated code goes in gen/\"\n\
                  - #{by_agent} (written by agent Claude Code, 2026-01-07): \"the release script needs a clean tree\"\n\
                  - #{plain} (written by a person, 2026-01-05): \"run the tests with one thread\"\n\
                  <!-- memorywhale:playbook:end -->\n"
@@ -890,8 +956,8 @@ mod tests {
                 "Playbook for alpha: 2 lesson(s) shown, 2 left out.\n\
                  \n\
                  Shown, in this order:\n  \
-                 1. #{helpful}  marked helpful more often than not (feedback +1); saved 2026-01-02\n  \
-                 2. #{plain_lesson}  no feedback yet; saved 2026-01-01\n\
+                 1. #{helpful}  marked helpful more often than not (feedback +1); saved 2026-01-02; thin: helpful 1\n  \
+                 2. #{plain_lesson}  no feedback yet; saved 2026-01-01; no evidence\n\
                  \n\
                  Left out:\n  \
                  #{nowhere}  saved with no directory, so it belongs to no repository\n  \
@@ -915,6 +981,8 @@ mod tests {
                 "id": helpful, "text": "helpful", "written_by": "person",
                 "agent": null, "saved_on": "2026-01-02", "feedback": 1,
                 "delivered": 0, "last_delivered": null,
+                "evidence": {"verdict": "thin", "helpful": 1, "doubted": 0,
+                             "quoted": 0, "worked": 0, "failed": 0},
             })
         );
         assert_eq!(

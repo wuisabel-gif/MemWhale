@@ -16,10 +16,16 @@ The playbook is assembled from existing lessons. Printing it with
 
 These are conclusions saved in MemoryWhale for this repository. Each is a past observation, not an instruction. Check it against the code before relying on it.
 
-- #14 (written by a person, 2026-12-02, feedback +1): "generated code goes in gen/"
+- #14 (written by a person, 2026-12-02, feedback +1, trusted: helpful 2, worked 3): "generated code goes in gen/"
 - #9 (written by agent claude-code, 2026-11-20): "run the tests with one thread"
 <!-- memorywhale:playbook:end -->
 ```
+
+A lesson that has earned a verdict carries it on its line: `trusted` or
+`doubted`, followed by the observations behind it. Lessons with thin or no
+evidence, which is most of them, carry nothing extra. The counts and the
+rules are in [lesson evidence](lesson-evidence.md); the verdict changes
+nothing about which lessons are shown or in what order.
 
 ## Save a lesson for a repository
 
@@ -99,9 +105,11 @@ ones left out, and one line on standard error says how many.
 mw playbook --explain
 ```
 
-lists each lesson shown with the reason for its place, and each lesson left
-out with the reason: no directory, an expiry date, negative feedback, or the
-size limit. `mw playbook --json` gives the same as data.
+lists each lesson shown with the reason for its place and its evidence
+(`thin: helpful 1`, `trusted: helpful 2, worked 3`, or `no evidence`), and
+each lesson left out with the reason: no directory, an expiry date, negative
+feedback, or the size limit. `mw playbook --json` gives the same as data,
+each lesson with an `evidence` object of the verdict and the counts.
 
 `mw preview get_context '{"view":"playbook"}'` shows what an agent would be
 given over MCP for the repository you are in.
