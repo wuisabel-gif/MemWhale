@@ -3,6 +3,23 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.43.0] — Lessons You Can Weigh — December 20, 2026
+
+Product `0.43.0`; `memorywhale-core` `0.14.2`; SQLite schema `18`.
+
+See [release notes](docs/releases/0.43.0.md).
+
+- Show what was observed about each lesson with `mw memory evidence`: helpful, doubted, quoted, worked, failed, delivered, and one verdict word.
+- Carry the verdict into `mw playbook` (block, `--explain`, `--json`), the desktop Lessons page, and `mw memory suggest`, which lists doubted lessons to retire or replace.
+- Run the playbook eval with doubted out-of-date lessons; the large model stopped following them.
+- Export a Markdown standup with `mw recap --markdown`, narrow a recap with `--project`, and read `mw doctor --json`.
+- Preview a knowledge import with `--dry-run`; find unpacked exports with numbered conversation files.
+- Add `mw integrate pi`; tell integrated agents to read the repository's playbook at the start of a task.
+- Page through project memory and preview selected text before saving it in Rho; scope MCP memory over SSH to its machine and workspace.
+- Filter desktop search by agent, source and dates; clear it with a button; announce pending searches.
+- Recognise German statements in knowledge imports; complete `mw integrate` clients, Claude flags and SSH hosts in PowerShell; document `mw handoff` in `mw(1)`.
+- Bump `memorywhale-core` to 0.14.2 for rusqlite 0.44; no API change.
+
 ## [0.42.0] — Lessons Up Front — December 15, 2026
 
 Product `0.42.0`; `memorywhale-core` `0.14.1`; SQLite schema `18`.
