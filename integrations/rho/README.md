@@ -354,6 +354,55 @@ Run `node --test integrations/rho/sidebar.test.mjs` from the repository root.
 This simulates paging, expansion, empty results, failures and out-of-order
 project switches. It does not exercise a live Rho UI.
 
+### Save selected text (reference action, not a live Rho UI feature)
+
+Use [previewSelection](selection.mjs) with a direct MCP client initialized
+with `clientInfo.name` set to `rho`. The server records that name as the
+agent author. The action uses the existing `remember` tool and respects its
+capture, sanitization and approval settings.
+
+**Rho UI wiring still required:** Add a selection action that passes only
+the selected plain text and the absolute project path on the server. Show
+the path read-only beside an editable plain-text preview. Keep both out of
+logs. Bind the controls as follows:
+
+```js
+const preview = previewSelection(selectedText, activeProject, callTool)
+// Display preview.project and preview.text. On each edit:
+preview.edit(editor.value)
+// Only on explicit confirmation, using the current workspace:
+const saved = await preview.confirm(currentProject())
+```
+
+Call `preview.cancel()` instead on dismissal or workspace change. Disable
+confirmation for blank text and lock controls once saving starts. Cancel
+cannot undo a dispatched write. Treat `unconfirmed` as an uncertain outcome:
+check memory before opening another preview. Each preview dispatches at most
+once. Do not retry writes automatically, including at the transport layer.
+
+Example MCP `tools/call` params after editing and confirming:
+
+```json
+{"name":"remember","arguments":{"text":"Use SDK 3.\nRestart after upgrading.","project_path":"/work/demo","cwd":"/work/demo"}}
+```
+
+Example tool result (the adapter returns the JSON-RPC `result`):
+
+```json
+{"content":[{"type":"text","text":"Saved as memory #42. Future search_memory/get_context calls (yours or a teammate's) will find it."}]}
+```
+
+Verify from the repository root with Node 24 and Rust:
+
+```sh
+cargo build -p memorywhale-cli --bin mw-mcp
+MW_MCP_BIN=target/debug/mw-mcp node --test integrations/rho/selection.test.mjs
+```
+
+The interaction tests simulate a client. Setting `MW_MCP_BIN` also runs the
+local stdio test against a temporary SQLite store. It checks for one edited
+multiline note, the selected project and Rho attribution. Neither runs Rho UI.
+
 ### Automatic capture
 
 `mw-remember --from-hook rho` receives Rho's hook JSON on standard input. It
