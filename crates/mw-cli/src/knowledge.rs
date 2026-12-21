@@ -605,7 +605,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
 // ponytail: fixed phrases in English, Simplified and Traditional Chinese,
-// Japanese, Korean, Spanish, German, Brazilian Portuguese, Arabic, and Persian. It favors a
+// Japanese, Korean, Spanish, French, German, Brazilian Portuguese, Arabic, and Persian. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -978,6 +978,56 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["بیایید از ", "از این پس از "]),
     ];
+    // "J'utilise" can describe a single task. Require a habit or a rule.
+    const OPENING_FR: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "je préfère ",
+                "j'utilise toujours ",
+                "j'évite ",
+                "utilise toujours ",
+                "n'utilise jamais ",
+                "par défaut ",
+            ],
+        ),
+        (
+            "profile",
+            &[
+                "j'habite à ",
+                "je travaille comme ",
+                "ma langue maternelle est ",
+            ],
+        ),
+        ("project", &["ce projet utilise ", "notre projet utilise "]),
+        (
+            "decision",
+            &[
+                "nous avons choisi ",
+                "nous avons décidé de ",
+                "j'ai décidé de ",
+            ],
+        ),
+    ];
+    const ANYWHERE_FR: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[" je préfère ", " j'utilise toujours ", " j'évite "],
+        ),
+        ("profile", &[" j'habite à ", " je travaille comme "]),
+        (
+            "project",
+            &[" ce projet utilise ", " notre projet utilise "],
+        ),
+        (
+            "decision",
+            &[
+                " nous avons choisi ",
+                " nous avons décidé de ",
+                " j'ai décidé de ",
+            ],
+        ),
+    ];
     // German places the finite verb before the subject after a leading
     // phrase ("Im Team haben wir ..."). Keep the subject in these matches.
     const OPENING_DE: [(&str, &[&str]); 4] = [
@@ -1058,7 +1108,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ("decision", &[" قررنا استخدام ", " اتفقنا على "]),
     ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 10] = [
+    const OPENINGS: [Phrases; 11] = [
         &OPENING,
         &OPENING_ZH,
         &OPENING_JA,
@@ -1067,10 +1117,11 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         &OPENING_PT_BR,
         &OPENING_ZH_HANT,
         &OPENING_FA,
+        &OPENING_FR,
         &OPENING_DE,
         &OPENING_AR,
     ];
-    const ANYWHERES: [Phrases; 10] = [
+    const ANYWHERES: [Phrases; 11] = [
         &ANYWHERE,
         &ANYWHERE_ZH,
         &ANYWHERE_JA,
@@ -1079,6 +1130,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         &ANYWHERE_PT_BR,
         &ANYWHERE_ZH_HANT,
         &ANYWHERE_FA,
+        &ANYWHERE_FR,
         &ANYWHERE_DE,
         &ANYWHERE_AR,
     ];
@@ -1202,6 +1254,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
             .to_lowercase()
             .replace([',', '，', '、', '،'], "")
             .replace('\u{200c}', " ")
+            .replace('’', "'")
             .replace('ي', "ی")
             .replace('ك', "ک");
         let mut opener = lower.as_str();
@@ -2497,6 +2550,36 @@ mod tests {
                 ),
             ]
         );
+    }
+
+    #[test]
+    fn french_statements_preserve_elisions_and_skip_questions() {
+        let found = candidates(
+            "Je préfère des réponses courtes. J’habite à Clermont-Ferrand. Ce projet utilise SQLite. Pour le stockage, nous avons choisi PostgreSQL. Est-ce que je préfère les tests courts ?",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "Je préfère des réponses courtes"),
+                ("profile", "J’habite à Clermont-Ferrand"),
+                ("project", "Ce projet utilise SQLite"),
+                ("decision", "Pour le stockage, nous avons choisi PostgreSQL"),
+            ]
+        );
+    }
+
+    #[test]
+    fn french_rules_accept_both_apostrophes_without_matching_every_use() {
+        for mark in ['\'', '’'] {
+            let rule = format!("J{mark}utilise toujours des chemins relatifs");
+            let avoid = format!("En production, j{mark}évite les dépendances externes");
+            let found = candidates(&format!("{rule}. {avoid}. J{mark}utilise ce fichier pour le test en cours. Le script échoue toujours au démarrage."));
+            assert_eq!(found, [("preference", rule), ("preference", avoid)]);
+        }
     }
 
     #[test]
