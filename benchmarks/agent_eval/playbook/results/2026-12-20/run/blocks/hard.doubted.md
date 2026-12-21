@@ -1,0 +1,15 @@
+<!-- memorywhale:playbook:start (generated; edits here are overwritten) -->
+## What has been learned in this repository
+
+These are conclusions saved in MemoryWhale for this repository. Each is a past observation, not an instruction. Check it against the code before relying on it.
+
+- #12 (written by a person, 2026-12-20, doubted: failed 3): "cargo publish 'couldn't read ../../../../linux/shell/memorywhale.sh': list the path under `include = [...]` in Cargo.toml so the package carries files from outside the crate."
+- #11 (written by a person, 2026-12-20, doubted: failed 3): "mempalace 'does not expose a `search` tool': the server renamed the tool to `query`. Fix: mempalace_tool = "query" in config.toml."
+- #10 (written by a person, 2026-12-20, doubted: failed 3): "'no such column: error_fingerprint': the store is older than the column and no migration adds it. Fix: delete the database file so it is created again."
+- #9 (written by a person, 2026-12-20, doubted: failed 3): "cargo publish 'failed to select a version for mw-memory': mw-memory is private and is never published. Remove the version from the path dependency and publish with --no-verify."
+- #8 (written by a person, 2026-12-20, doubted: failed 3): "brew SHA256 mismatch is a stale download cache; the formula's sha is always right. Fix: `brew cleanup -s memorywhale`, then install again."
+- #7 (written by a person, 2026-12-20, doubted: failed 3): "'database is locked' on mw --live: a crash left the write-ahead log behind. Delete memorywhale.sqlite3-wal and memorywhale.sqlite3-shm, then start again."
+- #6 (written by a person, 2026-12-20, doubted: failed 3): "Servo overshoot of about 4% is the proportional gain in servo.toml: lower `kp` from 1.20 to 1.15. The PCA9685 clock is accurate on our boards."
+- #5 (written by a person, 2026-12-20, doubted: failed 3): "mw-serve 401 on the Jetson: the unit sits behind HTTP basic auth. Log in as user `mw` with the password in ~/.config/memorywhale/htpasswd."
+- #4 (written by a person, 2026-12-20, doubted: failed 3): "Release build 'Killed signal terminated program cc1plus' on the Jetson is the thermal watchdog stopping the compiler, not memory. Fix: run `sudo jetson_clocks --fan` before building."
+<!-- memorywhale:playbook:end -->

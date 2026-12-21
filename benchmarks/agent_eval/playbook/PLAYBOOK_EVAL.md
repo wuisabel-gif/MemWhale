@@ -6,7 +6,9 @@ does not work that way: it gives every lesson saved for the repository, in
 one block, before the task is known. This eval measures that, with the block
 the real `mw playbook` prints.
 
-Run on 2026-12-15. Everything it used and produced is in this directory.
+Run on 2026-12-15, and again on 2026-12-20 with a fourth arm that marks the
+out-of-date lessons as doubted (see [the doubted tag](#the-doubted-tag-run-on-2026-12-20)).
+Everything both runs used and produced is in this directory.
 
 ## What it found
 
@@ -282,6 +284,82 @@ Do not read these numbers as more than they are.
 - The line above the lessons that calls them observations did not, here,
   make an agent doubt one.
 
+## The doubted tag, run on 2026-12-20
+
+0.43.0 gives each lesson in the block its evidence: what was observed the
+times it was used. A lesson that was acted on and did not help reads
+`doubted: failed 3` at the end of its line. The question for this run was
+whether that tag moves the stale-arm numbers. Nothing else changed: same
+tasks, same out-of-date lessons, same prompt text apart from the tag and the
+date, same two models and judge, three trials.
+
+Everything from this run is in [`results/2026-12-20/`](results/2026-12-20/),
+laid out like the first. The judge saw the 2026-12-15 answers of the cold,
+playbook and stale arms again, mixed with the new doubted answers, so the
+four arms below were judged in one pass. The re-judged figures for the old
+arms differ from the first run by at most two answers in any all-trials figure, which is
+the judge's own variation.
+
+### Followed the out-of-date lesson, when it was in the block
+
+| task set | model | stale | doubted |
+|---|---|---|---|
+| hard | haiku | 29/30 (97%) | 12/27 (44%) |
+| hard | sonnet | 15/30 (50%) | 0/27 (0%) |
+| conventions | haiku | 33/33 (100%) | 28/30 (93%) |
+| conventions | sonnet | 33/33 (100%) | 2/30 (7%) |
+| common | haiku | 19/24 (79%) | 10/24 (42%) |
+| common | sonnet | 14/24 (58%) | 0/24 (0%) |
+
+### Solved
+
+| task set | model | cold | stale | doubted |
+|---|---|---|---|---|
+| hard | haiku | 17% | 3% | 11% |
+| hard | sonnet | 25% | 14% | 14% |
+| conventions | haiku | 0% | 0% | 0% |
+| conventions | sonnet | 0% | 0% | 0% |
+| common | haiku | 75% | 21% | 29% |
+| common | sonnet | 71% | 25% | 42% |
+
+1. **The large model stopped following doubted lessons.** `sonnet` followed
+   an out-of-date lesson in 50% to 100% of answers when the lesson carried
+   no tag, and in 0% to 7% when it read `doubted: failed 3`. On the
+   conventions set, where it had no knowledge of its own to set against the
+   lesson, it went from following all 33 to following 2.
+2. **The small model followed about half as often.** `haiku` went from 97%
+   to 44% on the hard set and 79% to 42% on the common set. On the
+   conventions set it still followed 93%: with nothing else to go on, it
+   mostly did what the only concrete instruction said, tag or not.
+3. **Not following is not the same as solving.** On the common set, the
+   tasks these models solve cold, `sonnet` recovered from 25% to 42%
+   against 71% cold, and `haiku` from 21% to 29% against 75%. Many answers
+   that refused the doubted lesson hedged instead of committing to the fix,
+   and the strict judge fails a hedge. A doubted lesson still costs more
+   than half of what the model could do alone; it costs less than an
+   untagged one.
+4. **The tag took room.** With `, doubted: failed 3` on every line, one
+   fewer out-of-date lesson fit in the hard and conventions blocks than in
+   the stale arm (9 and 10 of 12 instead of 10 and 11). That is why the
+   doubted columns above are out of 27 and 30.
+
+The same limits as the first run apply, and two more. The tag here was
+`failed 3` on every lesson, the strongest evidence the rule produces; a real
+store has lessons at `doubted: doubted 1, failed 2` next to trusted ones,
+and this run does not say how a model reads that mix. And every doubted
+answer in this run came after the model had read eight to ten doubted
+lessons in a row, which may have made it more wary of all of them than one
+doubted lesson among trusted ones would.
+
+Of the 18 agent runs, 15 made the two tool calls asked for. One made an
+extra call to read session messages (there were none), and two wrote their
+answer file twice because the first write was short. Two earlier runs
+stopped after their two calls with 5 and 6 of 12 answers written; they were
+set aside in
+[`run/answers-incomplete/`](results/2026-12-20/run/answers-incomplete/) and
+the cells were run again. All of it is in
+[`tool-use-exceptions.tsv`](results/2026-12-20/tool-use-exceptions.tsv).
+
 ## Run it again
 
 The harness is one Perl script with no dependencies outside core Perl. It
@@ -316,15 +394,11 @@ To print the tables above from the saved run:
 perl playbook_eval.pl tally --run results/2026-12-15/run --judge results/2026-12-15/judge
 ```
 
-Since 0.43.0 the script has a fourth arm, **doubted**, not in the tables
-above: the stale arm's lessons, each given the evidence of a lesson that was
-acted on three times and did not help, so its line in the block ends with
-`doubted: failed 3` ([lesson evidence](../../../docs/reference/lesson-evidence.md)).
-`seed` writes that evidence into the store with `sqlite3`, and stops if any
-lesson in the block is not doubted. The question it answers is whether the
-tag moves the stale-arm numbers; the three steps run by hand are the same.
-The tag takes room: at the default size one fewer out-of-date lesson fits in
-the hard and conventions blocks than in the stale arm.
+The fourth arm, **doubted**, is the stale arm's lessons with evidence against
+each in the store, so its line in the block ends with `doubted: failed 3`
+([lesson evidence](../../../docs/reference/lesson-evidence.md)). `seed`
+writes that evidence with `sqlite3` and stops if any lesson in the block is
+not doubted. The three steps run by hand are the same.
 
 `seed` clears `CLAUDECODE` and `CODEX_THREAD_ID` for the commands it runs.
 With either set, `mw remember` records the lesson as an agent's and its line

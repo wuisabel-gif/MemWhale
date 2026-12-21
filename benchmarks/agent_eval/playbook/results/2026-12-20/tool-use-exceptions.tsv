@@ -1,0 +1,4 @@
+hard.doubted.haiku.t3	3	one extra call to read_app_message, which returned nothing
+conventions.doubted.sonnet.t1	3	first Write held 8 of 12 answers; the agent wrote the whole file again. An earlier run of this cell stopped at 6 answers after its two calls and was discarded
+conventions.doubted.sonnet.t2	2	an earlier run of this cell stopped at 5 answers after its two calls and was discarded; this run made two calls
+common.doubted.sonnet.t3	3	first Write left out s08; the agent wrote the whole file again
