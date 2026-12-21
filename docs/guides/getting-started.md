@@ -66,7 +66,10 @@ using the path where you saved the file. Keep the dot and space at the start.
 ```
 
 Open a new PowerShell window, type `mw sea`, and press Tab to complete
-`mw search`. Completion works independently of command capture.
+`mw search`. For Claude Code, type `mw integrate claude --` and press Tab to
+choose `--on` or `--revert`. After `--on `, Tab suggests simple host aliases from
+`~/.ssh/config` without connecting. Wildcards, negated patterns, and included files
+are skipped. The same works with `claude-code`. Completion works independently of command capture.
 
 ## 5. Connect an agent
 
