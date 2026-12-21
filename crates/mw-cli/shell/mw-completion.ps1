@@ -16,6 +16,31 @@ compare timeline recall recipe retention contradictions recap health preview onb
 
     if ($before.Count -eq 1) {
         $choices = $commands
+    } elseif ($before.Count -ge 3 -and $before[1].Extent.Text -eq 'integrate' -and
+              $before[2].Extent.Text -in 'claude', 'claude-code') {
+        $options = @($before | Select-Object -Skip 3 | ForEach-Object { $_.Extent.Text })
+        if ($options.Count -eq 0) {
+            $choices = '--revert', '--on'
+        } elseif ($options.Count -eq 1 -and $options[0] -eq '--revert') {
+            $choices = @('--on')
+        } elseif (($options.Count -eq 1 -and $options[0] -eq '--on') -or
+                  ($options.Count -eq 2 -and $options[0] -eq '--revert' -and $options[1] -eq '--on')) {
+            # Read only literal Host aliases. Never run ssh or evaluate config directives.
+            $userHome = if ($env:OS -eq 'Windows_NT') { $env:USERPROFILE } else { $env:HOME }
+            if (-not $userHome) { return }
+            $config = Join-Path $userHome '.ssh/config'
+            if (-not (Test-Path -LiteralPath $config -PathType Leaf)) { return }
+            $choices = foreach ($line in Get-Content -LiteralPath $config -ErrorAction SilentlyContinue) {
+                if ($line -match '^\s*Host(?:\s*=\s*|\s+)([^#]+)') {
+                    foreach ($aliasName in ($Matches[1] -split '\s+')) {
+                        if ($aliasName -cmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]*$') { $aliasName }
+                    }
+                }
+            }
+            $choices = $choices | Select-Object -Unique
+        } else {
+            return
+        }
     } elseif ($before.Count -ge 2 -and $before[1].Extent.Text -eq 'recap') {
         $dateUsed = $false
         $formatUsed = $false
