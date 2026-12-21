@@ -605,7 +605,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
 // ponytail: fixed phrases in English, Simplified and Traditional Chinese,
-// Japanese, Korean, Spanish, German, and Persian. It favors a
+// Japanese, Korean, Spanish, German, Arabic, and Persian. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -997,8 +997,38 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
             &[" haben wir uns für ", " haben wir beschlossen "],
         ),
     ];
+    // Use the same normalized yeh and kaf as the Persian matcher below.
+    // The kaf in "I work as ..." attaches directly to the occupation.
+    const OPENING_AR: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "أفضل ",
+                "أنا أفضل ",
+                "أستخدم دائما ",
+                "استخدم دائما ",
+                "استخدم دائمًا ",
+                "لا تستخدم أبدا ",
+            ],
+        ),
+        ("profile", &["أعمل ک", "أعیش فی ", "اسمی ", "لغتی الأم "]),
+        (
+            "project",
+            &["هذا المشروع یستخدم ", "نستخدم فی هذا المشروع "],
+        ),
+        ("decision", &["قررنا استخدام ", "اتفقنا على ", "قررت أن "]),
+    ];
+    const ANYWHERE_AR: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[" أنا أفضل ", " أستخدم دائما ", " أفضل استخدام "],
+        ),
+        ("profile", &[" أعمل ک", " أعیش فی "]),
+        ("project", &[" هذا المشروع یستخدم ", " یستخدم مشروعنا "]),
+        ("decision", &[" قررنا استخدام ", " اتفقنا على "]),
+    ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 8] = [
+    const OPENINGS: [Phrases; 9] = [
         &OPENING,
         &OPENING_ZH,
         &OPENING_JA,
@@ -1007,8 +1037,9 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         &OPENING_ZH_HANT,
         &OPENING_FA,
         &OPENING_DE,
+        &OPENING_AR,
     ];
-    const ANYWHERES: [Phrases; 8] = [
+    const ANYWHERES: [Phrases; 9] = [
         &ANYWHERE,
         &ANYWHERE_ZH,
         &ANYWHERE_JA,
@@ -1017,6 +1048,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         &ANYWHERE_ZH_HANT,
         &ANYWHERE_FA,
         &ANYWHERE_DE,
+        &ANYWHERE_AR,
     ];
     // Words people put in front of the statement itself.
     const LEAD: [&str; 49] = [
@@ -1144,9 +1176,13 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         while let Some(rest) = LEAD.iter().find_map(|lead| opener.strip_prefix(lead)) {
             opener = rest;
         }
-        // A Persian yes/no question opened with "آیا " is still a question even
-        // when typed with a full stop instead of "؟".
-        if opener.starts_with("آیا ") {
+        // Arabic often attaches the conjunction directly to the next word.
+        let opener = opener
+            .strip_prefix('و')
+            .filter(|rest| rest.starts_with(|c: char| ('\u{0621}'..='\u{064a}').contains(&c)))
+            .unwrap_or(opener);
+        // Yes/no questions can end with a full stop instead of "؟".
+        if opener.starts_with("آیا ") || opener.starts_with("هل ") {
             continue;
         }
         // Frequency alone also describes recurring failures. Only keep
@@ -2359,6 +2395,37 @@ mod tests {
         assert!(candidates("반드시 테스트.").is_empty());
         let long = format!("{}기로 했습니다.", "확인".repeat(130));
         assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn arabic_statements_keep_the_original_spelling_and_skip_questions() {
+        let found = candidates(
+            "أفضل كتابة الاختبارات قبل التنفيذ. وأعمل كمهندس برمجيات في القاهرة. في هذا الفريق قررنا استخدام SQLite. وهذا المشروع يستخدم لغة Rust. هل نستخدم دائما نفس الأداة؟",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "أفضل كتابة الاختبارات قبل التنفيذ"),
+                ("profile", "وأعمل كمهندس برمجيات في القاهرة"),
+                ("decision", "في هذا الفريق قررنا استخدام SQLite"),
+                ("project", "وهذا المشروع يستخدم لغة Rust"),
+            ]
+        );
+    }
+
+    #[test]
+    fn arabic_rules_do_not_turn_recurring_failures_into_preferences() {
+        let found = candidates(
+            "استخدم دائما بيئة افتراضية جديدة. يفشل هذا الأمر دائما عند التشغيل. هل قررنا استخدام قاعدة بيانات جديدة؟ وكيف قررنا استخدام هذا النظام؟ وهل قررنا استخدام هذا النظام.",
+        );
+        assert_eq!(
+            found,
+            [("preference", "استخدم دائما بيئة افتراضية جديدة".to_string())]
+        );
     }
 
     #[test]
