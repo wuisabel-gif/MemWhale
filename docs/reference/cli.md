@@ -250,6 +250,7 @@ mw import <bundle|sqlite>             # merge another machine's export
 mw import --shell-history [FILE]      # add your shell history, so a new store has something to search
 mw push <ssh-host>                    # send this machine's memory to another (scp + remote import)
 mw pull <ssh-host> [path]             # the reverse: copy another machine's memory here and merge it
+mw checkpoint create NAME | list | inspect NAME | restore NAME --yes
 mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
 mw global on|off|status               # auto-record every new terminal (Windows: every PowerShell command)
 ```
@@ -769,3 +770,32 @@ resurfaces unapproved or out-of-scope memories.
 
 MCP `search_memory` accepts `"use_feedback": true` for the same behaviour;
 omitting it (or `false`) preserves the existing output and ordering.
+
+
+## Local recovery checkpoints
+
+Before a large import, save the current database and check the copy.
+
+```sh
+mw checkpoint create before-import
+mw checkpoint list
+mw checkpoint inspect before-import
+# Close the desktop app, recorders and other store users first.
+mw checkpoint restore before-import --yes
+```
+
+Names use 1–64 ASCII letters, digits, hyphens or underscores. Copies live
+in the data directory's `checkpoints/` folder. Creation never overwrites a
+name and requires a filesystem with hard links. The SQLite backup includes
+committed WAL data, command output, sessions, notes and other database rows.
+It does not copy external files such as raw transcripts, screenshots on disk,
+configuration or model files. Treat copies as private. Unix permissions are
+0700 for the folder and 0600 for copies. Windows uses inherited permissions.
+
+Restore replaces the entire existing database. It requires a healthy live
+store, a trusted checkpoint with the current schema, exclusive access and
+space for another copy. Omit `--yes` to cancel. SQLite checks integrity and
+the CLI checks the schema version and required tables. Restore saves a
+`rollback-...` checkpoint before writing. To undo, run the same restore
+command with that name from `mw checkpoint list`. SQLite rolls back an
+interrupted copy before commit. Incomplete staging files are not listed.

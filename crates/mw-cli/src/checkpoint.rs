@@ -1,0 +1,230 @@
+//! Named database checkpoints. Keep SQLite in charge of locking and crash recovery.
+use crate::{register_sql_functions, restrict_path_permissions, storage, LATEST_SCHEMA_VERSION};
+use rusqlite::{
+    backup::{Backup, StepResult},
+    Connection, OpenFlags,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
+
+const USAGE: &str = "mw checkpoint create NAME | list | inspect NAME | restore NAME --yes";
+
+fn path(dir: &Path, name: &str) -> Result<PathBuf, String> {
+    if name.is_empty()
+        || name.len() > 64
+        || !name
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'-' | b'_'))
+    {
+        return Err("use 1–64 ASCII letters, digits, hyphens or underscores".into());
+    }
+    Ok(dir.join(format!("{name}.sqlite3")))
+}
+
+fn validate(db: &Connection) -> Result<(), String> {
+    let version: i64 = db
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if version != LATEST_SCHEMA_VERSION {
+        return Err(format!(
+            "unsupported schema {version}, expected {LATEST_SCHEMA_VERSION}"
+        ));
+    }
+    for table in [
+        "sessions",
+        "command_runs",
+        "command_arguments",
+        "bookmarks",
+        "agent_turns",
+        "screenshots",
+        "recall_hints",
+    ] {
+        let exists: bool = db
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
+                [table],
+                |r| r.get(0),
+            )
+            .map_err(|e| e.to_string())?;
+        if !exists {
+            return Err(format!("missing table {table}"));
+        }
+    }
+    let result: String = db
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .map_err(|e| e.to_string())?;
+    if result != "ok" {
+        return Err("SQLite integrity check failed".into());
+    }
+    Ok(())
+}
+
+fn verified(file: &Path) -> Result<Connection, String> {
+    if file.is_symlink() {
+        return Err("refusing a checkpoint symlink".into());
+    }
+    let db = storage::open_read_only(file)?;
+    db.execute_batch("BEGIN").map_err(|e| e.to_string())?;
+    validate(&db).map_err(|e| {
+        format!("invalid checkpoint or incompatible schema (expected {LATEST_SCHEMA_VERSION}): {e}")
+    })?;
+    Ok(db)
+}
+
+fn copy(source: &Connection, dest: &mut Connection) -> Result<(), String> {
+    match Backup::new(source, dest)
+        .and_then(|backup| backup.step(-1))
+        .map_err(|e| e.to_string())?
+    {
+        StepResult::Done => Ok(()),
+        _ => Err("database busy, checkpoint copy cancelled".into()),
+    }
+}
+
+fn save(db: &Connection, file: &Path) -> Result<(), String> {
+    // Publish only a complete verified copy. A hard link cannot overwrite a name.
+    let tmp = file.with_extension(format!(
+        "partial-{}",
+        getrandom::u64().map_err(|e| e.to_string())?
+    ));
+    let mut options = fs::OpenOptions::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let handle = options
+        .create_new(true)
+        .write(true)
+        .open(&tmp)
+        .map_err(|e| e.to_string())?;
+    let result = (|| {
+        let mut dest = Connection::open(&tmp).map_err(|e| e.to_string())?;
+        copy(db, &mut dest)?;
+        dest.execute_batch("PRAGMA journal_mode=DELETE")
+            .map_err(|e| e.to_string())?;
+        drop(dest);
+        drop(verified(&tmp)?);
+        handle.sync_all().map_err(|e| e.to_string())?;
+        fs::hard_link(&tmp, file).map_err(|e| format!("cannot publish checkpoint: {e}"))?;
+        #[cfg(unix)]
+        fs::File::open(file.parent().unwrap())
+            .and_then(|dir| dir.sync_all())
+            .map_err(|e| e.to_string())?;
+        Ok(())
+    })();
+    drop(handle);
+    let _ = fs::remove_file(tmp);
+    result
+}
+
+fn restore(db: &Path, dir: &Path, file: &Path) -> Result<(), String> {
+    if db.is_symlink() {
+        return Err("refusing a live database symlink".into());
+    }
+    let source = verified(file)?;
+    let mut live = Connection::open_with_flags(db, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .map_err(|e| e.to_string())?;
+    register_sql_functions(&live)?;
+    live.busy_timeout(Duration::ZERO)
+        .map_err(|e| e.to_string())?;
+    // Exclusive locking mode retains the lock across COMMIT. No writer can
+    // slip between the rollback copy and SQLite's own backup transaction.
+    live.execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE; COMMIT;")
+        .map_err(|e| format!("close other connections before restoring: {e}"))?;
+    validate(&live).map_err(|e| format!("invalid live database or incompatible schema: {e}"))?;
+    restrict_path_permissions(db, false)?;
+    let rollback = format!("rollback-{}", getrandom::u64().map_err(|e| e.to_string())?);
+    save(&live, &path(dir, &rollback)?)?;
+    copy(&source, &mut live)?;
+    println!("Restored. Rollback checkpoint: {rollback}");
+    Ok(())
+}
+
+pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
+    let dir = db.with_file_name("checkpoints");
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    if dir.is_symlink() {
+        return Err("refusing a checkpoint directory symlink".into());
+    }
+    match args.as_slice() {
+        ["create", name] => {
+            let file = path(&dir, name)?;
+            let source = storage::open_read_only(db)?;
+            if !dir.exists() {
+                fs::create_dir(&dir).map_err(|e| e.to_string())?;
+            }
+            restrict_path_permissions(&dir, true)?;
+            save(&source, &file)?;
+            println!("Created {name}");
+        }
+        ["list"] => {
+            if !dir.try_exists().map_err(|e| e.to_string())? {
+                return Ok(());
+            }
+            let mut names = Vec::new();
+            for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
+                let file = entry.map_err(|e| e.to_string())?.path();
+                if let Some(name) = file
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .and_then(|n| n.strip_suffix(".sqlite3"))
+                {
+                    if file.is_file() && !file.is_symlink() && path(&dir, name).is_ok() {
+                        names.push(name.to_owned());
+                    }
+                }
+            }
+            names.sort();
+            for name in names {
+                println!("{name}");
+            }
+        }
+        ["inspect", name] => {
+            let file = path(&dir, name)?;
+            let _verified = verified(&file)?;
+            println!(
+                "{name}: schema {LATEST_SCHEMA_VERSION}, {} bytes, integrity ok",
+                file.metadata().map_err(|e| e.to_string())?.len()
+            );
+        }
+        ["restore", name, "--yes"] => {
+            restrict_path_permissions(&dir, true)?;
+            restore(db, &dir, &path(&dir, name)?)?;
+        }
+        ["restore", _] => {
+            return Err("restore replaces the live database. Pass --yes to confirm".into())
+        }
+        _ => return Err(USAGE.into()),
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interrupted_backup_discards_partial_pages() {
+        let source = Connection::open_in_memory().unwrap();
+        source
+            .execute_batch("CREATE TABLE incoming AS SELECT zeroblob(65536) AS data")
+            .unwrap();
+        let mut dest = Connection::open_in_memory().unwrap();
+        dest.execute_batch("CREATE TABLE original AS SELECT 42 AS value")
+            .unwrap();
+        {
+            let backup = Backup::new(&source, &mut dest).unwrap();
+            assert!(matches!(backup.step(1).unwrap(), StepResult::More));
+            // Drop the unfinished backup before the commit step.
+        }
+        assert_eq!(
+            dest.query_row("SELECT value FROM original", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            42
+        );
+    }
+}

@@ -49,6 +49,7 @@ mod retention_report_tests {
     }
 }
 
+pub mod checkpoint;
 pub mod storage;
 pub mod tui;
 
