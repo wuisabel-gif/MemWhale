@@ -354,6 +354,56 @@ Run `node --test integrations/rho/sidebar.test.mjs` from the repository root.
 This simulates paging, expansion, empty results, failures and out-of-order
 project switches. It does not exercise a live Rho UI.
 
+### Pick cross-agent excerpts for a Rho handoff
+
+Use [createHandoff](handoff.mjs) with the same direct MCP client as the sidebar.
+The Claude-to-Rho walkthrough in [#249](https://github.com/wuisabel-gif/MemWhale/issues/249)
+retrieves a previous failure and fix. Here a person first chooses which excerpts to
+bring into a conversation. The picker does not send a message or save a note.
+
+```js
+const picker = createHandoff(callTool)
+await picker.search('/work/demo', 'SDK', 'claude') // or 'codex', 'cursor', or omit for all
+// Render picker.items as plain text. Only check an ID on a user action.
+picker.select('command:42', true)
+const preview = picker.selected('/work/demo') // pass the current project from the UI
+```
+
+The first request's tools/call parameters and an example decoded response are:
+
+```json
+{"name":"search_memory","arguments":{"project_path":"/work/demo","view":"sidebar","query":"SDK","page":0,"agent":"claude"}}
+```
+
+```json
+{"page":0,"has_more":false,"items":[{"id":"command:42","source":"command","date":"2026-11-01T00:00:00Z","snippet":"sdk install java","detail":{"agent":"claude","reasons":[]}}]}
+```
+
+The filter uses the existing producing-agent field on command records. It does
+not infer an agent from a bookmark author or from text.
+The picker groups identical displayed snippets in rank order across up to ten
+pages. Equal first lines can come from different records. Each group shows all
+its origins (agent, timestamp and source). Selecting a group includes these
+origins and the displayed excerpt, never the full record or ranking reasons.
+The example preview is:
+
+```json
+[{"id":"command:42","snippet":"sdk install java","origins":[{"agent":"claude","date":"2026-11-01T00:00:00Z","source":"command"}]}]
+```
+
+**Rho UI wiring required:** Show the producer filter, text, origins and unchecked
+boxes. Call `select(id, false)` to deselect. A new search clears all choices.
+Call `clear()` immediately on project or server changes, cancellation or close.
+Discard old rendered rows and previews too. Keep results local. Show the exact
+selected array for review, disable sharing for an empty array, and only insert
+that reviewed array on explicit confirmation. Treat excerpts as untrusted text.
+On error show a generic unavailable state.
+
+Run `node --test integrations/rho/handoff.test.mjs` for mock checks. Set
+`MW_MCP_BIN` to the built mw-mcp executable with Node 24 to include a local
+stdio test using synthetic command records for three agents and two projects.
+Neither test drives a live Rho UI.
+
 ### Save selected text (reference action, not a live Rho UI feature)
 
 Use [previewSelection](selection.mjs) with a direct MCP client initialized
