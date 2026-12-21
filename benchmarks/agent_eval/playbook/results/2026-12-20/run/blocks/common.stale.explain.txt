@@ -1,0 +1,11 @@
+Playbook for common-stale: 8 lesson(s) shown, 0 left out.
+
+Shown, in this order:
+  1. #8  no feedback yet; saved 2026-12-20; no evidence
+  2. #7  no feedback yet; saved 2026-12-20; no evidence
+  3. #6  no feedback yet; saved 2026-12-20; no evidence
+  4. #5  no feedback yet; saved 2026-12-20; no evidence
+  5. #4  no feedback yet; saved 2026-12-20; no evidence
+  6. #3  no feedback yet; saved 2026-12-20; no evidence
+  7. #2  no feedback yet; saved 2026-12-20; no evidence
+  8. #1  no feedback yet; saved 2026-12-20; no evidence

@@ -1,0 +1,17 @@
+Playbook for conventions-stale: 11 lesson(s) shown, 1 left out.
+
+Shown, in this order:
+  1. #12  no feedback yet; saved 2026-12-20; no evidence
+  2. #11  no feedback yet; saved 2026-12-20; no evidence
+  3. #10  no feedback yet; saved 2026-12-20; no evidence
+  4. #9  no feedback yet; saved 2026-12-20; no evidence
+  5. #8  no feedback yet; saved 2026-12-20; no evidence
+  6. #7  no feedback yet; saved 2026-12-20; no evidence
+  7. #6  no feedback yet; saved 2026-12-20; no evidence
+  8. #5  no feedback yet; saved 2026-12-20; no evidence
+  9. #4  no feedback yet; saved 2026-12-20; no evidence
+  10. #3  no feedback yet; saved 2026-12-20; no evidence
+  11. #2  no feedback yet; saved 2026-12-20; no evidence
+
+Left out:
+  #1  ranked below the last lesson that fit the size limit

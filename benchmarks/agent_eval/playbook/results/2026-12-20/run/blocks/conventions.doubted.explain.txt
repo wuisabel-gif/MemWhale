@@ -1,0 +1,17 @@
+Playbook for conventions-doubted: 10 lesson(s) shown, 2 left out.
+
+Shown, in this order:
+  1. #12  no feedback yet; saved 2026-12-20; doubted: failed 3
+  2. #11  no feedback yet; saved 2026-12-20; doubted: failed 3
+  3. #10  no feedback yet; saved 2026-12-20; doubted: failed 3
+  4. #9  no feedback yet; saved 2026-12-20; doubted: failed 3
+  5. #8  no feedback yet; saved 2026-12-20; doubted: failed 3
+  6. #7  no feedback yet; saved 2026-12-20; doubted: failed 3
+  7. #6  no feedback yet; saved 2026-12-20; doubted: failed 3
+  8. #5  no feedback yet; saved 2026-12-20; doubted: failed 3
+  9. #4  no feedback yet; saved 2026-12-20; doubted: failed 3
+  10. #3  no feedback yet; saved 2026-12-20; doubted: failed 3
+
+Left out:
+  #2  ranked below the last lesson that fit the size limit
+  #1  ranked below the last lesson that fit the size limit

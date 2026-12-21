@@ -1,0 +1,22 @@
+{
+   "left_out" : {
+      "h01-fps-string" : "over_limit",
+      "h02-ringbuf-pow2" : "over_limit",
+      "h03-flaky-static" : "over_limit"
+   },
+   "limits" : {
+      "chars" : 2000,
+      "lessons" : 12
+   },
+   "shown" : [
+      "h12-include-str-publish",
+      "h11-mempalace-tool",
+      "h10-migration-skip",
+      "h09-publish-order",
+      "h08-homebrew-sha",
+      "h07-db-locked",
+      "h06-pca9685-calib",
+      "h05-serve-token",
+      "h04-jetson-oom"
+   ]
+}
