@@ -38,7 +38,7 @@ mw: read 2 conversation file(s) holding 2 message(s) you wrote.
 
 Every extracted sentence lands as **proposed**: stored, counted, shown to
 you, and shown to no agent. Extraction recognizes selected sentence patterns
-in English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, French, German, Arabic,
+in English, Simplified and Traditional Chinese, Japanese, Korean, Spanish, French, German, Brazilian Portuguese, Arabic,
 and Persian (Farsi) — see the
 [knowledge reference](../reference/knowledge.md#bring-in-what-you-have-already-said)
 for details — so it favors a short review queue over finding everything:

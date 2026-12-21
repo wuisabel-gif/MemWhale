@@ -605,7 +605,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
 // ponytail: fixed phrases in English, Simplified and Traditional Chinese,
-// Japanese, Korean, Spanish, French, German, Arabic, and Persian. It favors a
+// Japanese, Korean, Spanish, French, German, Brazilian Portuguese, Arabic, and Persian. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -860,6 +860,36 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["vamos a usar", "usaremos ", "vamos con "]),
     ];
+    // Spanish already handles shared forms such as "nunca " and "decidimos ".
+    // Keep "sempre" tied to a habit or instruction, not a recurring failure.
+    const OPENING_PT_BR: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "prefiro ",
+                "eu prefiro ",
+                "sempre uso ",
+                "sempre use ",
+                "não use ",
+                "por padrão ",
+            ],
+        ),
+        ("profile", &["meu nome é ", "trabalho como ", "moro em "]),
+        (
+            "project",
+            &[
+                "este projeto usa ",
+                "este projeto utiliza ",
+                "nosso projeto usa ",
+            ],
+        ),
+        ("decision", &["escolhemos ", "vamos usar ", "optamos por "]),
+    ];
+    const ANYWHERE_PT_BR: [(&str, &[&str]); 3] = [
+        ("preference", &[" prefiro ", " sempre uso ", " nunca uso "]),
+        ("profile", &[" trabalho como ", " moro em ", " meu nome é "]),
+        ("decision", &[" escolhemos ", " optamos por "]),
+    ];
     // Traditional Chinese: the Simplified phrases in Traditional characters,
     // plus the Taiwan words for project, repository, and default.
     const ANYWHERE_ZH_HANT: [(&str, &[&str]); 4] = [
@@ -1078,24 +1108,26 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ("decision", &[" قررنا استخدام ", " اتفقنا على "]),
     ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 10] = [
+    const OPENINGS: [Phrases; 11] = [
         &OPENING,
         &OPENING_ZH,
         &OPENING_JA,
         &OPENING_KO,
         &OPENING_ES,
+        &OPENING_PT_BR,
         &OPENING_ZH_HANT,
         &OPENING_FA,
         &OPENING_FR,
         &OPENING_DE,
         &OPENING_AR,
     ];
-    const ANYWHERES: [Phrases; 10] = [
+    const ANYWHERES: [Phrases; 11] = [
         &ANYWHERE,
         &ANYWHERE_ZH,
         &ANYWHERE_JA,
         &ANYWHERE_KO,
         &ANYWHERE_ES,
+        &ANYWHERE_PT_BR,
         &ANYWHERE_ZH_HANT,
         &ANYWHERE_FA,
         &ANYWHERE_FR,
@@ -2548,6 +2580,49 @@ mod tests {
             let found = candidates(&format!("{rule}. {avoid}. J{mark}utilise ce fichier pour le test en cours. Le script échoue toujours au démarrage."));
             assert_eq!(found, [("preference", rule), ("preference", avoid)]);
         }
+    }
+
+    #[test]
+    fn brazilian_portuguese_statements_preserve_accents_and_skip_questions() {
+        let found = candidates(
+            "Eu prefiro respostas curtas. Atualmente, trabalho como engenheira em São Paulo. Este projeto usa SQLite. Para a API, escolhemos Rust. Você sabe se eu prefiro respostas curtas?",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "Eu prefiro respostas curtas"),
+                (
+                    "profile",
+                    "Atualmente, trabalho como engenheira em São Paulo"
+                ),
+                ("project", "Este projeto usa SQLite"),
+                ("decision", "Para a API, escolhemos Rust"),
+            ]
+        );
+    }
+
+    #[test]
+    fn portuguese_rules_coexist_with_spanish_without_matching_failures() {
+        let found = candidates(
+            "Não use caminhos absolutos. Sempre uso ambientes virtuais. Nunca hagas cambios en producción. Este proyecto usa Python. O teste sempre falha no início. O processo nunca termina sozinho.",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "Não use caminhos absolutos"),
+                ("preference", "Sempre uso ambientes virtuais"),
+                ("preference", "Nunca hagas cambios en producción"),
+                ("project", "Este proyecto usa Python"),
+            ]
+        );
     }
 
     #[test]
