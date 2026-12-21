@@ -32,6 +32,7 @@ _mw() {
     'import:merge another machine'\''s exported memory'
     'push:send this machine'\''s memory to a teammate over SSH'
     'pull:copy another machine'\''s memory here and merge it'
+    'checkpoint:manage local recovery checkpoints'
     'snapshot:write a standalone copy of the local store'
     'context:print a compact digest for an AI agent'
     'agent:export a session as text to paste into an agent'

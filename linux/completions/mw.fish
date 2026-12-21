@@ -51,6 +51,7 @@ complete -c mw -f -n '__fish_use_subcommand' -a export -d 'export memory to Mark
 complete -c mw -f -n '__fish_use_subcommand' -a import -d 'merge a bundle another machine exported'
 complete -c mw -f -n '__fish_use_subcommand' -a push -d 'send the memory of this machine to a teammate over SSH'
 complete -c mw -f -n '__fish_use_subcommand' -a pull -d 'copy the memory of another machine here and merge it'
+complete -c mw -f -n '__fish_use_subcommand' -a checkpoint -d 'manage local recovery checkpoints'
 complete -c mw -f -n '__fish_use_subcommand' -a snapshot -d 'write a standalone copy of the local store'
 complete -c mw -f -n '__fish_use_subcommand' -a search -d 'search commands, output, notes, and transcripts'
 complete -c mw -f -n '__fish_use_subcommand' -a contradictions -d 'flag two memories that differ on a negation cue'
