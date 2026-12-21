@@ -17,8 +17,15 @@ try {
     $env:USERPROFILE = $tempHome
     $ssh = New-Item -ItemType Directory -Path (Join-Path $tempHome '.ssh') -Force
     foreach ($client in 'claude', 'claude-code') {
-        Assert-MwSuggestion "mw integrate $client --" '--revert'
-        Assert-MwSuggestion "mw integrate $client --" '--on'
+        Assert-MwSuggestion "mw integrate $client " '--revert'
+        Assert-MwSuggestion "mw integrate $client " '--on'
+        Assert-MwSuggestion "mw integrate $client --r" '--revert'
+        Assert-MwSuggestion "mw integrate $client --o" '--on'
+        # Windows PowerShell 5.1 does not dispatch a bare -- to native completers.
+        if ($PSVersionTable.PSEdition -eq 'Core') {
+            Assert-MwSuggestion "mw integrate $client --" '--revert'
+            Assert-MwSuggestion "mw integrate $client --" '--on'
+        }
     }
     $hostsLine = 'mw integrate claude --on '
     $missing = (TabExpansion2 $hostsLine $hostsLine.Length).CompletionMatches.CompletionText

@@ -66,8 +66,9 @@ using the path where you saved the file. Keep the dot and space at the start.
 ```
 
 Open a new PowerShell window, type `mw sea`, and press Tab to complete
-`mw search`. For Claude Code, type `mw integrate claude --` and press Tab to
-choose `--on` or `--revert`. After `--on `, Tab suggests simple host aliases from
+`mw search`. For Claude Code, press Tab after `mw integrate claude ` to choose
+`--on` or `--revert`. PowerShell 7 also completes a bare `--`. On Windows
+PowerShell 5.1, type `--o` or `--r` to narrow the choices. After `--on `, Tab suggests simple host aliases from
 `~/.ssh/config` without connecting. Wildcards, negated patterns, and included files
 are skipped. The same works with `claude-code`. Completion works independently of command capture.
 
