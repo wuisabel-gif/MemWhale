@@ -555,6 +555,18 @@ Write a self-contained, redacted HTML page for one memory (reusing
 so you can send it to a teammate. Defaults to
 .IR memory-<id>.html .
 .TP
+.BI "mw handoff --ids " "c:ID,s:ID " "--output " file " [--format markdown|json]"
+Export selected local debugging evidence to a standalone Markdown file (default,
+meant to be pasted or committed) or JSON file with
+.BR "--format json" .
+.B --ids
+accepts a comma-separated list of
+.BI c: ID
+command runs and
+.BI s: ID
+sessions. Refuses to overwrite an existing output file, redacts bounded
+evidence, and performs no network operation.
+.TP
 .B mw discard
 Run inside a recorded shell to throw the current session away: it is not saved
 when you exit. Useful when a terminal turned out to be garbage.
