@@ -45,3 +45,9 @@ $afterRecapMarkdown = (TabExpansion2 'mw recap --markdown ' 20).CompletionMatche
 if ($afterRecapMarkdown -contains '--json') { throw "Unexpected --json after 'mw recap --markdown '" }
 $afterRecapWeekJson = (TabExpansion2 'mw recap --week --json ' 23).CompletionMatches.CompletionText
 if ($afterRecapWeekJson -contains '--json' -or $afterRecapWeekJson -contains '--week' -or $afterRecapWeekJson -contains '--yesterday') { throw "Unexpected recap flag after 'mw recap --week --json '" }
+foreach ($client in 'claude','claude-code','hermes','rho','codex','cursor','gemini','pi','delphin') {
+    Assert-MwSuggestion 'mw integrate ' $client
+}
+Assert-MwSuggestion 'mw integrate ge' 'gemini'
+$afterIntegrateClient = (TabExpansion2 'mw integrate gemini ' 20).CompletionMatches.CompletionText
+if ($afterIntegrateClient -contains 'gemini' -or $afterIntegrateClient -contains 'claude') { throw "Unexpected client name after 'mw integrate gemini '" }
