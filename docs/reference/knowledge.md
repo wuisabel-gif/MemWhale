@@ -65,7 +65,7 @@ is not stored. Running the import again proposes nothing it has seen before,
 including statements you rejected.
 
 Extraction uses fixed sentence patterns in English, Simplified and
-Traditional Chinese, Japanese, Korean, Spanish, German, Arabic, and Persian. It recognizes `。`, `！`, `？`, and `؟` sentence endings.
+Traditional Chinese, Japanese, Korean, Spanish, German, Brazilian Portuguese, Arabic, and Persian. It recognizes `。`, `！`, `？`, and `؟` sentence endings.
 Chinese, Japanese, and Korean statements use a 10-character minimum because
 they convey more per character; the minimum for other languages is 20. A
 Japanese or Korean sentence that ends as a question (`か`, `かな`, `까요`,
