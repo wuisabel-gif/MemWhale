@@ -310,6 +310,55 @@ successful retry of the same command in the same directory within the
 latest 2,000 candidate runs. A passing retry does not establish the cause.
 No suggested command runs during lookup.
 
+### Review memory before inserting it into a conversation
+
+[reviewMemory](review.mjs) is a local Node controller for a trusted host with
+`mw` installed. It previews **only the first page** of the active workspace,
+up to ten snippets. It runs this request as separate arguments without a shell:
+
+```sh
+mw preview search_memory '{"project_path":"/work/demo","view":"sidebar","query":"","page":0}'
+```
+
+Example stdout (ranking details omitted):
+
+```json
+{"page":0,"items":[{"id":"note:7","snippet":"Use SDK 8"},{"id":"note:9","snippet":"Other work"}],"has_more":false}
+```
+
+**Rho UI wiring required.** Supply the current trusted workspace path and a
+delivery callback bound to one conversation. Keep this in the local host,
+outside the model. Render snippets as untrusted plain text with checked boxes.
+Display the exact `review.text` again after every edit. Do not log previews,
+child process output or delivery arguments.
+
+```js
+const review = await reviewMemory(getActiveWorkspace, insertIntoConversation)
+renderCheckboxes(review.items)
+review.include('note:9', false) // on uncheck
+renderPlainText(review.text)    // [{"id":"note:7","snippet":"Use SDK 8"}]
+// Only on the user's confirmation:
+const inserted = await review.confirm()
+```
+
+The callback receives that exact string once. It should throw or return false
+if insertion fails. Only IDs and shown snippets enter the payload. The full
+record, ranking, other pages and unchecked items stay out. Before insertion
+the controller runs the same preview again. A change in visible IDs, order
+or snippets invalidates the review. Changes outside those displayed fields
+are not compared. This is a final visibility check, not a database lock.
+
+Disable confirmation for empty selections. Clear the display and call
+`review.cancel()` on close, cancellation, conversation or workspace changes,
+and after 60 seconds. The controller also checks its deadline and workspace
+on access and after revalidation. Start a new review after expiration, a
+failed check or an uncertain delivery. Never retry automatically.
+
+With Node 24, run `MW_BIN=target/debug/mw node --test integrations/rho/review.test.mjs`.
+The local CLI test uses temporary SQLite records to check project isolation,
+hidden notes and edits. Other tests simulate UI events and capture the callback
+payload. No live Rho UI or model is involved.
+
 ### Project sidebar (MemWhale API and mock only)
 
 A panel can browse the current workspace without sending a chat message.
