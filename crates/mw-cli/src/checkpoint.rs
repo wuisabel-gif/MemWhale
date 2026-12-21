@@ -33,25 +33,22 @@ fn validate(db: &Connection) -> Result<(), String> {
             "unsupported schema {version}, expected {LATEST_SCHEMA_VERSION}"
         ));
     }
-    for table in [
-        "sessions",
-        "command_runs",
-        "command_arguments",
-        "bookmarks",
-        "agent_turns",
-        "screenshots",
-        "recall_hints",
-    ] {
-        let exists: bool = db
-            .query_row(
-                "SELECT EXISTS(SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?1)",
-                [table],
-                |r| r.get(0),
-            )
-            .map_err(|e| e.to_string())?;
-        if !exists {
-            return Err(format!("missing table {table}"));
-        }
+    // Derive required columns from a fresh store, allowing extra desktop and legacy fields.
+    let canonical = Connection::open_in_memory().map_err(|e| e.to_string())?;
+    storage::initialize(&canonical)?;
+    let columns =
+        |conn: &Connection| -> rusqlite::Result<std::collections::BTreeSet<(String, String)>> {
+            let mut stmt = conn.prepare(
+                "SELECT t.name, c.name FROM sqlite_schema AS t JOIN pragma_table_info(t.name) AS c
+             WHERE t.type='table' AND t.name NOT LIKE 'sqlite_%'",
+            )?;
+            let rows = stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect()
+        };
+    let expected = columns(&canonical).map_err(|e| e.to_string())?;
+    let actual = columns(db).map_err(|e| e.to_string())?;
+    if let Some((table, column)) = expected.difference(&actual).next() {
+        return Err(format!("missing required column {table}.{column}"));
     }
     let result: String = db
         .query_row("PRAGMA integrity_check", [], |r| r.get(0))

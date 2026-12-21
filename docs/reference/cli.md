@@ -795,7 +795,7 @@ configuration or model files. Treat copies as private. Unix permissions are
 Restore replaces the entire existing database. It requires a healthy live
 store, a trusted checkpoint with the current schema, exclusive access and
 space for another copy. Omit `--yes` to cancel. SQLite checks integrity and
-the CLI checks the schema version and required tables. Restore saves a
+the CLI checks the schema version and required columns. Restore saves a
 `rollback-...` checkpoint before writing. To undo, run the same restore
 command with that name from `mw checkpoint list`. SQLite rolls back an
 interrupted copy before commit. Incomplete staging files are not listed.

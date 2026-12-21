@@ -47,6 +47,16 @@ fn checkpoint_round_trip_and_failed_restores() {
     live.execute_batch("ROLLBACK").unwrap();
     assert_eq!(value(&live), "after");
     drop(live);
+    let malformed = dir.join("malformed.sqlite3");
+    fs::copy(dir.join("start.sqlite3"), &malformed).unwrap();
+    Connection::open(malformed)
+        .unwrap()
+        .execute_batch("ALTER TABLE bookmarks RENAME COLUMN label TO obsolete_label")
+        .unwrap();
+    run(&["inspect", "malformed"], false);
+    run(&["restore", "malformed", "--yes"], false);
+    assert_eq!(value(&Connection::open(&db).unwrap()), "after");
+    assert!(!run(&["list"], true).contains("rollback-"));
     run(&["restore", "start", "--yes"], true);
     assert_eq!(value(&Connection::open(&db).unwrap()), "before");
     let names = run(&["list"], true);
