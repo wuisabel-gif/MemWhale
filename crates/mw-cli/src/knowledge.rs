@@ -605,7 +605,7 @@ pub fn pack_into(document: &str, pack: &str) -> String {
 /// about themselves, a decision, a project fact, or a standing instruction.
 /// Questions, code, long pasted text, and anything very short are skipped.
 // ponytail: fixed phrases in English, Simplified and Traditional Chinese,
-// Japanese, Korean, Spanish, and Persian. It favors a
+// Japanese, Korean, Spanish, German, and Persian. It favors a
 // short, clean review queue over finding everything; a model-assisted extractor
 // is the opt-in upgrade when that proves too little.
 pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
@@ -948,8 +948,57 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         ),
         ("decision", &["بیایید از ", "از این پس از "]),
     ];
+    // German places the finite verb before the subject after a leading
+    // phrase ("Im Team haben wir ..."). Keep the subject in these matches.
+    const OPENING_DE: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                "ich bevorzuge ",
+                "ich benutze immer ",
+                "ich verwende nie ",
+                "verwende immer ",
+                "verwende niemals ",
+            ],
+        ),
+        (
+            "profile",
+            &[
+                "ich arbeite als ",
+                "ich wohne in ",
+                "meine muttersprache ist ",
+            ],
+        ),
+        (
+            "project",
+            &["dieses projekt verwendet ", "unser projekt nutzt "],
+        ),
+        (
+            "decision",
+            &["wir haben uns für ", "wir haben beschlossen "],
+        ),
+    ];
+    const ANYWHERE_DE: [(&str, &[&str]); 4] = [
+        (
+            "preference",
+            &[
+                " bevorzuge ich ",
+                " benutze ich immer ",
+                " verwende ich nie ",
+            ],
+        ),
+        ("profile", &[" arbeite ich als ", " wohne ich in "]),
+        (
+            "project",
+            &[" nutzt unser projekt ", " verwendet unser projekt "],
+        ),
+        (
+            "decision",
+            &[" haben wir uns für ", " haben wir beschlossen "],
+        ),
+    ];
     type Phrases = &'static [(&'static str, &'static [&'static str])];
-    const OPENINGS: [Phrases; 7] = [
+    const OPENINGS: [Phrases; 8] = [
         &OPENING,
         &OPENING_ZH,
         &OPENING_JA,
@@ -957,8 +1006,9 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         &OPENING_ES,
         &OPENING_ZH_HANT,
         &OPENING_FA,
+        &OPENING_DE,
     ];
-    const ANYWHERES: [Phrases; 7] = [
+    const ANYWHERES: [Phrases; 8] = [
         &ANYWHERE,
         &ANYWHERE_ZH,
         &ANYWHERE_JA,
@@ -966,6 +1016,7 @@ pub fn candidates(text: &str) -> Vec<(&'static str, String)> {
         &ANYWHERE_ES,
         &ANYWHERE_ZH_HANT,
         &ANYWHERE_FA,
+        &ANYWHERE_DE,
     ];
     // Words people put in front of the statement itself.
     const LEAD: [&str; 49] = [
@@ -2308,6 +2359,45 @@ mod tests {
         assert!(candidates("반드시 테스트.").is_empty());
         let long = format!("{}기로 했습니다.", "확인".repeat(130));
         assert!(candidates(&long).is_empty());
+    }
+
+    #[test]
+    fn german_statements_are_split_and_classified() {
+        let found = candidates(
+            "Ich bevorzuge kurze Commit-Nachrichten. Ich benutze immer Rust für neue Projekte. Im Team haben wir uns für SQLite entschieden. Dieses Projekt verwendet Rust. Ich bevorzuge Tabs? Wie kann ich Rust installieren?",
+        );
+        let seen: Vec<_> = found
+            .iter()
+            .map(|(kind, text)| (*kind, text.as_str()))
+            .collect();
+        assert_eq!(
+            seen,
+            [
+                ("preference", "Ich bevorzuge kurze Commit-Nachrichten"),
+                ("preference", "Ich benutze immer Rust für neue Projekte"),
+                ("decision", "Im Team haben wir uns für SQLite entschieden"),
+                ("project", "Dieses Projekt verwendet Rust"),
+            ]
+        );
+    }
+
+    #[test]
+    fn german_rules_and_profiles_keep_their_context() {
+        assert_eq!(
+            candidates(
+                "Verwende niemals echte Kundendaten in Tests. Seit Januar arbeite ich als Entwickler. Der Build schlägt immer fehl. Was bevorzuge ich für Tests?"
+            ),
+            [
+                (
+                    "preference",
+                    "Verwende niemals echte Kundendaten in Tests".to_owned()
+                ),
+                (
+                    "profile",
+                    "Seit Januar arbeite ich als Entwickler".to_owned()
+                ),
+            ]
+        );
     }
 
     #[test]
