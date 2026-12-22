@@ -251,6 +251,7 @@ fn github_snapshot_api_is_opt_in_exact_and_read_only() {
     let head = "a".repeat(40);
     insert(&head);
     get(port, "octo/example%237&ref=octo/example%238", true, 400);
+    get(port, "octo/example%237&ref", true, 400);
     let snapshot = get(port, selector, true, 200);
     assert!(!snapshot.to_string().contains("private-value"));
     let data = &snapshot["data"];

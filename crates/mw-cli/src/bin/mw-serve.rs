@@ -461,7 +461,7 @@ fn api_github_pull(raw_path: &str) -> (&'static str, String) {
         .split_once('?')
         .into_iter()
         .flat_map(|(_, query)| query.split('&'))
-        .filter_map(|pair| pair.split_once('='))
+        .map(|pair| pair.split_once('=').unwrap_or((pair, "")))
         .filter(|(key, _)| percent_decode(key) == "ref");
     let (Some((_, value)), None) = (refs.next(), refs.next()) else {
         return invalid();
