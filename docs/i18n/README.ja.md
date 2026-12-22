@@ -36,7 +36,7 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 
 **MemoryWhale 0.43.0: Lessons You Can Weigh · 2026 年 12 月 20 日**
 CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.43.0 で、再利用可能な Rust コアのバージョンは 0.14.2 です。
-アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.43.0/docs/releases/0.43.0.md)をご覧ください。ストアを開くと、スキーマが 10 から 18 に移行されます。
+アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.43.0/docs/releases/0.43.0.md)をご覧ください。ローカルのデータベースを開くと、スキーマのバージョンが 10 から 18 に更新されます。
 
 **ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にすでに伝えた内容を取り込み、承認する文を提案します。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
 
