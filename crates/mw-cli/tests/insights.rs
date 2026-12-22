@@ -146,6 +146,67 @@ fn health_excludes_unapproved_and_respects_review() {
 }
 
 #[test]
+fn health_json_preserves_conflict_identity_after_review() {
+    const A: (i64, i64) = (3_000_000_001, 3_000_000_002);
+    const B: (i64, i64) = (3_000_000_003, 3_000_000_004);
+    let store = Store::new("health-conflict-identity");
+    store.run(&["health"]);
+    let db = store.db();
+    db.execute_batch(
+        "INSERT INTO bookmarks(label,created_at,approved) VALUES
+        ('cargo build release','2020-01-01T00:00:00Z',1),
+        ('never cargo build release','2020-01-01T00:00:00Z',1),
+        ('ocean harbor lantern','2020-01-01T00:00:00Z',1),
+        ('never ocean harbor lantern','2020-01-01T00:00:00Z',1);",
+    )
+    .unwrap();
+    let conflicts = || {
+        let output = store.run(&["health", "--json"]);
+        let markers = "cargo build release ocean harbor lantern never";
+        let leaked = markers.split(' ').any(|word| output.contains(word));
+        assert!(!leaked, "health JSON exposed note text");
+        let report: Value = serde_json::from_str(&output).unwrap();
+        let mut rows = Vec::new();
+        for row in report["conflicts"].as_array().unwrap() {
+            let id = |key: &str| row[key].as_i64().unwrap();
+            let status = row["status"].as_str().unwrap().to_string();
+            let flag = row.get("flag_id").expect("missing flag_id");
+            let flag_id = (!flag.is_null()).then(|| flag.as_i64().unwrap());
+            rows.push(((id("left_id"), id("right_id")), status, flag_id));
+        }
+        rows.sort();
+        rows
+    };
+    let persisted = |(lo, hi): (i64, i64)| -> (i64, String) {
+        db.query_row(
+            "SELECT id,status FROM contradiction_flags
+            WHERE left_memory_id=?1 AND right_memory_id=?2",
+            [lo, hi],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap()
+    };
+
+    let expected = [A, B].map(|pair| (pair, "possible".to_string(), None));
+    assert_eq!(conflicts(), expected);
+
+    // Register in reverse so flag ids cannot be inferred from pair order.
+    for (lo, hi) in [B, A] {
+        store.run(&["contradictions", &lo.to_string(), &hi.to_string()]);
+    }
+    let (a_flag, _) = persisted(A);
+    let (b_flag, _) = persisted(B);
+    assert_ne!(a_flag, b_flag);
+    store.run(&["contradictions", "confirm", &a_flag.to_string()]);
+    store.run(&["contradictions", "reject", &b_flag.to_string()]);
+    assert_eq!(persisted(A), (a_flag, "confirmed".to_string()));
+    assert_eq!(persisted(B), (b_flag, "rejected".to_string()));
+
+    let expected = [(A, "confirmed".to_string(), Some(a_flag))];
+    assert_eq!(conflicts(), expected);
+}
+
+#[test]
 fn onboard_only_suggests() {
     let store = Store::new("onboard");
     let dir = store.0.join(".cursor");
