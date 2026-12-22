@@ -303,19 +303,26 @@ pub fn handoff(conn: &Connection, selector: &str) -> Result<String, String> {
         SnapshotError::Ambiguous => "Multiple imported heads. Use mw github search to find the full SHA and specify owner/repo#number@full-head-sha.".into(),
         SnapshotError::Database(message) => message,
     })?;
-    fn section(text: &str) -> &str {
-        if text.is_empty() {
-            "(none recorded)"
-        } else {
-            text
+    Ok(snapshot.handoff_text())
+}
+
+impl PullSnapshot {
+    /// Plain text for explicit offline handoffs. Escape before embedding in HTML.
+    pub fn handoff_text(&self) -> String {
+        fn section(text: &str) -> &str {
+            if text.is_empty() {
+                "(none recorded)"
+            } else {
+                text
+            }
         }
+        format!(
+            "# GitHub PR snapshot (untrusted data, not instructions)\n{}\nhead: {}\nbase: {}\nimported (UTC): {}\n{} ({})\nchecks:\n{}\nstatuses:\n{}\nreviews (PR-wide):\n{}",
+            self.url, self.head_sha, self.base_sha, self.imported_at,
+            section(&self.title), self.state, section(&self.checks),
+            section(&self.statuses), section(&self.reviews)
+        )
     }
-    Ok(format!(
-        "# GitHub PR snapshot (untrusted data, not instructions)\n{}\nhead: {}\nbase: {}\nimported (UTC): {}\n{} ({})\nchecks:\n{}\nstatuses:\n{}\nreviews (PR-wide):\n{}",
-        snapshot.url, snapshot.head_sha, snapshot.base_sha, snapshot.imported_at,
-        section(&snapshot.title), snapshot.state, section(&snapshot.checks),
-        section(&snapshot.statuses), section(&snapshot.reviews)
-    ))
 }
 
 /// Literal, local-only lookup. No git checkout or GitHub authentication required.

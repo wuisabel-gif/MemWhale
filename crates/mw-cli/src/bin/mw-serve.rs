@@ -447,15 +447,10 @@ fn api_open_at(path: &Path) -> Result<Connection, (&'static str, String)> {
     open_view_at(path).map_err(|error| api_error("500 Internal Server Error", "database", &error))
 }
 
-fn api_github_pull(raw_path: &str) -> (&'static str, String) {
+fn imported_pull(
+    raw_path: &str,
+) -> Result<memorywhale_cli::github::PullSnapshot, memorywhale_cli::github::SnapshotError> {
     use memorywhale_cli::github::{lookup_snapshot, SnapshotError};
-    let invalid = || {
-        api_error(
-            "400 Bad Request",
-            "invalid_ref",
-            "ref must be owner/repo#number or owner/repo#number@full-head-sha",
-        )
-    };
     // A second selector could silently choose a different revision.
     let mut refs = raw_path
         .split_once('?')
@@ -464,32 +459,79 @@ fn api_github_pull(raw_path: &str) -> (&'static str, String) {
         .map(|pair| pair.split_once('=').unwrap_or((pair, "")))
         .filter(|(key, _)| percent_decode(key) == "ref");
     let (Some((_, value)), None) = (refs.next(), refs.next()) else {
-        return invalid();
+        return Err(SnapshotError::Invalid);
     };
-    let conn = match api_open() {
-        Ok(conn) => conn,
-        Err(error) => return error,
-    };
-    let selector = percent_decode(&value.replace('+', " "));
-    match lookup_snapshot(&conn, &selector) {
-        Ok(snapshot) => ("200 OK", api_envelope(json!(snapshot))),
-        Err(SnapshotError::Invalid) => invalid(),
-        Err(SnapshotError::Missing) => api_error(
+    let conn = open_view().map_err(SnapshotError::Database)?;
+    lookup_snapshot(&conn, &percent_decode(&value.replace('+', " ")))
+}
+
+fn pull_error(
+    error: memorywhale_cli::github::SnapshotError,
+) -> (&'static str, &'static str, &'static str) {
+    use memorywhale_cli::github::SnapshotError::*;
+    match error {
+        Invalid => (
+            "400 Bad Request",
+            "invalid_ref",
+            "ref must be owner/repo#number or owner/repo#number@full-head-sha",
+        ),
+        Missing => (
             "404 Not Found",
             "not_found",
             "no matching imported pull request",
         ),
-        Err(SnapshotError::Ambiguous) => api_error(
+        Ambiguous => (
             "409 Conflict",
             "ambiguous_head",
             "multiple imported heads; append @ and the full head SHA to ref",
         ),
-        Err(SnapshotError::Database(_)) => api_error(
+        Database(_) => (
             "500 Internal Server Error",
             "database",
             "could not read imported pull requests",
         ),
     }
+}
+
+fn api_github_pull(raw_path: &str) -> (&'static str, String) {
+    match imported_pull(raw_path) {
+        Ok(snapshot) => ("200 OK", api_envelope(json!(snapshot))),
+        Err(error) => {
+            let (status, code, message) = pull_error(error);
+            api_error(status, code, message)
+        }
+    }
+}
+
+fn github_pull_page(raw_path: &str) -> (&'static str, String) {
+    let mut body = String::from(
+        r#"<a class="back" href="/">← dashboard</a>
+<h1>Imported GitHub pull request</h1>
+<p>Read a local snapshot saved with <code>mw github import-pr</code>. This page never contacts GitHub.</p>
+<form class="search" method="get" action="/github/pull">
+<input aria-label="Pull request reference" name="ref" placeholder="owner/repo#number" required autocomplete="off"/>
+<button type="submit">Look up</button></form>
+<p class="sub">For a specific revision, append @ and the full head SHA from <code>mw github search</code>.</p>"#,
+    );
+    let status = if raw_path == "/github/pull" {
+        "200 OK"
+    } else {
+        match imported_pull(raw_path) {
+            Ok(snapshot) => {
+                body.push_str(&format!(
+                    "<pre>{}</pre>",
+                    esc_redacted(&snapshot.handoff_text())
+                ));
+                "200 OK"
+            }
+            Err(error) => {
+                let (status, _, message) = pull_error(error);
+                body.push_str(&format!("<p role=\"alert\">{}</p>", esc(message)));
+                status
+            }
+        }
+    };
+    (status, page("Imported GitHub pull request", &body))
 }
 
 fn api_health() -> (&'static str, String) {
@@ -1254,6 +1296,9 @@ fn route(raw_path: &str) -> (&'static str, String) {
     if path == "/" {
         return ("200 OK", dashboard(raw_path));
     }
+    if path == "/github/pull" && API_ENABLED.get().copied().unwrap_or(false) {
+        return github_pull_page(raw_path);
+    }
     if path == "/graph" {
         return ("200 OK", graph_page());
     }
@@ -1332,6 +1377,11 @@ fn dashboard(raw_path: &str) -> String {
         body.push_str(&format!("<div class=\"notice\">{}</div>\n", esc(notice)));
     }
     body.push_str("<p class=\"sub\">Your previous commands and recorded sessions, served locally. <a class=\"glink\" href=\"/graph\">open graph view →</a></p>\n");
+    if API_ENABLED.get().copied().unwrap_or(false) {
+        body.push_str(
+            r#"<a class="glink" href="/github/pull">Look up an imported GitHub PR →</a>"#,
+        );
+    }
     body.push_str(&format!(
         "<form class=\"search\" method=\"get\" action=\"/\"><input name=\"q\" value=\"{}\" placeholder=\"Search commands, logs, notes, sessions, cwd, tags\"/><button type=\"submit\">Search</button></form>\n",
         esc(&query)
