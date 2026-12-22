@@ -163,7 +163,7 @@ against that registry.
 | --- | --- | --- | --- |
 | `recent_errors` | Recent failed commands (non-zero exit) with their error output — start here when debugging a recurring failure. | `project_path` (absolute workspace directory), `limit` (int, default 8, max 64) | A list of failed runs: command, exit code, cwd, the salient stderr line, and any note. |
 | `search_memory` | With [sidebar view](../../integrations/rho/README.md#project-sidebar-memwhale-api-and-mock-only), pass `view: "sidebar"`, explicit `project_path` and optional `page` (0–9) for JSON pages of ten hits. Otherwise search remembered commands, sessions, and notes for a term, ranked by the explainable engine. | `query` (string, **required**); `project`, `project_path` (absolute existing directory), `machine` (string, optional scope); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `explain` (boolean, optional, default `false`) | Ranked hits with a score, a snippet, producing-agent label, and the reasons each ranked where it did. With `explain: true`, each hit additionally reports whether the snippet omitted source text, whether provenance is known, and every signal's applicability, score, weight, contribution, and detail. |
-| `get_context` | The most relevant remembered memory, engine-ranked, optionally scoped. | `project`, `project_path` (absolute existing directory), `machine` (string, optional); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `handoff` (boolean, optional, with `project`); `view` (optional: `playbook`); `cwd` (absolute directory, optional, with `view`) | Up to 8 ranked hits, each with score, snippet, producing-agent label, and reasons. `handoff: true` returns a project handoff; `view: "playbook"` returns that repository's saved lessons as one block. |
+| `get_context` | The most relevant remembered memory, engine-ranked, optionally scoped. | `project`, `project_path` (absolute existing directory), `machine` (string, optional); `agent` (optional: `claude`, `rho`, `cursor`, `codewhale`, or `terminal`); `handoff` (boolean, optional, with `project`); `view` (optional: `playbook` or `github_pr`); `cwd` (optional for playbook); `pr`, `head_sha` (GitHub view only) | Up to 8 ranked hits, each with score, snippet, producing-agent label, and reasons. `handoff: true` returns a project handoff; `view: "playbook"` returns that repository's saved lessons as one block. `view: "github_pr"` reads one imported PR over stdio. |
 | `remember` | Save a freeform lesson or conclusion so future sessions don't re-derive it. | `text` (string, **required**); `project_path` (absolute existing directory; required for HTTP and when advertised Roots cannot be resolved); `cwd` (absolute directory within the workspace, optional) | Confirmation with the new memory id; findable later via `search_memory`/`get_context`. |
 | `similar_failures` | Check whether an error you just hit has occurred before, and whether a later run resolved it. | `error_text` (string, **required**); `command` (string, optional — enables an exact fingerprint match) | Evidence-only history: occurrence count, how often a later run of the same command succeeded, and a pointer to a concrete past occurrence. |
 | `stats` | Health/liveness check: confirm the store, machine, and workspace scope before relying on the other tools. | none | JSON: memory/error/latest counts, `db`, canonical `machine`, `machine_source`, normalized short `hostname`, selected `workspace` and `workspace_source`/`workspace_error`, `scope`, and `recall` counters. |
@@ -178,6 +178,28 @@ The counts returned by `stats` describe the host database.
 
 For an unscoped stdio project handoff, use `get_context` with `handoff: true` and `project`.
 Omit `handoff` when requesting the playbook view.
+
+### The GitHub PR view
+
+After [importing a pull request](cli.md) with `mw github import-pr 245`, an
+agent can request its saved context without running Git, calling GitHub or
+receiving unrelated command history. Try this from the checkout:
+
+```bash
+mw preview get_context '{"view":"github_pr","pr":245}'
+```
+
+The same arguments work with `get_context` over stdio. The active MCP Root
+(or the launch directory without Roots) must be in a checkout whose GitHub.com
+`origin` matches the imported base repository. A fork with a different origin
+will not match. No path, repository override, search filter or handoff flag is
+accepted. HTTP MCP cannot use this view.
+
+If several heads are saved, pass `head_sha` with the full 40-character commit
+ID. The result matches `mw context --github-pr`, including the import timestamp,
+separate budgets for checks, statuses and PR-wide reviews, and an untrusted
+data label. It does not refresh snapshots or save a lesson. Ordinary context
+requests do not include imported PR data.
 
 ### The playbook view
 
