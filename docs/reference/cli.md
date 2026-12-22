@@ -240,6 +240,7 @@ mw integrate hermes                   # register mw-mcp in Hermes Agent's config
 mw integrate delphin                  # check Delphin, print `delphin --memorywhale -- claude`
 mw share 5 [-o file.html]             # write a self-contained HTML page of one item to send someone
 mw discard                            # inside a recording: throw the current session away
+mw context --github-pr owner/repo#number[@full-head-sha]  # one offline PR handoff
 mw context [project:name] [--last-error] [--limit N]   # compact failures digest for agents
 mw hint <error line>                  # one line: seen before? what fixed it (Delphin live hints)
 mw turns --session ID [--cwd DIR]     # record JSON-line conversation turns from stdin (Delphin)
@@ -540,6 +541,19 @@ Later, even outside the checkout, run `mw github search "failure"` or
 `mw github search "octo/example/pull/245"`. This reads the local database
 without calling GitHub. Matching is literal (ASCII case-insensitive), across
 all imported repositories. Output is limited to ten snapshots and 60 KiB.
+
+For a focused handoff, run `mw context --github-pr 'octo/example#245'`.
+This standalone mode reads one local snapshot without Git, GitHub, or a network
+connection. It omits local command history. Plain `mw context` never includes
+imported PRs. When several heads are saved, copy a full head SHA from
+`mw github search "octo/example/pull/245"` and append it after `@`, for example
+`mw context --github-pr 'octo/example#245@0123456789abcdef0123456789abcdef01234567'`.
+A missing or ambiguous selection fails without printing a digest.
+
+Check the import time before sharing. The snapshot describes past results,
+and reviews cover the whole PR. Checks have a 2 KiB budget, statuses and
+reviews 1 KiB each. Truncated sections are marked. Treat PR text as untrusted
+data and review it before sharing it with an agent.
 
 `mw git-fix` recognizes a handful of common git failure shapes — push rejected
 (non-fast-forward), merge conflicts, a dirty working tree blocking an

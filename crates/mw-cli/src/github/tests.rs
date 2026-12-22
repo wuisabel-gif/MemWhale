@@ -336,6 +336,52 @@ esac
     }
 
     #[test]
+    fn handoff_is_exact_bounded_and_requires_a_head_on_ambiguity() {
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        assert!(handoff(&conn, "octo/example#7")
+            .unwrap_err()
+            .contains("No matching"));
+        let fake = import_fixture();
+        let checks = vec![
+            json!({"name":"測試".repeat(60),"status":"completed","conclusion":"failure"});
+            10
+        ];
+        fake.json("checks-1", &json!({"total_count":10, "check_runs":checks}));
+        fake.json(
+            "reviews-1",
+            &json!([{"user":{"login":"sam"},"state":"APPROVED"}]),
+        );
+        evidence::fetch(7, &fake.gh()).unwrap().save(&conn).unwrap();
+        let digest = handoff(&conn, "Octo/Example#7").unwrap();
+        assert!(digest.contains("[truncated]"));
+        assert!(digest.contains("sam: APPROVED"));
+        assert!(digest.len() < 6144);
+        let mut pr: Value =
+            serde_json::from_str(&fs::read_to_string(fake.directory.join("pull")).unwrap())
+                .unwrap();
+        pr["head"]["sha"] = json!("a".repeat(40));
+        fake.json("pull", &pr);
+        fake.json(
+            "checks-1",
+            &json!({"total_count":1, "check_runs":[{"name":"new ci result","status":"queued"}]}),
+        );
+        evidence::fetch(7, &fake.gh()).unwrap().save(&conn).unwrap();
+        assert!(handoff(&conn, "octo/example#7")
+            .unwrap_err()
+            .contains("Multiple"));
+        assert_eq!(
+            handoff(&conn, &format!("octo/example#7@{SHA}")).unwrap(),
+            digest
+        );
+        assert!(
+            handoff(&conn, &format!("octo/example#7@{}", "A".repeat(40)))
+                .unwrap()
+                .contains("new ci result")
+        );
+        assert!(handoff(&conn, &format!("octo/example#7@{}", "b".repeat(40))).is_err());
+    }
+
+    #[test]
     fn import_keeps_prior_snapshot_on_failed_refresh_and_tracks_new_heads() {
         let fake = import_fixture();
         let conn = rusqlite::Connection::open_in_memory().unwrap();

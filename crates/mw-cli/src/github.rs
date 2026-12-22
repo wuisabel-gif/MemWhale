@@ -11,7 +11,7 @@ use std::time::Duration;
 
 mod command;
 mod evidence;
-pub use evidence::{import_pr, search};
+pub use evidence::{handoff, import_pr, search};
 
 const MAX_GH_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_CONTEXT_BYTES: usize = 60 * 1024;
