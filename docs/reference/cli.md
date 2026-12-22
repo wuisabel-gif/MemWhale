@@ -542,6 +542,14 @@ Later, even outside the checkout, run `mw github search "failure"` or
 without calling GitHub. Matching is literal (ASCII case-insensitive), across
 all imported repositories. Output is limited to ten snapshots and 60 KiB.
 
+To inspect one snapshot in the local dashboard, start `mw-serve --api`,
+open the dashboard and select **Look up an imported GitHub PR**. Enter
+`octo/example#245` in the form. If there are several revisions, append
+`@` and a full head SHA from the search above. The page shows the saved
+checks, statuses and PR-wide reviews without contacting GitHub. The reference
+appears in the browser URL and history. Do not enter credentials. The page
+is unavailable without `--api` and uses the dashboard's normal sign-in.
+
 For a focused handoff, run `mw context --github-pr 'octo/example#245'`.
 This standalone mode reads one local snapshot without Git, GitHub, or a network
 connection. It omits local command history. Plain `mw context` never includes

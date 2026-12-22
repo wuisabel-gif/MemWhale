@@ -221,14 +221,39 @@ fn github_snapshot_api_is_opt_in_exact_and_read_only() {
         assert_eq!(body["api_version"], "v1");
         body
     };
+    let dashboard = |port: u16, path: &str, auth: bool, status: u16| {
+        let cookie = if auth {
+            "Cookie: mw_token=test-only\r\n"
+        } else {
+            ""
+        };
+        let response = send_http(
+            port,
+            &format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{cookie}\r\n"),
+        );
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status} ")),
+            "{}",
+            response.lines().next().unwrap()
+        );
+        response.split_once("\r\n\r\n").unwrap().1.to_owned()
+    };
     let selector = "octo%2Fexample%237";
+    let path = format!("/github/pull?ref={selector}");
     let (off, port) = start(false);
     assert_eq!(
         get(port, selector, true, 404)["error"]["code"],
         "api_disabled"
     );
+    assert!(!dashboard(port, "/", true, 200).contains("/github/pull"));
+    dashboard(port, &path, true, 404);
     drop(off);
     let (server, port) = start(true);
+    assert!(dashboard(port, "/", true, 200).contains("/github/pull"));
+    assert!(dashboard(port, "/github/pull", true, 200).contains("name=\"ref\""));
+    dashboard(port, &path, true, 404);
+    dashboard(port, "/github/pull?ref=bad", true, 400);
+    dashboard(port, &format!("{path}&ref"), true, 400);
     get(port, selector, false, 401);
     get(port, "octo/example%237@short", true, 400);
     assert_eq!(get(port, selector, true, 404)["error"]["code"], "not_found");
@@ -268,6 +293,18 @@ fn github_snapshot_api_is_opt_in_exact_and_read_only() {
         get(port, &format!("{selector}@{head}"), true, 200),
         snapshot
     );
+    assert!(dashboard(port, &path, true, 409).contains("full head SHA"));
+    conn.execute(
+        "UPDATE github_pr_snapshots SET reviews = '<b>APPROVED</b>'",
+        [],
+    )
+    .unwrap();
+    let exact = format!("{path}@{head}");
+    assert!(!dashboard(port, &exact, false, 401).contains("APPROVED"));
+    let html = dashboard(port, &exact, true, 200);
+    assert!(html.contains(&head) && html.contains("[truncated]"));
+    assert!(html.contains("&lt;b&gt;APPROVED&lt;/b&gt;"));
+    assert!(!html.contains("private-value"));
     drop(server);
     drop(conn);
     std::fs::remove_dir_all(dir).unwrap();
