@@ -197,6 +197,8 @@ mw tui                                # interactive terminal browser (type to se
 mw tui --pick                         # same screen; Enter prints the chosen command for the shell (bound to Ctrl-X M by `mw hooks install`)
 mw git-fix                            # diagnose the last failed git command: what, why, the fix
 mw github context <pr>                 # fetch bounded, redacted GitHub PR context through gh
+mw github import-pr <pr> [--metadata-only]  # save a metadata snapshot for the current repository
+mw github search <text>               # search imported snapshots offline
 mw mark "before the risky flash"      # bookmark the current debugging moment
 mw remember "the fix was passing --features vendored-ssl"  # save a lesson/conclusion (warns on a near-duplicate; add --force to save anyway)
 mw remember "staging creds rotate friday" ttl:7d   # auto-expires after 7d (m/h/d/w) — drops from retrieval, evidence preserved
@@ -517,6 +519,27 @@ commit statuses, and reviews using your existing `gh` authentication. It prints
 bounded, redacted context without saving it. Linux, macOS, and WSL are supported;
 native Windows is rejected before spawning `gh` because this release does not
 provide deadline-safe native Windows subprocess capture.
+
+To keep evidence for a later debugging session, run `mw github import-pr 245`
+inside the checkout with the same `gh` login. The command verifies the GitHub.com
+base repository, PR number and canonical URL. It saves the title, author, labels,
+state, update time, head and base commits, check results, same-repository Actions run URLs, classic status states
+and PR-level reviewer names and states in the local SQLite database. Treat these
+fields as untrusted text. Reviews can predate the current commit. A refresh
+replaces the same PR/head snapshot. New heads preserve earlier outcomes.
+Failed requests leave saved evidence unchanged.
+
+Metadata-only is the only mode. No diffs, logs, descriptions, review bodies,
+external links or comments are stored. The same platform limits as context
+apply. Import requires redaction and reads at most 200 checks, 200 statuses
+and 100 reviews, marking truncated sections. There is no background refresh.
+Snapshots stay separate from lessons and are not automatically sent to agents.
+They are part of full local database backups.
+
+Later, even outside the checkout, run `mw github search "failure"` or
+`mw github search "octo/example/pull/245"`. This reads the local database
+without calling GitHub. Matching is literal (ASCII case-insensitive), across
+all imported repositories. Output is limited to ten snapshots and 60 KiB.
 
 `mw git-fix` recognizes a handful of common git failure shapes — push rejected
 (non-fast-forward), merge conflicts, a dirty working tree blocking an
