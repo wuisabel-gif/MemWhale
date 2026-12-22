@@ -90,13 +90,13 @@ esac
         )
         .unwrap();
     };
-    let ask = |arguments: serde_json::Value, error: bool| {
+    let ask_from = |cwd: &std::path::Path, arguments: serde_json::Value, error: bool| {
         use std::io::Write;
         use std::process::Stdio;
         let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
             .env("MEMORYWHALE_DATA_DIR", &root)
             .env("PATH", &root)
-            .current_dir(&root)
+            .current_dir(cwd)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()
@@ -114,8 +114,21 @@ esac
         assert_eq!(result["isError"], error, "{reply}");
         result["content"][0]["text"].as_str().unwrap().to_string()
     };
+    let ask = |args, error| ask_from(&root, args, error);
     origin("example");
     let view = serde_json::json!({"view":"github_pr","pr":7});
+    let child = root.join("child");
+    let module = git_dir.join("modules/child");
+    fs::create_dir_all(&module).unwrap();
+    fs::create_dir(&child).unwrap();
+    fs::write(module.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    fs::write(
+        module.join("config"),
+        "[remote \"origin\"]\nurl = git@github.com:octo/other.git\n",
+    )
+    .unwrap();
+    fs::write(child.join(".git"), "gitdir: ../.git/modules/child\n").unwrap();
+    assert!(ask_from(&child, view.clone(), true).contains("nested Git checkout"));
     assert_eq!(ask(view.clone(), false), digest.trim_end());
     assert_eq!(
         ask(

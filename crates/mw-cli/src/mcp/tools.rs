@@ -281,6 +281,19 @@ fn github_view(
     };
     let repo = crate::repository::discover(dir)
         .ok_or("github_pr requires a Git checkout with a GitHub.com origin")?;
+    // General discovery skips unsupported gitdirs (including submodules).
+    // A PR lookup must never fall back to a parent checkout across one.
+    let start = std::fs::canonicalize(dir).map_err(|_| "cannot resolve workspace")?;
+    let worktree = std::path::Path::new(&repo.worktree_root);
+    if !start.starts_with(worktree) {
+        return Err("cannot verify Git checkout".into());
+    }
+    for parent in start.ancestors().take_while(|path| *path != worktree) {
+        match parent.join(".git").symlink_metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            _ => return Err("cannot verify nested Git checkout".into()),
+        }
+    }
     let name = repo
         .id
         .strip_prefix("remote:github.com/")
