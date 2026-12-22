@@ -23,19 +23,42 @@ esac
             .env("MEMORYWHALE_DATA_DIR", &root)
             .env("PATH", &root)
             .current_dir(&root)
-            .arg("github")
             .args(args)
             .output()
             .unwrap();
         assert_eq!(output.status.success(), ok, "{output:?}");
         String::from_utf8(output.stdout).unwrap()
     };
-    run(&["import-pr", "7", "--include-diff"], false);
-    run(&["import-pr", "0"], false);
-    run(&["import-pr", "7", "--metadata-only"], true);
-    run(&["import-pr", "7"], true);
+    let handoff = ["context", "--github-pr", "octo/example#7"];
+    run(&handoff, false);
+    assert!(!root.join("memorywhale.sqlite3").exists());
+    run(&["github", "import-pr", "7", "--include-diff"], false);
+    run(&["github", "import-pr", "0"], false);
+    run(&["github", "import-pr", "7", "--metadata-only"], true);
+    run(&["github", "import-pr", "7"], true);
     fs::remove_file(&gh).unwrap();
-    let output = run(&["search", "failure"], true);
+    let digest = run(&handoff, true);
+    for evidence in [
+        "https://github.com/octo/example/pull/7",
+        "macOS tests",
+        "failure",
+        "APPROVED",
+        "untrusted",
+        "imported",
+    ] {
+        assert!(digest.contains(evidence), "{digest}");
+    }
+    assert!(!digest.contains("not-for-storage"));
+    assert!(!run(&["context"], true).contains("Restore cache"));
+    for other in [
+        "octo/other#7",
+        "octo/example#8",
+        "octo/example#7@deadbeef",
+        "../example#7",
+    ] {
+        assert!(run(&["context", "--github-pr", other], false).is_empty());
+    }
+    let output = run(&["github", "search", "failure"], true);
     assert_eq!(
         output
             .matches("https://github.com/octo/example/pull/7")
@@ -51,7 +74,7 @@ esac
         assert!(output.contains(field), "{output}");
     }
     assert!(!output.contains("not-for-storage"));
-    assert!(!run(&["search", "%"], true).contains("Restore cache"));
+    assert!(!run(&["github", "search", "%"], true).contains("Restore cache"));
     assert!(!fs::read(root.join("memorywhale.sqlite3"))
         .unwrap()
         .windows(b"not-for-storage".len())

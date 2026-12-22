@@ -563,6 +563,7 @@ fn print_help() {
          mw tui                   interactive terminal browser: type to search, arrow keys to move, Enter to reveal the command\n\
          mw sync-mempalace [--wing NAME] [--limit N] [--dry-run]  sync local memories into a running MemPalace server, idempotent by memory id (needs mempalace_command in config)\n\
          mw git-fix [id]          diagnose the last failed git command (or one by id): what happened, the fix, seen before?\n\
+         mw context --github-pr <owner/repo#number[@head-sha]>  hand off one local PR snapshot offline\n\
          mw context [project:name] [--last-error] [--limit N]  print a compact digest to paste into an AI agent\n\
          mw agent [session-id]    export a full session as agent-ready text to paste later (default: latest)\n\
          mw ask [question] [--chat chatgpt|claude|gemini|URL] [--session] [--no-open] [--preview]  package the last failure for your chat AI\n\
@@ -6411,6 +6412,20 @@ fn parse_context_args(args: &[String]) -> Result<(Option<String>, bool, i64), St
 }
 
 fn context_cmd(args: &[String]) -> Result<(), String> {
+    // A PR handoff is standalone: never mix unrelated local command history
+    // into evidence selected for another repository.
+    if args.first().is_some_and(|arg| arg == "--github-pr") {
+        let [_, selector] = args else {
+            return Err("usage: mw context --github-pr owner/repo#number[@full-head-sha]".into());
+        };
+        let path = database_path()?;
+        if !path.exists() {
+            return Err("No local database. Run mw github import-pr <number> first.".into());
+        }
+        let conn = memorywhale_cli::storage::open_read_only(&path)?;
+        println!("{}", memorywhale_cli::github::handoff(&conn, selector)?);
+        return Ok(());
+    }
     let (project, last_error, limit) = parse_context_args(args)?;
     let like = project.as_ref().map(|p| format!("%{p}%"));
     let conn = open_session_db()?;
