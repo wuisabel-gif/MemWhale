@@ -79,5 +79,66 @@ esac
         .unwrap()
         .windows(b"not-for-storage".len())
         .any(|w| w == b"not-for-storage"));
+    // Use the actual stdio transport with no Git or gh executable available.
+    let git_dir = root.join(".git");
+    fs::create_dir(&git_dir).unwrap();
+    fs::write(git_dir.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+    let origin = |name: &str| {
+        fs::write(
+            git_dir.join("config"),
+            format!("[remote \"origin\"]\nurl = git@github.com:octo/{name}.git\n"),
+        )
+        .unwrap();
+    };
+    let ask = |arguments: serde_json::Value, error: bool| {
+        use std::io::Write;
+        use std::process::Stdio;
+        let mut child = Command::new(env!("CARGO_BIN_EXE_mw-mcp"))
+            .env("MEMORYWHALE_DATA_DIR", &root)
+            .env("PATH", &root)
+            .current_dir(&root)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        let request = serde_json::json!({"jsonrpc":"2.0","id":1,"method":"tools/call",
+        "params":{"name":"get_context","arguments":arguments,"_meta":{
+            "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+            "io.modelcontextprotocol/clientInfo":{"name":"test","version":"1"},
+            "io.modelcontextprotocol/clientCapabilities":{}
+        }}});
+        writeln!(child.stdin.take().unwrap(), "{request}").unwrap();
+        let out = child.wait_with_output().unwrap();
+        let reply: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        let result = &reply["result"];
+        assert_eq!(result["isError"], error, "{reply}");
+        result["content"][0]["text"].as_str().unwrap().to_string()
+    };
+    origin("example");
+    let view = serde_json::json!({"view":"github_pr","pr":7});
+    assert_eq!(ask(view.clone(), false), digest.trim_end());
+    assert_eq!(
+        ask(
+            serde_json::json!({"view":"github_pr","pr":7,"head_sha":"a".repeat(40)}),
+            false
+        ),
+        digest.trim_end()
+    );
+    assert!(!ask(serde_json::json!({}), false).contains("Restore cache"));
+    let conn = rusqlite::Connection::open(root.join("memorywhale.sqlite3")).unwrap();
+    conn.execute("INSERT INTO github_pr_snapshots
+        SELECT repository, number, ?1, base_sha, url, title, author, state, labels, updated_at, imported_at, checks, statuses, reviews
+        FROM github_pr_snapshots", ["c".repeat(40)]).unwrap();
+    drop(conn);
+    assert!(ask(view.clone(), true).contains("Multiple"));
+    assert_eq!(
+        ask(
+            serde_json::json!({"view":"github_pr","pr":7,"head_sha":"a".repeat(40)}),
+            false
+        ),
+        digest.trim_end()
+    );
+    origin("other");
+    assert!(ask(view, true).contains("No matching"));
     fs::remove_dir_all(root).unwrap();
 }
