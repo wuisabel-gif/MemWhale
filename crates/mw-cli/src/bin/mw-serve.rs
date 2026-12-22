@@ -423,6 +423,7 @@ fn api_route(raw_path: &str) -> (&'static str, String) {
         "/api/v1" | "/api/v1/" => {
             api_error("404 Not Found", "not_found", "use a versioned API endpoint")
         }
+        "/api/v1/github/pull" => api_github_pull(raw_path),
         "/api/v1/health" => api_health(),
         "/api/v1/search" => api_search(raw_path),
         "/api/v1/repositories" => api_repositories(),
@@ -444,6 +445,51 @@ fn api_open() -> Result<Connection, (&'static str, String)> {
 #[cfg(test)]
 fn api_open_at(path: &Path) -> Result<Connection, (&'static str, String)> {
     open_view_at(path).map_err(|error| api_error("500 Internal Server Error", "database", &error))
+}
+
+fn api_github_pull(raw_path: &str) -> (&'static str, String) {
+    use memorywhale_cli::github::{lookup_snapshot, SnapshotError};
+    let invalid = || {
+        api_error(
+            "400 Bad Request",
+            "invalid_ref",
+            "ref must be owner/repo#number or owner/repo#number@full-head-sha",
+        )
+    };
+    // A second selector could silently choose a different revision.
+    let mut refs = raw_path
+        .split_once('?')
+        .into_iter()
+        .flat_map(|(_, query)| query.split('&'))
+        .filter_map(|pair| pair.split_once('='))
+        .filter(|(key, _)| percent_decode(key) == "ref");
+    let (Some((_, value)), None) = (refs.next(), refs.next()) else {
+        return invalid();
+    };
+    let conn = match api_open() {
+        Ok(conn) => conn,
+        Err(error) => return error,
+    };
+    let selector = percent_decode(&value.replace('+', " "));
+    match lookup_snapshot(&conn, &selector) {
+        Ok(snapshot) => ("200 OK", api_envelope(json!(snapshot))),
+        Err(SnapshotError::Invalid) => invalid(),
+        Err(SnapshotError::Missing) => api_error(
+            "404 Not Found",
+            "not_found",
+            "no matching imported pull request",
+        ),
+        Err(SnapshotError::Ambiguous) => api_error(
+            "409 Conflict",
+            "ambiguous_head",
+            "multiple imported heads; append @ and the full head SHA to ref",
+        ),
+        Err(SnapshotError::Database(_)) => api_error(
+            "500 Internal Server Error",
+            "database",
+            "could not read imported pull requests",
+        ),
+    }
 }
 
 fn api_health() -> (&'static str, String) {

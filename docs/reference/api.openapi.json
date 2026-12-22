@@ -11,6 +11,76 @@
     }
   ],
   "paths": {
+    "/api/v1/github/pull": {
+      "get": {
+        "summary": "Read one offline GitHub PR snapshot",
+        "parameters": [
+          {
+            "name": "ref",
+            "in": "query",
+            "required": true,
+            "description": "owner/repo#number optionally followed by @ and a full head SHA. Encode # as %23.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "octo/example#245"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "One historical import with bounded, untrusted text summaries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GitHubPullResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "405": {
+            "$ref": "#/components/responses/MethodNotAllowed"
+          },
+          "409": {
+            "description": "Multiple imported heads require a full SHA",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Local database unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "mw_token": []
+          },
+          {
+            "bearerAuth": []
+          },
+          {}
+        ]
+      }
+    },
     "/api/v1/health": {
       "get": {
         "summary": "Check API and database health",
@@ -419,6 +489,70 @@
             }
           }
         }
+      },
+      "GitHubPullResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/Envelope"
+          },
+          {
+            "type": "object",
+            "properties": {
+              "data": {
+                "type": "object",
+                "required": [
+                  "repository",
+                  "number",
+                  "url",
+                  "head_sha",
+                  "base_sha",
+                  "imported_at",
+                  "title",
+                  "state",
+                  "checks",
+                  "statuses",
+                  "reviews"
+                ],
+                "properties": {
+                  "repository": {
+                    "type": "string"
+                  },
+                  "number": {
+                    "type": "integer",
+                    "minimum": 1
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "head_sha": {
+                    "type": "string"
+                  },
+                  "base_sha": {
+                    "type": "string"
+                  },
+                  "imported_at": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  },
+                  "checks": {
+                    "type": "string"
+                  },
+                  "statuses": {
+                    "type": "string"
+                  },
+                  "reviews": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        ]
       },
       "HealthResponse": {
         "allOf": [

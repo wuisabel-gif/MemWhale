@@ -1,4 +1,4 @@
-//! End-to-end check of `mw-serve POST /mcp` and `mw-serve --print-token`.
+//! End-to-end checks of mw-serve HTTP endpoints and token handling.
 #![cfg(unix)]
 
 use serde_json::{json, Value};
@@ -52,6 +52,10 @@ fn post_mcp(port: u16, body: &str) -> String {
         "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
     );
+    send_http(port, &request)
+}
+
+fn send_http(port: u16, request: &str) -> String {
     let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(2)))
@@ -170,4 +174,100 @@ fn serve_mcp_accepts_rho_initialize_handshake() {
     let _ = child.wait();
     assert!(listed.starts_with("HTTP/1.1 200 OK"), "{listed}");
     assert!(listed.contains("recent_errors"), "{listed}");
+}
+
+#[test]
+fn github_snapshot_api_is_opt_in_exact_and_read_only() {
+    struct Server(std::process::Child);
+    impl Drop for Server {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let dir = sandbox("github-api");
+    let conn = memorywhale_cli::storage::open_path(&dir.join("memorywhale.sqlite3")).unwrap();
+    let start = |api: bool| {
+        let port = free_port();
+        let mut cmd = Command::new(env!("CARGO_BIN_EXE_mw-serve"));
+        if api {
+            cmd.arg("--api");
+        }
+        let server = Server(
+            cmd.args(["--port", &port.to_string()])
+                .env("MEMORYWHALE_DATA_DIR", &dir)
+                .env("MEMORYWHALE_TOKEN", "test-only")
+                .env("PATH", &dir)
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .unwrap(),
+        );
+        wait_for_port(port);
+        (server, port)
+    };
+    let get = |port, selector: &str, auth: bool, status: u16| {
+        let header = if auth {
+            "Authorization: Bearer test-only\r\n"
+        } else {
+            ""
+        };
+        let response = send_http(port, &format!("GET /api/v1/github/pull?ref={selector} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{header}\r\n"));
+        assert!(
+            response.starts_with(&format!("HTTP/1.1 {status} ")),
+            "{response}"
+        );
+        let body: Value = serde_json::from_str(response.split_once("\r\n\r\n").unwrap().1).unwrap();
+        assert_eq!(body["api_version"], "v1");
+        body
+    };
+    let selector = "octo%2Fexample%237";
+    let (off, port) = start(false);
+    assert_eq!(
+        get(port, selector, true, 404)["error"]["code"],
+        "api_disabled"
+    );
+    drop(off);
+    let (server, port) = start(true);
+    get(port, selector, false, 401);
+    get(port, "octo/example%237@short", true, 400);
+    assert_eq!(get(port, selector, true, 404)["error"]["code"], "not_found");
+    conn.execute_batch(
+        "CREATE TABLE github_pr_snapshots (
+        repository TEXT COLLATE NOCASE, number INTEGER, head_sha TEXT, base_sha TEXT,
+        url TEXT, title TEXT, state TEXT, imported_at TEXT, checks TEXT, statuses TEXT, reviews TEXT
+    );",
+    )
+    .unwrap();
+    let insert = |head: &str| {
+        conn.execute(
+            "INSERT INTO github_pr_snapshots VALUES ('octo/example',7,?1,?2,
+            'https://github.com/octo/example/pull/7','token=private-value','open',
+            '2026-01-01 00:00:00',?3,'','sam: APPROVED')",
+            [head, &"b".repeat(40), &"測試".repeat(800)],
+        )
+        .unwrap();
+    };
+    let head = "a".repeat(40);
+    insert(&head);
+    get(port, "octo/example%237&ref=octo/example%238", true, 400);
+    let snapshot = get(port, selector, true, 200);
+    assert!(!snapshot.to_string().contains("private-value"));
+    let data = &snapshot["data"];
+    assert_eq!(data["head_sha"], head);
+    assert_eq!(data["repository"], "octo/example");
+    assert_eq!(data["number"], 7);
+    assert!(data["checks"].as_str().unwrap().ends_with("[truncated]"));
+    assert_eq!(data["reviews"], "sam: APPROVED");
+    assert_eq!(data["statuses"], "");
+    get(port, "other/example%237", true, 404);
+    insert(&"c".repeat(40));
+    get(port, selector, true, 409);
+    assert_eq!(
+        get(port, &format!("{selector}@{head}"), true, 200),
+        snapshot
+    );
+    drop(server);
+    drop(conn);
+    std::fs::remove_dir_all(dir).unwrap();
 }

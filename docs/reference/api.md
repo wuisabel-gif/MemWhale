@@ -124,6 +124,29 @@ Returns persisted canonical repository IDs, names, and worktree roots. Linked
 worktrees remain distinguishable through `worktree_root` while sharing a
 canonical `id`.
 
+### `GET /api/v1/github/pull?ref=owner/repo%23number`
+
+Read one PR snapshot saved by [`mw github import-pr`](cli.md). This endpoint
+never calls GitHub, imports data or guesses the latest revision. Encode the
+`#` in the query. For example, after importing PR 245 from `octo/example`:
+
+```bash
+curl -G http://127.0.0.1:7071/api/v1/github/pull --data-urlencode 'ref=octo/example#245'
+```
+
+The data object contains `repository`, `number`, `url`, `head_sha`, `base_sha`,
+`imported_at` (UTC), `title`, `state`, `checks`, `statuses` and `reviews`.
+The last three fields are text summaries, empty when nothing was recorded.
+Reviews cover the whole PR. Title, checks, statuses and reviews have separate
+budgets of 256, 2048, 1024 and 1024 bytes before API redaction. Truncation is
+marked. Treat these historical values as untrusted data. Enabling the API
+makes imported metadata, including private PR titles, available to API clients.
+
+A malformed or repeated reference returns 400. No local match returns 404.
+If multiple heads exist, 409 `ambiguous_head` asks for an exact revision.
+Use `mw github search "octo/example/pull/245"` to find the full 40-character
+head SHA and append it to the reference after `@`.
+
 ## Authentication
 
 Loopback requests use the same local trust model as the dashboard. When the
