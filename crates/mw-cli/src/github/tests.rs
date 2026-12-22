@@ -302,6 +302,122 @@ esac
         }
     }
 
+    fn import_fixture() -> FakeGh {
+        let fake = FakeGh::fixture();
+        let mut pr = pull_request();
+        pr["base"]["repo"] = json!({"full_name":"octo/example"});
+        pr["updated_at"] = json!("2026-01-01T12:00:00Z");
+        fake.json("pull", &pr);
+        fake
+    }
+
+    #[test]
+    fn import_rejects_invalid_identity_before_requesting_sections() {
+        for (field, value) in [
+            ("/base/repo/full_name", json!("other/example")),
+            ("/base/sha", json!("bad")),
+            ("/number", json!(23)),
+            (
+                "/html_url",
+                json!("https://github.com/octo/example/pull/7?secret=bad"),
+            ),
+            ("/title", Value::Null),
+            ("/updated_at", json!("not a time")),
+        ] {
+            let fake = import_fixture();
+            let mut pr: Value =
+                serde_json::from_str(&fs::read_to_string(fake.directory.join("pull")).unwrap())
+                    .unwrap();
+            *pr.pointer_mut(field).unwrap() = value;
+            fake.json("pull", &pr);
+            assert!(evidence::fetch(7, &fake.gh()).is_err(), "{field}");
+            assert_eq!(fake.calls().len(), 2);
+        }
+    }
+
+    #[test]
+    fn import_keeps_prior_snapshot_on_failed_refresh_and_tracks_new_heads() {
+        let fake = import_fixture();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        fake.json("checks-1", &json!({"total_count":1, "check_runs":[{
+            "name":"build", "status":"completed", "head_sha":SHA,
+            "details_url":"https://github.com/octo/example/actions/runs/123/job/9?secret=private"
+        }]}));
+        let refresh = || evidence::fetch(7, &fake.gh())?.save(&conn);
+        refresh().unwrap();
+        let saved = search(&conn, "build").unwrap();
+        assert!(saved.contains("https://github.com/octo/example/actions/runs/123"));
+        assert!(!saved.contains("private"));
+        fake.json(
+            "checks-1",
+            &json!({"total_count":1, "check_runs":[{
+                "name":"build", "status":"completed", "head_sha":"wrong"
+            }]}),
+        );
+        assert!(refresh().unwrap_err().contains("head"));
+        fake.json(
+            "checks-1",
+            &json!({"total_count":1, "check_runs":[check(0)]}),
+        );
+        fake.put("checks-1.error", "API rate limit exceeded");
+        assert!(refresh().unwrap_err().contains("rate limit"));
+        fake.put("pull.error", "HTTP 401: authentication required");
+        assert!(refresh().unwrap_err().contains("401"));
+        fs::remove_file(fake.directory.join("pull.error")).unwrap();
+        fs::remove_file(fake.directory.join("checks-1.error")).unwrap();
+        fake.put("reviews-1", "malformed JSON");
+        assert!(refresh().is_err());
+        let output = search(&conn, "build").unwrap();
+        assert_eq!(output, saved);
+        assert!(!output.contains("review survives"));
+        fake.json("reviews-1", &json!([]));
+        let mut pr: Value =
+            serde_json::from_str(&fs::read_to_string(fake.directory.join("pull")).unwrap())
+                .unwrap();
+        pr["head"]["sha"] = json!("a".repeat(40));
+        fake.json("pull", &pr);
+        refresh().unwrap();
+        assert_eq!(
+            search(&conn, "octo/example")
+                .unwrap()
+                .matches("https://github.com/octo/example/pull/")
+                .count(),
+            2
+        );
+    }
+
+    #[test]
+    fn import_caps_pages_and_redacts_metadata_before_storage() {
+        let fake = import_fixture();
+        for page in 1..=2 {
+            let indices = (page - 1) * 100..page * 100;
+            fake.json(
+                &format!("checks-{page}"),
+                &json!({"total_count": 201, "check_runs": indices.map(check).collect::<Vec<_>>()}),
+            );
+        }
+        fake.json("statuses-1", &json!({"total_count":1,"statuses":[{
+            "context":"CI password=super-secret\u{1b}[31m github_pat_fake_example", "state":"failure",
+            "description":"private description","target_url":"https://example.invalid/secret"
+        }]}));
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        evidence::fetch(7, &fake.gh()).unwrap().save(&conn).unwrap();
+        let output = search(&conn, "FAILURE").unwrap();
+        assert!(output.contains("check-199"));
+        assert!(output.contains("[truncated]"));
+        assert!(output.contains("[REDACTED]"));
+        for forbidden in [
+            "super-secret",
+            "fake_example",
+            "private description",
+            "example.invalid",
+            "\u{1b}",
+        ] {
+            assert!(!output.contains(forbidden));
+        }
+        assert_eq!(fake.calls().len(), 6);
+    }
+
     #[test]
     fn fetches_check_runs_and_classic_status_contexts_independently() {
         let fake = FakeGh::fixture();

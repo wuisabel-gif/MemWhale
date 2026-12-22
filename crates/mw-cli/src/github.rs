@@ -2,8 +2,7 @@
 //!
 //! The adapter delegates authentication to the user's existing `gh` login and
 //! only reads GitHub data after an explicit command. It does not store tokens,
-//! checkout pull-request code, or write to MemoryWhale unless a later command
-//! adds that behavior deliberately.
+//! check out pull-request code, or persist data during a context preview.
 
 use serde_json::Value;
 use std::path::PathBuf;
@@ -11,6 +10,8 @@ use std::process::Command;
 use std::time::Duration;
 
 mod command;
+mod evidence;
+pub use evidence::{import_pr, search};
 
 const MAX_GH_RESPONSE_BYTES: usize = 512 * 1024;
 const MAX_CONTEXT_BYTES: usize = 60 * 1024;
@@ -53,6 +54,13 @@ pub fn context(number: u64) -> Result<String, String> {
 }
 
 fn context_with(number: u64, gh: &Gh) -> Result<String, String> {
+    let (repository, pull_request) = fetch_pull(number, gh)?;
+    let (checks, statuses, reviews) = fetch_sections(gh, &repository, &pull_request, number)?;
+    let output = render_context(&repository, &pull_request, &checks, &statuses, &reviews);
+    Ok(cap(&crate::sanitize_capture(&output), MAX_CONTEXT_BYTES))
+}
+
+fn fetch_pull(number: u64, gh: &Gh) -> Result<(String, Value), String> {
     if number == 0 {
         return Err("GitHub pull request number must be positive".to_string());
     }
@@ -70,8 +78,17 @@ fn context_with(number: u64, gh: &Gh) -> Result<String, String> {
     let repository = validate_repository(&repository)?;
     let pull_url = format!("repos/{repository}/pulls/{number}");
     let pull_request = gh.json(&["api", &pull_url])?;
-    let head_sha = validate_pull_request(&pull_request, number)?;
+    Ok((repository, pull_request))
+}
 
+fn fetch_sections(
+    gh: &Gh,
+    repository: &str,
+    pull_request: &Value,
+    number: u64,
+) -> Result<(Section, Section, Section), String> {
+    let head_sha = validate_pull_request(pull_request, number)?;
+    let pull_url = format!("repos/{repository}/pulls/{number}");
     let commit_url = format!("repos/{repository}/commits/{head_sha}");
     let checks = fetch_pages(
         gh,
@@ -84,8 +101,7 @@ fn context_with(number: u64, gh: &Gh) -> Result<String, String> {
     let statuses = fetch_pages(gh, &format!("{commit_url}/status"), PageKind::Statuses, 200);
     let reviews = fetch_pages(gh, &format!("{pull_url}/reviews"), PageKind::Reviews, 100);
 
-    let output = render_context(&repository, &pull_request, &checks, &statuses, &reviews);
-    Ok(cap(&crate::sanitize_capture(&output), MAX_CONTEXT_BYTES))
+    Ok((checks, statuses, reviews))
 }
 
 #[derive(Default)]

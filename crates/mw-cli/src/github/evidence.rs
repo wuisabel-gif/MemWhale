@@ -1,0 +1,265 @@
+//! Explicit metadata snapshots. Never promote external text into a trusted lesson.
+use super::{cap, fetch_pull, fetch_sections, validate_pull_request, Gh, Section, MAX_GH_RUNTIME};
+use rusqlite::{params, Connection};
+use serde_json::Value;
+
+// Keep only the latest observation of each head. A new commit preserves prior CI evidence.
+const SCHEMA: &str = "CREATE TABLE IF NOT EXISTS github_pr_snapshots (
+    repository TEXT NOT NULL COLLATE NOCASE,
+    number INTEGER NOT NULL,
+    head_sha TEXT NOT NULL,
+    base_sha TEXT NOT NULL,
+    url TEXT NOT NULL,
+    title TEXT NOT NULL,
+    author TEXT NOT NULL,
+    state TEXT NOT NULL,
+    labels TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    imported_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    checks TEXT NOT NULL,
+    statuses TEXT NOT NULL,
+    reviews TEXT NOT NULL,
+    PRIMARY KEY (repository, number, head_sha)
+)";
+
+/// Fetch before opening the database, so failed requests cannot replace a snapshot.
+pub fn import_pr(
+    number: u64,
+    open: impl FnOnce() -> Result<Connection, String>,
+) -> Result<String, String> {
+    let gh = Gh {
+        program: "gh".into(),
+        runtime: MAX_GH_RUNTIME,
+    };
+    let snapshot = fetch(number, &gh)?;
+    snapshot.save(&open()?)?;
+    Ok(format!("{} at {}", snapshot.url, snapshot.head))
+}
+
+pub(super) struct Snapshot {
+    repo: String,
+    number: i64,
+    head: String,
+    base: String,
+    url: String,
+    title: String,
+    author: String,
+    state: String,
+    labels: String,
+    updated: String,
+    checks: String,
+    statuses: String,
+    reviews: String,
+}
+
+impl Snapshot {
+    pub(super) fn save(&self, conn: &Connection) -> Result<(), String> {
+        conn.execute_batch(SCHEMA).map_err(|e| e.to_string())?;
+        conn.execute("INSERT INTO github_pr_snapshots
+            (repository, number, head_sha, base_sha, url, title, author, state, labels, updated_at, checks, statuses, reviews)
+            VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+            ON CONFLICT(repository,number,head_sha) DO UPDATE SET
+            base_sha=excluded.base_sha, title=excluded.title, author=excluded.author,
+            state=excluded.state, labels=excluded.labels, updated_at=excluded.updated_at,
+            checks=excluded.checks, statuses=excluded.statuses, reviews=excluded.reviews,
+            imported_at=CURRENT_TIMESTAMP",
+            params![self.repo,self.number,self.head,self.base,self.url,self.title,self.author,
+                self.state,self.labels,self.updated,self.checks,self.statuses,self.reviews])
+            .map_err(|e| format!("cannot save GitHub snapshot: {e}"))?;
+        Ok(())
+    }
+}
+
+fn clean(raw: &str) -> String {
+    let text = crate::strip_terminal_controls(raw);
+    let redacted = crate::redact(&text);
+    let text = redacted
+        .split_whitespace()
+        .map(|word| {
+            if word.contains("github_pat_") || word.contains("://") {
+                "[REDACTED]"
+            } else {
+                word
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    cap(&text, 512).replace('\n', " ")
+}
+
+fn metadata(value: &Value) -> String {
+    value.as_str().map(clean).unwrap_or_default()
+}
+
+fn summary(
+    section: Section,
+    kind: &str,
+    render: impl Fn(&Value) -> String,
+) -> Result<String, String> {
+    if let Some(error) = section.unavailable {
+        return Err(format!("cannot import {kind}: {}", clean(&error)));
+    }
+    let mut text = String::new();
+    for item in &section.items {
+        let line = render(item);
+        if text.len() + line.len() > 8000 {
+            text.push_str("[truncated]\n");
+            return Ok(text);
+        }
+        text.push_str(&line);
+        text.push('\n');
+    }
+    if section.truncated {
+        text.push_str("[truncated]\n");
+    }
+    Ok(text)
+}
+
+pub(super) fn fetch(number: u64, gh: &Gh) -> Result<Snapshot, String> {
+    if std::env::var("MEMORYWHALE_NO_REDACT").as_deref() == Ok("1") {
+        return Err("GitHub import requires redaction. Unset MEMORYWHALE_NO_REDACT.".into());
+    }
+    let pr_id = i64::try_from(number).map_err(|_| "invalid pull request number")?;
+    let (repo, pr) = fetch_pull(number, gh).map_err(|e| clean(&e))?;
+    let head = validate_pull_request(&pr, number)?.to_owned();
+    let url = format!("https://github.com/{repo}/pull/{number}");
+    if pr["base"]["repo"]["full_name"].as_str() != Some(&repo)
+        || pr["html_url"].as_str() != Some(&url)
+        || clean(&repo) != repo
+    {
+        return Err("pull request does not match the current GitHub.com repository".into());
+    }
+    let base = pr["base"]["sha"]
+        .as_str()
+        .filter(|sha| sha.len() == 40 && sha.bytes().all(|c| c.is_ascii_hexdigit()))
+        .ok_or("invalid base SHA")?
+        .to_owned();
+    let title = metadata(&pr["title"]);
+    let state = metadata(&pr["state"]);
+    let updated = metadata(&pr["updated_at"]);
+    if title.is_empty()
+        || !matches!(state.as_str(), "open" | "closed")
+        || chrono::DateTime::parse_from_rfc3339(&updated).is_err()
+    {
+        return Err("invalid pull request title, state or update time".into());
+    }
+    let labels = pr["labels"]
+        .as_array()
+        .ok_or("missing pull request labels")?;
+    if labels
+        .iter()
+        .any(|label| label["name"].as_str().is_none_or(str::is_empty))
+    {
+        return Err("invalid pull request label".into());
+    }
+    let labels = cap(
+        &labels
+            .iter()
+            .map(|label| metadata(&label["name"]))
+            .collect::<Vec<_>>()
+            .join(", "),
+        1024,
+    );
+    let (checks, statuses, reviews) = fetch_sections(gh, &repo, &pr, number)?;
+    if checks.items.iter().any(|item| {
+        item.get("head_sha")
+            .is_some_and(|sha| sha.as_str() != Some(&head))
+    }) {
+        return Err("check run does not match the pull request head".into());
+    }
+    let actions = format!("https://github.com/{repo}/actions/runs/");
+    Ok(Snapshot {
+        repo,
+        number: pr_id,
+        head,
+        base,
+        url,
+        title,
+        author: metadata(&pr["user"]["login"]),
+        state,
+        labels,
+        updated,
+        checks: summary(checks, "checks", |v| {
+            // Never store a third-party details URL, query string or fragment.
+            let workflow = v["details_url"]
+                .as_str()
+                .and_then(|url| url.strip_prefix(&actions))
+                .and_then(|path| path.split('/').next())
+                .filter(|id| id.bytes().all(|c| c.is_ascii_digit()))
+                .and_then(|id| id.parse::<u64>().ok())
+                .map(|id| format!(" {actions}{id}"))
+                .unwrap_or_default();
+            format!(
+                "{}: {} {}{workflow}",
+                metadata(&v["name"]),
+                metadata(&v["status"]),
+                metadata(&v["conclusion"])
+            )
+        })?,
+        statuses: summary(statuses, "statuses", |v| {
+            format!("{}: {}", metadata(&v["context"]), metadata(&v["state"]))
+        })?,
+        reviews: summary(reviews, "reviews", |v| {
+            format!(
+                "{}: {}",
+                metadata(&v["user"]["login"]),
+                metadata(&v["state"])
+            )
+        })?,
+    })
+}
+
+/// Literal, local-only lookup. No git checkout or GitHub authentication required.
+pub fn search(conn: &Connection, query: &str) -> Result<String, String> {
+    let query = query.trim();
+    if query.is_empty() || query.len() > 256 {
+        return Err("search text must be 1 to 256 bytes".into());
+    }
+    let empty = "No matching imported pull requests.";
+    let exists: bool = conn
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM sqlite_master
+                WHERE type='table' AND name='github_pr_snapshots')",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if !exists {
+        return Ok(empty.into());
+    }
+    let mut stmt = conn
+        .prepare(
+            "SELECT url, title, author, state, head_sha, base_sha, labels, updated_at,
+                    checks, statuses, reviews, imported_at
+             FROM github_pr_snapshots
+             WHERE instr(lower(url || char(10) || title || char(10) || author || char(10) ||
+                  state || char(10) || head_sha || char(10) || base_sha || char(10) ||
+                  labels || char(10) || checks || char(10) || statuses || char(10) || reviews),
+                  lower(?1)) > 0
+             ORDER BY imported_at DESC, rowid DESC LIMIT 10",
+        )
+        .map_err(|e| e.to_string())?;
+    let rows = stmt
+        .query_map([query], |row| {
+            let get = |field: &str| row.get::<_, String>(field);
+            Ok(format!(
+                "{} — {} by {} ({})\nhead: {}\nbase: {}\nlabels: {}\nupdated: {}\nimported (UTC): {}\nchecks:\n{}statuses:\n{}reviews:\n{}",
+                get("url")?, get("title")?, get("author")?, get("state")?,
+                get("head_sha")?, get("base_sha")?, get("labels")?, get("updated_at")?,
+                get("imported_at")?, get("checks")?, get("statuses")?, get("reviews")?,
+            ))
+        })
+        .map_err(|e| e.to_string())?;
+    let mut out = String::new();
+    for row in rows {
+        out.push_str(&row.map_err(|e| e.to_string())?);
+        out.push('\n');
+    }
+    if out.is_empty() {
+        return Ok(empty.into());
+    }
+    Ok(cap(
+        &crate::strip_terminal_controls(&out),
+        super::MAX_CONTEXT_BYTES,
+    ))
+}

@@ -582,6 +582,8 @@ fn print_help() {
          mw integrate delphin      check Delphin and print the command that records its turns here\n\
          mw hint <error line>      one line: seen this before, and what fixed it (used by Delphin)\n\
          mw turns --session <id> [--cwd <dir>]  record JSON-line conversation turns from stdin\n         mw github context <pr>  fetch bounded, redacted GitHub PR context through your `gh` login\n\
+         mw github import-pr <pr> [--metadata-only]  save PR metadata and CI/review outcomes locally\n\
+         mw github search <text>  search imported PR snapshots offline\n\
          \n\
          Records every command + output, stored locally and never uploaded.\n\
          Raw transcript: <data_local>/MemoryWhale/sessions/\n\
@@ -6619,11 +6621,27 @@ fn github_cmd(args: &[String]) -> Result<(), String> {
             }
             Ok(())
         }
+        [subcommand, number, rest @ ..] if subcommand == "import-pr" && (rest.is_empty() || rest == ["--metadata-only"]) => {
+            let number = number.parse::<u64>().map_err(|_| "invalid pull request number")?;
+            let saved = memorywhale_cli::github::import_pr(number, open_session_db)?;
+            println!("mw: saved {saved}");
+            Ok(())
+        }
+        [subcommand, query] if subcommand == "search" => {
+            let path = database_path()?;
+            if !path.exists() {
+                println!("No imported pull requests.");
+                return Ok(());
+            }
+            let conn = memorywhale_cli::storage::open_read_only(&path)?;
+            println!("{}", memorywhale_cli::github::search(&conn, query)?);
+            Ok(())
+        }
         [subcommand] if subcommand == "context" => {
             Err("usage: mw github context <pull-request-number>".to_string())
         }
         _ => Err(
-            "usage: mw github context <pull-request-number>\n         reads metadata, CI checks, and reviews without storing them"
+            "usage: mw github context <pull-request-number>\n         reads metadata, CI checks, and reviews without storing them\n       mw github import-pr <number> [--metadata-only]\n       mw github search <text>"
                 .to_string(),
         ),
     }
