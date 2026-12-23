@@ -79,3 +79,56 @@ fn checkpoint_round_trip_and_failed_restores() {
     assert_eq!(value(&Connection::open(&db).unwrap()), "after");
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn checkpoint_names_stop_at_64_ascii_bytes() {
+    let root = std::env::temp_dir().join(format!(
+        "mw-checkpoint-name-{}-{}",
+        std::process::id(),
+        getrandom::u64().unwrap()
+    ));
+    fs::create_dir(&root).unwrap();
+    drop(memorywhale_cli::storage::open_path(&root.join("memorywhale.sqlite3")).unwrap());
+    let create = |name: &str| {
+        Command::new(env!("CARGO_BIN_EXE_mw"))
+            .env("MEMORYWHALE_DATA_DIR", &root)
+            .args(["checkpoint", "create", name])
+            .output()
+            .unwrap()
+    };
+    // Letters, digits, hyphens and underscores, exactly at the limit.
+    let longest = "aZ09-_xy".repeat(8);
+    assert_eq!(longest.len(), 64);
+    let too_long = format!("{longest}z");
+    // The last name is 33 characters but 66 bytes.
+    let wide = "é".repeat(33);
+    for name in [
+        too_long.as_str(),
+        "",
+        " ",
+        "two words",
+        " start",
+        "start ",
+        "tab\tname",
+        "line\nname",
+        "café",
+        "名前",
+        wide.as_str(),
+    ] {
+        let out = create(name);
+        assert!(!out.status.success(), "{name:?}: {out:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains("64 ASCII letters"),
+            "{name:?}: {out:?}"
+        );
+    }
+    let out = create(&longest);
+    assert!(out.status.success(), "{out:?}");
+
+    let published: Vec<_> = fs::read_dir(root.join("checkpoints"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(published, [format!("{longest}.sqlite3")]);
+    fs::remove_dir_all(root).unwrap();
+}
