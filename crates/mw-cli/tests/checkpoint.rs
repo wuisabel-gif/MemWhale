@@ -103,6 +103,45 @@ fn checkpoint_round_trip_and_failed_restores() {
     assert!(!dir.join("start.sqlite3").exists());
     assert!(path.is_file());
     assert_eq!(value(&Connection::open(&db).unwrap()), "after");
+    let import = |args: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_mw"))
+            .env("HOME", &root)
+            .env("MEMORYWHALE_DATA_DIR", &root)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let source = path.to_str().unwrap();
+    let result = import(&["import", source, "--checkpoint"]);
+    assert!(result.status.success(), "{result:?}");
+    let listing = run(&["list"], true);
+    let saved = listing
+        .lines()
+        .find(|s| s.starts_with("before-import-"))
+        .unwrap();
+    assert_eq!(
+        value(&Connection::open(dir.join(format!("{saved}.sqlite3"))).unwrap()),
+        "after"
+    );
+    let sample = root.join("sample.json");
+    fs::write(&sample, "[]").unwrap();
+    assert!(import(&[
+        "knowledge",
+        "import",
+        "--checkpoint",
+        "--dry-run",
+        sample.to_str().unwrap()
+    ])
+    .status
+    .success());
+    assert_eq!(listing, run(&["list"], true));
+    fs::rename(&dir, root.join("held")).unwrap();
+    fs::write(&dir, "blocked").unwrap();
+    assert!(
+        !import(&["import", sample.to_str().unwrap(), "--checkpoint"])
+            .status
+            .success()
+    );
     fs::remove_dir_all(root).unwrap();
 }
 

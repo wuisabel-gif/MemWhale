@@ -529,7 +529,7 @@ fn print_help() {
          mw memory stale <id>     retire an outdated lesson without deleting its evidence\n\
          mw memory supersede <old-id> <new-id>  replace an old lesson with a newer one\n\
          mw memory compact [--apply]  preview/apply conservative evidence compaction\n\
-         mw knowledge import [--dry-run] [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
+         mw knowledge import [--dry-run] [--checkpoint] [PATH...]  propose statements from your Claude Code, Codex, Waku, ChatGPT, and Claude conversations; no PATH finds them all\n\
          mw knowledge pending|approve|keep|reject  review proposed statements (approve: agents may see it; keep: private)\n\
          mw knowledge add|list|search|export|rm|doctor  manage approved statements and write a context pack\n\
          mw playbook [--repo DIR] [--limit N] [--max-chars N] [--explain|--json|--into FILE]  print this repository's lessons as a short block for an agent to read before it starts, or keep that block current in a file such as AGENTS.md\n\
@@ -545,8 +545,8 @@ fn print_help() {
          mw replay <run-id>       rerun a saved command from command_runs\n         mw compare <run-id> <run-id>  compare two command runs field by field (descriptive only)\n\
          mw demo                  seed a small demo terminal-memory dataset\n\
          mw export [project:name] export memory to Markdown + JSON\n\
-         mw import <bundle|sqlite> merge another machine's exported memory into this one\n\
-         mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
+         mw import <bundle|sqlite> [--checkpoint] merge another machine's exported memory into this one\n\
+         mw import --shell-history [FILE] [--limit N] [--checkpoint]  add your shell history (commands and times only) so a new store has something to search\n\
          mw push <ssh-host> [project:NAME] [--dry-run]  send this machine's memory to a teammate (scp + remote mw import)\n\
          mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
          mw checkpoint <action>   create, list, inspect or restore named local database copies\n\
@@ -3565,6 +3565,13 @@ fn pull_memory(args: &[String]) -> Result<(), String> {
 /// Merge another machine's exported memory (a bundle dir or a raw .sqlite3)
 /// into the local database, skipping rows that are already present.
 fn import_memory(args: &[String]) -> Result<(), String> {
+    let checkpoint = args.iter().any(|arg| arg == "--checkpoint");
+    let filtered: Vec<_> = args
+        .iter()
+        .filter(|arg| arg.as_str() != "--checkpoint")
+        .cloned()
+        .collect();
+    let args = filtered.as_slice();
     const USAGE: &str =
         "usage: mw import <bundle-dir|memorywhale.sqlite3> | mw import --shell-history [FILE] [--limit N]";
     if args.first().is_some_and(|arg| arg == "--shell-history") {
@@ -3586,6 +3593,9 @@ fn import_memory(args: &[String]) -> Result<(), String> {
             "no shell history found (zsh, bash or PowerShell PSReadLine); pass the file to import"
                 .to_string()
         })?;
+        if checkpoint {
+            before_import()?;
+        }
         return import_shell_history(&file, limit);
     }
     let raw = args.first().ok_or_else(|| USAGE.to_string())?;
@@ -3598,7 +3608,26 @@ fn import_memory(args: &[String]) -> Result<(), String> {
     if !src.exists() {
         return Err(format!("no SQLite database found at {}", src.display()));
     }
+    if args.len() != 1 {
+        return Err(USAGE.into());
+    }
+    if checkpoint {
+        before_import()?;
+    }
     import_sqlite(&src)
+}
+
+fn before_import() -> Result<(), String> {
+    let db = database_path()?;
+    if !db.try_exists().map_err(|e| e.to_string())? {
+        return Err("No store to checkpoint. For a first import, omit --checkpoint.".into());
+    }
+    let name = format!(
+        "before-import-{}-{:016x}",
+        Utc::now().format("%Y%m%d-%H%M%S"),
+        getrandom::u64().map_err(|e| e.to_string())?
+    );
+    memorywhale_cli::checkpoint::run(&db, &["create".into(), name])
 }
 
 const PLAYBOOK_USAGE: &str =
@@ -3757,6 +3786,7 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
     while let Some(arg) = rest.next() {
         match arg.as_str() {
             "--dry-run" if dry_run => continue,
+            "--checkpoint" if args[0] == "import" => continue,
             "--private" => private = true,
             "--kind" => kind = rest.next().map(String::as_str),
             "--project" => project = rest.next().map(String::as_str),
@@ -3764,6 +3794,12 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
             "--into" => into = rest.next().map(String::as_str),
             word => words.push(word),
         }
+    }
+    if !dry_run
+        && args.first().is_some_and(|s| s == "import")
+        && args.iter().any(|s| s == "--checkpoint")
+    {
+        before_import()?;
     }
     let conn = if dry_run {
         knowledge::preview_store(&database_path()?)?
