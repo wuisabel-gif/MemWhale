@@ -14,6 +14,8 @@ function __mw_search
     __fish_seen_subcommand_from search; and not __fish_seen_subcommand_from github
 end
 
+complete -c mw -f -n '__fish_seen_subcommand_from checkpoint; and __mw_no_sub_of create list inspect compare restore delete' -a 'create list inspect compare restore delete'
+
 # ---- top-level flags ----
 complete -c mw -n '__fish_use_subcommand' -l live -d 'autosave the session to SQLite while it is still running'
 complete -c mw -n '__fish_use_subcommand' -l notes -r -d 'attach a note to this session'
