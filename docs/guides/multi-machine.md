@@ -21,7 +21,10 @@ For the whole database use `mw push teammate --dry-run`. This inventory is a
 point-in-time view. A subsequent push reads the store again and the receiver
 can skip duplicates.
 
-Both ends should run the updated CLI. The sender creates a fresh SQLite
+**Check the sender before sharing.** Older clients can ignore extra push
+arguments and send the entire store. Confirm that `mw --help` lists both
+`project:NAME` and `--dry-run` on the push line before using either option.
+Use the updated CLI at both ends. The sender creates a fresh SQLite
 transfer file with just the selected records. A failed remote project snapshot
 stops the pull. Never substitute a full database path for a project selector.
 
@@ -98,6 +101,7 @@ mw push server
 ```
 
 ```text
+mw: sending whole store: 1 commands, 0 sessions, 0 notes
 mw: copying snapshot to server:/tmp/mw-push-20261206-025114.sqlite3 …
 mw: running `mw import` on server …
 mw: imported 1 new command run(s) and 0 new session(s) from /tmp/mw-push-20261206-025114.sqlite3
@@ -129,16 +133,16 @@ Both machines should run the same version of MemoryWhale.
 - When you run `mw import <file>`, MemoryWhale checks the store format version
   and refuses a store written by a newer version, importing nothing.
 
-## What does not travel yet
+## Whole-store transfers and import limits
 
-`mw push`, `mw pull`, and `mw import` move the terminal-memory store (recorded
+Without a selector, `mw push` and `mw pull` transfer the terminal-memory store (recorded
 commands, sessions, notes, retrieval feedback, and `mw link` edges). Because they move
 the whole store, review what is recorded before pushing to a shared machine.
 
-Recipes are not moved by `push`, `pull`, or `import` yet. Keep your own
+The receiving importer does not merge recipes. Keep your own
 backups of the local data directory if you rely on them across machines.
 
-## Knowledge memory travels as you decided it
+## Knowledge import from a whole store
 
 `push`, `pull`, and `import` also carry knowledge memory (`mw knowledge`),
 but only the statements you have made a decision about, and each arrives in
@@ -148,7 +152,7 @@ the state you put it in:
 - a statement you **rejected** arrives rejected, so it is not proposed again
   on the other machine
 
-Three kinds stay where they are: statements still waiting for review,
+The importer skips three kinds of data, including statements still waiting for review,
 statements you kept **private** with `mw knowledge keep` or `add --private`
 (the other machine may be shared), and anything that still looks like a
 secret after masking. If both machines already hold the same statement, the
@@ -158,7 +162,7 @@ receiving machine's decision stands.
 mw: knowledge: 2 statement(s) arrived as decided there (1 approved, 1 rejected, 0 archived); 1 already here and left as they are. Private and undecided statements were not copied.
 ```
 
-The snapshot that `push` and `pull` copy is the whole store file, so a
+Without a project selector, the snapshot is the whole store file, so a
 private statement is inside it while it is in transit; it is not merged, and
 the copy is deleted afterward. A machine running MemoryWhale 0.37.0
 or older ignores knowledge memory when it receives a push.
