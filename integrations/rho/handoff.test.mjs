@@ -52,6 +52,33 @@ test('changing project invalidates the selection and late results', async () => 
   assert.throws(() => picker.select('a', true))
 })
 
+test('clearing while a later page is loading leaves nothing to select or export', async () => {
+  let finish
+  let started
+  const secondPage = new Promise(resolve => { started = resolve })
+  let calls = 0
+  const picker = createHandoff(({ arguments: { page, query } }) => {
+    calls++
+    if (query !== 'paged') return reply([row('old', 'kept earlier')])
+    if (page === 0) return reply([row('a', 'first page')], 0, true)
+    if (page > 1) return reply([], page)
+    started()
+    return new Promise(resolve => { finish = resolve })
+  })
+  await picker.search('/demo')
+  picker.select('old', true)
+  assert.equal(picker.selected('/demo').length, 1)
+  const pending = picker.search('/demo', 'paged')
+  await secondPage
+  picker.clear()
+  finish(reply([row('b', 'second page')], 1, true))
+  await pending
+  assert.deepEqual(picker.items, [])
+  assert.throws(() => picker.selected('/demo'))
+  for (const id of ['old', 'a', 'b']) assert.throws(() => picker.select(id, true))
+  assert.equal(calls, 3)
+})
+
 test('reject invalid scope, failed pages and a mismatched producer', async () => {
   for (const result of [reply([row('a', 'x')]), { isError: true }, reply([], 3), reply([{}])]) {
     const picker = createHandoff(() => result)
