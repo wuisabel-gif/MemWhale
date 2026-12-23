@@ -77,5 +77,12 @@ fn checkpoint_round_trip_and_failed_restores() {
     assert_eq!(value(&Connection::open(&path).unwrap()), "after");
     run(&["restore", rollback, "--yes"], true);
     assert_eq!(value(&Connection::open(&db).unwrap()), "after");
+    run(&["delete", "start"], false);
+    run(&["delete", "../escape", "--yes"], false);
+    run(&["inspect", "start"], true);
+    run(&["delete", "start", "--yes"], true);
+    assert!(!dir.join("start.sqlite3").exists());
+    assert!(path.is_file());
+    assert_eq!(value(&Connection::open(&db).unwrap()), "after");
     fs::remove_dir_all(root).unwrap();
 }

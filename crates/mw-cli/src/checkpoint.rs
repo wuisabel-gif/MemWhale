@@ -10,7 +10,8 @@ use std::{
     time::Duration,
 };
 
-const USAGE: &str = "mw checkpoint create NAME | list | inspect NAME | restore NAME --yes";
+const USAGE: &str =
+    "mw checkpoint create NAME | list | inspect NAME | restore NAME --yes | delete NAME --yes";
 
 fn path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if name.is_empty()
@@ -187,6 +188,21 @@ pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
                 "{name}: schema {LATEST_SCHEMA_VERSION}, {} bytes, integrity ok",
                 file.metadata().map_err(|e| e.to_string())?.len()
             );
+        }
+        ["delete", name, "--yes"] => {
+            let file = path(&dir, name)?;
+            if !file
+                .symlink_metadata()
+                .map_err(|e| e.to_string())?
+                .is_file()
+            {
+                return Err("expected a regular checkpoint file".into());
+            }
+            fs::remove_file(file).map_err(|e| e.to_string())?;
+            println!("Deleted {name}");
+        }
+        ["delete", _] => {
+            return Err("checkpoint deletion is permanent. Pass --yes to confirm".into())
         }
         ["restore", name, "--yes"] => {
             restrict_path_permissions(&dir, true)?;

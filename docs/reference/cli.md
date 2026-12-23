@@ -829,6 +829,9 @@ mw checkpoint inspect before-import
 mw checkpoint restore before-import --yes
 ```
 
+Delete one named copy permanently with `mw checkpoint delete before-import --yes`.
+Omitting `--yes` leaves the file intact. The live store is unchanged.
+
 Names use 1–64 ASCII letters, digits, hyphens or underscores. Copies live
 in the data directory's `checkpoints/` folder. Creation never overwrites a
 name and requires a filesystem with hard links. The SQLite backup includes
