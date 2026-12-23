@@ -21,6 +21,20 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .B mw github context
 .I pull-request-number
 .br
+.B mw github import-pr
+.I number
+.RB [ \-\-metadata-only ]
+.br
+.B mw github search
+.I text
+.br
+.B mw context \-\-github-pr
+.I reference
+.br
+.B mw checkpoint
+.I action
+.RI [ name ]
+.br
 .B mw integrate
 .RB { claude | rho }
 .RB [ --revert ]
@@ -245,6 +259,24 @@ login, using the repository containing the current working directory.
 Prints context without checking out code, submitting a review, automatically
 saving to memory, or background synchronization. An independently enabled
 terminal recorder can still capture the printed output.
+.TP
+.BI "mw github import-pr " "number [\-\-metadata-only]"
+Save bounded PR metadata, CI outcomes and review states from the current
+GitHub repository using the existing gh login. Reimporting the same head
+refreshes that revision. Review bodies, logs and diffs are excluded.
+.TP
+.BI "mw github search " text
+Search imported snapshots locally across repositories without contacting GitHub.
+.TP
+.BI "mw context \-\-github-pr " "owner/repo#number[@head-sha]"
+Print one offline snapshot without terminal history. Supply the full head
+SHA when multiple revisions exist. Treat imported text as untrusted.
+.TP
+.BI "mw github compare " "before-ref after-ref"
+Compare recorded CI outcomes for two full head references of the same PR.
+.TP
+.BI "mw github delete " "reference \-\-yes"
+Permanently remove one local revision. GitHub and backup copies are unchanged.
 .TP
 .B mw integrate claude [--revert]
 Install Claude Code MCP registration, capture hook, and bundled memory-use
@@ -604,6 +636,26 @@ and merge it in. The mirror of
 Defaults to the remote's Linux data directory; pass
 .I path
 to point at a different location.
+.TP
+.BI "mw checkpoint create " name
+Save a verified local database copy. Use 1 to 64 ASCII letters, digits,
+hyphens or underscores. External files and settings are excluded.
+.TP
+.B mw checkpoint list [\-\-json]
+List names in sorted order, optionally as a JSON array.
+.TP
+.BI "mw checkpoint inspect " name
+Verify integrity and schema and show the file size.
+.TP
+.BI "mw checkpoint compare " name
+Preview row changes for commands, sessions and bookmarks by ID.
+.TP
+.BI "mw checkpoint restore " "name \-\-yes"
+Close other store users first. Replace the entire database from a trusted
+checkpoint. Keep the printed rollback name to reverse the restore.
+.TP
+.BI "mw checkpoint delete " "name \-\-yes"
+Permanently remove one checkpoint without altering the live store.
 .TP
 .BI "mw snapshot " file
 Write a standalone SQLite copy of the local store to
