@@ -154,6 +154,19 @@ esac
     origin("other");
     assert!(ask(view, true).contains("No matching"));
     let exact = format!("octo/example#7@{}", "a".repeat(40));
+    let other = format!("octo/example#7@{}", "c".repeat(40));
+    run(&["github", "compare", &exact, &exact], false);
+    assert!(run(&["github", "compare", &exact, &other], true).contains("No differences"));
+    let db = rusqlite::Connection::open(root.join("memorywhale.sqlite3")).unwrap();
+    db.execute("UPDATE github_pr_snapshots SET checks='macOS tests: completed success',statuses='[truncated]' WHERE head_sha=?1",["c".repeat(40)]).unwrap();
+    drop(db);
+    let diff = run(&["github", "compare", &exact, &other], true);
+    assert!(
+        diff.contains("- check macOS tests")
+            && diff.contains("+ check macOS tests: completed success")
+            && diff.contains("Partial comparison"),
+        "{diff}"
+    );
     run(&["github", "delete", &exact], false);
     run(&["github", "delete", "octo/example#7", "--yes"], false);
     run(&["github", "delete", &exact, "--yes"], true);

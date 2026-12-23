@@ -323,6 +323,56 @@ pub fn delete_snapshot(conn: &mut Connection, selector: &str) -> Result<(), Stri
     tx.commit().map_err(|e| e.to_string())
 }
 
+/// Compare stored CI lines as multisets so duplicate job names retain their counts.
+pub fn compare_ci(conn: &Connection, before: &str, after: &str) -> Result<String, String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let a = resolve(&tx, before)?;
+    let b = resolve(&tx, after)?;
+    if !a.repository.eq_ignore_ascii_case(&b.repository)
+        || a.number != b.number
+        || a.head_sha.eq_ignore_ascii_case(&b.head_sha)
+    {
+        return Err("choose two distinct heads of the same pull request".into());
+    }
+    let mut delta = std::collections::BTreeMap::<String, i64>::new();
+    let mut partial = false;
+    for (s, sign) in [(&a, -1), (&b, 1)] {
+        let (checks,statuses):(String,String)=tx.query_row("SELECT checks,statuses FROM github_pr_snapshots WHERE repository=?1 AND number=?2 AND head_sha=?3",params![s.repository,s.number,s.head_sha], |r|Ok((r.get(0)?,r.get(1)?))).map_err(|e|e.to_string())?;
+        for (kind, lines) in [("check", checks), ("status", statuses)] {
+            for line in lines.lines() {
+                if line == "[truncated]" {
+                    partial = true;
+                    continue;
+                }
+                // A new workflow URL alone is not a changed CI result.
+                let text = line
+                    .split_once(" https://github.com/")
+                    .map_or(line, |(text, _)| text);
+                *delta.entry(format!("{kind} {text}")).or_default() += sign;
+            }
+        }
+    }
+    let mut out = format!(
+        "{} (untrusted CI metadata)\n- {}\n+ {}\n",
+        a.url, a.head_sha, b.head_sha
+    );
+    if partial {
+        out.push_str("Partial comparison: imported results were truncated.\n");
+    }
+    if delta.values().all(|n| *n == 0) {
+        out.push_str("No differences in recorded CI results.\n");
+    }
+    for (line, n) in delta {
+        for _ in 0..n.unsigned_abs() {
+            out.push_str(&format!("{} {line}\n", if n < 0 { '-' } else { '+' }));
+        }
+    }
+    Ok(cap(
+        &crate::strip_terminal_controls(&out),
+        super::MAX_CONTEXT_BYTES,
+    ))
+}
+
 pub fn handoff(conn: &Connection, selector: &str) -> Result<String, String> {
     Ok(resolve(conn, selector)?.handoff_text())
 }
