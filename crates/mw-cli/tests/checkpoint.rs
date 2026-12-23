@@ -38,6 +38,19 @@ fn checkpoint_round_trip_and_failed_restores() {
         r#"["alpha","start"]"#
     );
     assert!(run(&["inspect", "start"], true).contains("schema"));
+    live.execute_batch(
+        "INSERT INTO bookmarks(label,created_at) VALUES ('private-marker',CURRENT_TIMESTAMP)",
+    )
+    .unwrap();
+    let preview = run(&["compare", "start"], true);
+    assert!(preview.contains("bookmarks: add 0, remove 1, change 0"));
+    assert!(!preview.contains("private-marker"));
+    run(&["create", "edited"], true);
+    live.execute_batch("UPDATE bookmarks SET label='changed'")
+        .unwrap();
+    assert!(run(&["compare", "edited"], true).contains("change 1"));
+    live.execute_batch("DELETE FROM bookmarks").unwrap();
+    assert!(run(&["compare", "edited"], true).contains("add 1"));
     live.execute("UPDATE marker SET value='after'", []).unwrap();
     run(&["restore", "start"], false);
     fs::write(dir.join("broken.sqlite3"), b"bad database").unwrap();
