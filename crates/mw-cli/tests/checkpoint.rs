@@ -135,10 +135,12 @@ fn checkpoint_round_trip_and_failed_restores() {
     .status
     .success());
     assert_eq!(listing, run(&["list"], true));
+    let valid = root.join("valid.sqlite3");
+    fs::copy(&path, &valid).unwrap();
     fs::rename(&dir, root.join("held")).unwrap();
     fs::write(&dir, "blocked").unwrap();
     assert!(
-        !import(&["import", sample.to_str().unwrap(), "--checkpoint"])
+        !import(&["import", valid.to_str().unwrap(), "--checkpoint"])
             .status
             .success()
     );

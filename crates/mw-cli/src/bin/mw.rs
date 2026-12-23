@@ -545,8 +545,8 @@ fn print_help() {
          mw replay <run-id>       rerun a saved command from command_runs\n         mw compare <run-id> <run-id>  compare two command runs field by field (descriptive only)\n\
          mw demo                  seed a small demo terminal-memory dataset\n\
          mw export [project:name] export memory to Markdown + JSON\n\
-         mw import <bundle|sqlite> [--checkpoint] merge another machine's exported memory into this one\n\
-         mw import --shell-history [FILE] [--limit N] [--checkpoint]  add your shell history (commands and times only) so a new store has something to search\n\
+         mw import <bundle|sqlite> [--checkpoint] merge exported memory (checkpoint also works with shell history)\n\
+         mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
          mw push <ssh-host> [project:NAME] [--dry-run]  send this machine's memory to a teammate (scp + remote mw import)\n\
          mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
          mw checkpoint <action>   create, list, inspect or restore named local database copies\n\
@@ -3573,7 +3573,7 @@ fn import_memory(args: &[String]) -> Result<(), String> {
         .collect();
     let args = filtered.as_slice();
     const USAGE: &str =
-        "usage: mw import <bundle-dir|memorywhale.sqlite3> | mw import --shell-history [FILE] [--limit N]";
+        "usage: mw import <bundle-dir|memorywhale.sqlite3> [--checkpoint] | mw import --shell-history [FILE] [--limit N] [--checkpoint]";
     if args.first().is_some_and(|arg| arg == "--shell-history") {
         let (mut file, mut limit) = (None, 5000);
         let mut rest = args[1..].iter();
