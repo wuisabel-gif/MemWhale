@@ -433,6 +433,36 @@ esac
     }
 
     #[test]
+    fn search_treats_like_wildcards_in_titles_literally() {
+        let hit = "Release cache_key 75%off";
+        let miss = "Release cacheXkey 75XYZoff";
+        let fake = import_fixture();
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        let mut pr: Value =
+            serde_json::from_str(&fs::read_to_string(fake.directory.join("pull")).unwrap())
+                .unwrap();
+
+        pr["title"] = json!(hit);
+        fake.json("pull", &pr);
+        evidence::fetch(7, &fake.gh()).unwrap().save(&conn).unwrap();
+
+        pr["title"] = json!(miss);
+        pr["head"]["sha"] = json!("a".repeat(40));
+        fake.json("pull", &pr);
+        evidence::fetch(7, &fake.gh()).unwrap().save(&conn).unwrap();
+
+        let control = search(&conn, "Release").unwrap();
+        assert!(control.contains(hit), "control omitted hit: {control}");
+        assert!(control.contains(miss), "control omitted miss: {control}");
+
+        for query in ["cache_key", "75%off"] {
+            let result = search(&conn, query).unwrap();
+            assert!(result.contains(hit), "{query} omitted hit: {result}");
+            assert!(!result.contains(miss), "{query} matched miss: {result}");
+        }
+    }
+
+    #[test]
     fn import_caps_pages_and_redacts_metadata_before_storage() {
         let fake = import_fixture();
         for page in 1..=2 {
