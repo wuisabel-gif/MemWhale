@@ -27,10 +27,16 @@ fn checkpoint_round_trip_and_failed_restores() {
     };
     let live = memorywhale_cli::storage::open_path(&db).unwrap();
     live.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE marker(value); INSERT INTO marker VALUES ('before');").unwrap();
+    assert_eq!(run(&["list", "--json"], true).trim(), "[]");
     run(&["create", "../escape"], false);
     run(&["create", "start"], true);
     run(&["create", "start"], false);
     assert!(run(&["list"], true).contains("start"));
+    run(&["create", "alpha"], true);
+    assert_eq!(
+        run(&["list", "--json"], true).trim(),
+        r#"["alpha","start"]"#
+    );
     assert!(run(&["inspect", "start"], true).contains("schema"));
     live.execute("UPDATE marker SET value='after'", []).unwrap();
     run(&["restore", "start"], false);

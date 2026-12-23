@@ -11,7 +11,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "mw checkpoint create NAME | list | inspect NAME | restore NAME --yes | delete NAME --yes";
+    "mw checkpoint create NAME | list [--json] | inspect NAME | restore NAME --yes | delete NAME --yes";
 
 fn path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if name.is_empty()
@@ -159,8 +159,12 @@ pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
             save(&source, &file)?;
             println!("Created {name}");
         }
-        ["list"] => {
+        ["list"] | ["list", "--json"] => {
+            let json = args.len() == 2;
             if !dir.try_exists().map_err(|e| e.to_string())? {
+                if json {
+                    println!("[]");
+                }
                 return Ok(());
             }
             let mut names = Vec::new();
@@ -177,6 +181,10 @@ pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
                 }
             }
             names.sort();
+            if json {
+                println!("{}", serde_json::json!(names));
+                return Ok(());
+            }
             for name in names {
                 println!("{name}");
             }
