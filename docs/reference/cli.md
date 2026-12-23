@@ -817,6 +817,14 @@ MCP `search_memory` accepts `"use_feedback": true` for the same behaviour;
 omitting it (or `false`) preserves the existing output and ordering.
 
 
+## Project transfers
+
+Use `mw push teammate project:atlas` or `mw pull teammate project:atlas`.
+Without a selector the whole database travels. Read the
+[project selection rules](../guides/multi-machine.md#transfer-one-project)
+before sharing. `mw snapshot bundle.sqlite3 project:atlas` writes the same
+filtered import bundle locally.
+
 ## Local recovery checkpoints
 
 Before a large import, save the current database and check the copy.
