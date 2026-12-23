@@ -19,6 +19,52 @@ Treat old lessons as leads rather than universal truth. Environments and
 dependencies change; check the command, timestamp, project scope, and observed
 output before reusing a fix.
 
+## Go back to a GitHub CI failure offline
+
+Suppose checks fail on pull request 245 of `octo/example`, a made-up
+repository, and you want to look at that failure later without a network
+connection. Save a snapshot while you are online, inside the checkout and with
+your usual `gh` login:
+
+```bash
+mw github import-pr 245
+```
+
+The import stores metadata only: the title, commits, check results and review
+states, but no logs, diffs or review text. It runs on Linux, macOS and WSL.
+
+Later, even outside the checkout, search what you saved. This reads the local
+database and does not contact GitHub:
+
+```bash
+mw github search "octo/example/pull/245"
+```
+
+Then print the saved result as a short handoff:
+
+```bash
+mw context --github-pr 'octo/example#245'
+```
+
+If you imported the pull request again after pushing a fix, both results are
+saved: one for the commit that failed and one for the new commit. The short
+form then stops with an error, because either commit could be the one you mean.
+Copy the full head SHA from the search output and add it after `@`:
+
+```bash
+mw context --github-pr 'octo/example#245@0123456789abcdef0123456789abcdef01234567'
+```
+
+It has to be the full 40-character SHA, so that it names exactly one saved
+commit.
+
+Checks and statuses belong to that commit. The review summary does not: it
+covers the whole pull request, so an approval listed there may have been given
+before the commit you selected. Check the import time as well. The snapshot
+shows what was true then, not what GitHub shows now.
+
+The [CLI reference](../reference/cli.md) lists what is stored and the limits.
+
 ## Live autosave and interrupted-session recovery
 
 `mw --live` writes the session row with status `recording` when the shell
