@@ -489,3 +489,32 @@ fn project_transfer_filters_before_copy_and_preserves_scope() {
         assert!(!ran.exists());
     }
 }
+
+#[test]
+fn preview_push_never_connects_or_prints_contents() {
+    let m = Machines::new("preview", None);
+    m.record("here", "PRIVATE_PREVIEW_MARKER");
+    let db = rusqlite::Connection::open(m.root.join("here/memorywhale.sqlite3")).unwrap();
+    db.execute("UPDATE command_runs SET notes='project:atlas'", [])
+        .unwrap();
+    let ran = m.watch_ssh();
+    for (args, expected) in [
+        (vec!["push", "other", "--dry-run"], "command_runs: 1 rows"),
+        (
+            vec!["push", "other", "project:atlas", "--dry-run"],
+            "source IDs: 1",
+        ),
+        (
+            vec!["push", "other", "project:at", "--dry-run"],
+            "command_runs: 0 rows",
+        ),
+    ] {
+        let (ok, out) = m.mw("here", &args);
+        assert!(
+            ok && out.contains(expected) && !out.contains("PRIVATE_PREVIEW_MARKER"),
+            "{out}"
+        );
+    }
+    assert!(!ran.exists());
+    assert!(!m.root.join("there/memorywhale.sqlite3").exists());
+}

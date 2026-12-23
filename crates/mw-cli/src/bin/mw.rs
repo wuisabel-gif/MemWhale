@@ -547,7 +547,7 @@ fn print_help() {
          mw export [project:name] export memory to Markdown + JSON\n\
          mw import <bundle|sqlite> merge another machine's exported memory into this one\n\
          mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
-         mw push <ssh-host> [project:NAME]  send this machine's memory to a teammate (scp + remote mw import)\n\
+         mw push <ssh-host> [project:NAME] [--dry-run]  send this machine's memory to a teammate (scp + remote mw import)\n\
          mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
          mw checkpoint <action>   create, list, inspect or restore named local database copies\n\
          mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
@@ -3414,11 +3414,18 @@ fn push_memory(args: &[String]) -> Result<(), String> {
         .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
     require_ssh_host(host, "mw push", "mw push <ssh-host>")?;
 
+    let (args, preview) = match args.split_last() {
+        Some((flag, rest)) if flag == "--dry-run" => (rest, true),
+        _ => (args, false),
+    };
     let project = match args {
         [_] => None,
         [_, selector] => Some(transfer::project(selector)?),
-        _ => return Err("usage: mw push <ssh-host> [project:NAME]".into()),
+        _ => return Err("usage: mw push <ssh-host> [project:NAME] [--dry-run]".into()),
     };
+    if preview {
+        return transfer::preview(project);
+    }
     // An older `mw` cannot read a newer store, and would fail halfway with an
     // error about a column. Ask first.
     let ours = env!("CARGO_PKG_VERSION");

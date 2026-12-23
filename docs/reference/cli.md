@@ -824,6 +824,7 @@ omitting it (or `false`) preserves the existing output and ordering.
 
 ## Project transfers
 
+Preview the outgoing inventory locally with `mw push teammate project:atlas --dry-run`.
 Use `mw push teammate project:atlas` or `mw pull teammate project:atlas`.
 Without a selector the whole database travels. Read the
 [project selection rules](../guides/multi-machine.md#transfer-one-project)

@@ -33,7 +33,7 @@ pub fn snapshot(file: &str, name: &str) -> Result<(), String> {
         .write(true)
         .open(file)
         .map_err(|e| e.to_string())?;
-    let result = write_project(file, &source, name);
+    let result = Connection::open(file).and_then(|mut db| write_project(&mut db, &source, name));
     drop(handle);
     if let Err(err) = result {
         let _ = fs::remove_file(file);
@@ -42,8 +42,7 @@ pub fn snapshot(file: &str, name: &str) -> Result<(), String> {
     Ok(())
 }
 
-fn write_project(file: &str, source: &Path, name: &str) -> rusqlite::Result<()> {
-    let mut db = Connection::open(file)?;
+fn write_project(db: &mut Connection, source: &Path, name: &str) -> rusqlite::Result<()> {
     db.execute(
         "ATTACH DATABASE ?1 AS src",
         [source
@@ -113,6 +112,64 @@ pub fn counts(file: &str) -> Result<String, String> {
         },
     )
     .map_err(|e| e.to_string())
+}
+
+/// The project preview runs the transfer query in memory. The whole-store
+/// preview holds a consistent read transaction without creating a snapshot.
+pub fn preview(project: Option<&str>) -> Result<(), String> {
+    let path = super::database_path()?;
+    if !path.is_file() {
+        return Err("no local store".into());
+    }
+    let mut db = if let Some(name) = project {
+        let mut conn = Connection::open_in_memory().map_err(|e| e.to_string())?;
+        write_project(&mut conn, &path, name).map_err(|e| e.to_string())?;
+        conn
+    } else {
+        memorywhale_cli::storage::open_read_only(&path)?
+    };
+    let tx = db.transaction().map_err(|e| e.to_string())?;
+    let report = inventory(&tx, project.is_some()).map_err(|e| e.to_string())?;
+    if let Some(name) = project {
+        println!(
+            "Preview for project:{name}. Command output and session transcripts are included."
+        );
+    } else {
+        println!("Preview for the entire database, including private data and tables the receiver does not import.");
+    }
+    println!("{report}No connection made. Nothing sent.");
+    Ok(())
+}
+
+fn inventory(db: &Connection, scoped: bool) -> rusqlite::Result<String> {
+    let mut report = String::new();
+    let mut tables =
+        db.prepare("SELECT name FROM main.sqlite_schema WHERE type='table' ORDER BY name")?;
+    for name in tables.query_map([], |row| row.get::<_, String>(0))? {
+        let name = name?;
+        let table = name.replace('"', "\"\"");
+        let count: i64 =
+            db.query_row(&format!("SELECT count(*) FROM main.\"{table}\""), [], |r| {
+                r.get(0)
+            })?;
+        let display = memorywhale_cli::strip_terminal_controls(&name);
+        report.push_str(&format!("{display}: {count} rows\n"));
+        if scoped
+            && count > 0
+            && matches!(
+                name.as_str(),
+                "command_runs" | "sessions" | "bookmarks" | "knowledge_memories"
+            )
+        {
+            let mut stmt = db.prepare(&format!("SELECT id FROM main.\"{table}\" ORDER BY id"))?;
+            report.push_str("  source IDs:");
+            for id in stmt.query_map([], |r| r.get::<_, i64>(0))? {
+                report.push_str(&format!(" {}", id?));
+            }
+            report.push('\n');
+        }
+    }
+    Ok(report)
 }
 
 pub struct Temporary(pub std::path::PathBuf);

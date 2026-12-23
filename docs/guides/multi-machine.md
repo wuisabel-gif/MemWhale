@@ -9,9 +9,17 @@ replaces a store.
 ## Transfer one project
 
 ```sh
+mw push teammate project:atlas --dry-run
 mw push teammate project:atlas
 mw pull teammate project:atlas
 ```
+
+A final `--dry-run` lists the outgoing tables and counts without starting SSH
+or SCP. The project preview also lists source IDs for commands, sessions,
+bookmarks and knowledge. It excludes their contents from the display.
+For the whole database use `mw push teammate --dry-run`. This inventory is a
+point-in-time view. A subsequent push reads the store again and the receiver
+can skip duplicates.
 
 Both ends should run the updated CLI. The sender creates a fresh SQLite
 transfer file with just the selected records. A failed remote project snapshot
