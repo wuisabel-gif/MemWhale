@@ -1299,6 +1299,15 @@ fn route(raw_path: &str) -> (&'static str, String) {
     if path == "/github/pull" && API_ENABLED.get().copied().unwrap_or(false) {
         return github_pull_page(raw_path);
     }
+    if path == "/lessons" {
+        return match open_view().and_then(|conn| lesson_page(&conn)) {
+            Ok(body) => ("200 OK", page("Lesson evidence", &body)),
+            Err(_) => (
+                "500 Internal Server Error",
+                page("Lesson evidence", "<p>Could not load lesson evidence.</p>"),
+            ),
+        };
+    }
     if path == "/graph" {
         return ("200 OK", graph_page());
     }
@@ -1377,6 +1386,7 @@ fn dashboard(raw_path: &str) -> String {
         body.push_str(&format!("<div class=\"notice\">{}</div>\n", esc(notice)));
     }
     body.push_str("<p class=\"sub\">Your previous commands and recorded sessions, served locally. <a class=\"glink\" href=\"/graph\">open graph view →</a></p>\n");
+    body.push_str(r#"<p><a class="glink" href="/lessons">Review lesson evidence →</a></p>"#);
     if API_ENABLED.get().copied().unwrap_or(false) {
         body.push_str(
             r#"<a class="glink" href="/github/pull">Look up an imported GitHub PR →</a>"#,
@@ -2891,6 +2901,42 @@ fn runs_page(raw: &str) -> String {
 }
 
 /// `/recall`: every note and warning an agent was shown, newest first.
+fn lesson_page(conn: &Connection) -> Result<String, String> {
+    let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
+    let mut evidence = memorywhale_cli::lesson_evidence(&tx)?;
+    let mut stmt=tx.prepare("SELECT id,label FROM bookmarks WHERE approved=1 AND status='active' AND expires_at IS NULL ORDER BY id DESC LIMIT 100").map_err(|e|e.to_string())?;
+    let lessons = stmt
+        .query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))
+        .map_err(|e| e.to_string())?;
+    let mut body = String::from(
+        r#"<a class="back" href="/">← dashboard</a>
+<h1>Lesson evidence</h1>
+<p>Up to 100 newest active, approved lessons without an expiry. Bars show helpful feedback and successful outcomes as a share of observations. Deliveries and quotes alone do not count.</p>"#,
+    );
+    let mut empty = true;
+    for row in lessons {
+        let (id, label) = row.map_err(|e| e.to_string())?;
+        empty = false;
+        let e = evidence.remove(&id).unwrap_or_default();
+        let positive = e.helpful + e.worked;
+        let total = positive + e.doubted + e.failed;
+        let chart = if total == 0 {
+            String::new()
+        } else {
+            format!(
+                r#"<meter aria-label="Positive observations" min="0" max="{total}" value="{positive}"></meter> {positive} of {total} positive"#
+            )
+        };
+        body.push_str(&format!(r#"<article><h2>#{id} · {}</h2><p>{}</p>{chart}
+<p class="sub">Feedback: {} helpful, {} negative · Quoted {} times · Outcomes: {} worked, {} failed · Delivered {} times</p></article>"#,
+            e.verdict().name(),esc_redacted(&label),e.helpful,e.doubted,e.quoted,e.worked,e.failed,e.delivered));
+    }
+    if empty {
+        body.push_str("<p>No eligible lessons yet.</p>");
+    }
+    Ok(body)
+}
+
 fn recall_page() -> String {
     let conn = match open_view() {
         Ok(c) => c,
@@ -3343,6 +3389,19 @@ mod tests {
     fn repository_route_ids_round_trip() {
         let id = "remote:github.com/acme/a repo";
         assert_eq!(percent_decode(&percent_encode(id)), id);
+    }
+
+    #[test]
+    fn lesson_dashboard_respects_visibility_and_escapes_text() {
+        let db = Connection::open_in_memory().unwrap();
+        memorywhale_cli::storage::initialize(&db).unwrap();
+        assert!(lesson_page(&db).unwrap().contains("No eligible"));
+        db.execute_batch("INSERT INTO bookmarks(label,approved,created_at) VALUES ('<b>lesson</b>',1,CURRENT_TIMESTAMP),('pending-private',0,CURRENT_TIMESTAMP);").unwrap();
+        let html = lesson_page(&db).unwrap();
+        assert!(html.contains("&lt;b&gt;lesson") && html.contains("no evidence"));
+        assert!(!html.contains("pending-private") && !html.contains("<meter"));
+        db.execute_batch("INSERT INTO retrieval_feedback(memory_id,kind,created_at) VALUES (3000000001,'helpful','x')").unwrap();
+        assert!(lesson_page(&db).unwrap().contains("1 of 1 positive"));
     }
 
     #[test]

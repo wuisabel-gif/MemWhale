@@ -817,6 +817,13 @@ MCP `search_memory` accepts `"use_feedback": true` for the same behaviour;
 omitting it (or `false`) preserves the existing output and ordering.
 
 
+## Lesson evidence dashboard
+
+Open **Review lesson evidence** at `/lessons` on the local `mw-serve` dashboard.
+The newest 100 active approved lessons without expiry use the same verdicts
+as `mw memory evidence`. The bar summarizes observed outcomes and feedback,
+without changing ranking. A missing bar means no observations yet.
+
 ## Local recovery checkpoints
 
 Before a large import, save the current database and check the copy.
