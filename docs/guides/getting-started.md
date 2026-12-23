@@ -41,6 +41,22 @@ mw search "cargo check"
 mw context --last-error
 ```
 
+### Inspect a saved lesson's evidence
+
+To see how a saved lesson has held up, use its lesson ID. Here we use
+a fictional lesson numbered 42.
+
+```bash
+mw memory evidence 42
+```
+
+This read-only report shows six counts and a verdict. A lesson with
+`no evidence` has no feedback or qualifying outcomes yet. A count of
+`doubted 1` means someone gave negative feedback once. If that is the only
+observation, the verdict is still `thin`. Add `--json` for machine-readable
+output. See the [lesson evidence reference](../reference/lesson-evidence.md)
+for the thresholds.
+
 ## 4. Enable ongoing capture
 
 ```bash
