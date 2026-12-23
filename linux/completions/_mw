@@ -46,7 +46,7 @@ _mw() {
     'tui:interactive terminal browser'
     'sync-mempalace:mirror memories into MemPalace'
     'git-fix:diagnose the last failed git command'
-    'github:explicit read-only GitHub context (no automatic save)'
+    'github:preview or manage GitHub snapshots'
     'doctor:check the install, shell hooks, MCP server, and Claude/Rho integrations'
     'global:auto-record every new terminal (on/off/status)'
     'status:show the effective capture mode for this directory'
@@ -255,7 +255,7 @@ _mw() {
       fi
       ;;
     github)
-      (( CURRENT == 3 )) && _values 'action' context
+      (( CURRENT == 3 )) && _values 'action' context import-pr search compare delete
       ;;
     feedback)
       if (( CURRENT == 3 )); then

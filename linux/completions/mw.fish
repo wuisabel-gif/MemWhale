@@ -11,7 +11,7 @@ function __mw_no_sub_of
 end
 
 function __mw_search
-    __fish_seen_subcommand_from search
+    __fish_seen_subcommand_from search; and not __fish_seen_subcommand_from github
 end
 
 # ---- top-level flags ----
@@ -64,7 +64,7 @@ complete -c mw -f -n '__fish_use_subcommand' -a pet -d 'a whale whose mood refle
 complete -c mw -f -n '__fish_use_subcommand' -a tui -d 'interactive terminal browser'
 complete -c mw -f -n '__fish_use_subcommand' -a sync-mempalace -d 'mirror memories into a MemPalace server'
 complete -c mw -f -n '__fish_use_subcommand' -a git-fix -d 'diagnose the last failed git command'
-complete -c mw -f -n '__fish_use_subcommand' -a github -d 'explicit read-only GitHub context (no automatic save)'
+complete -c mw -f -n '__fish_use_subcommand' -a github -d 'preview or manage GitHub snapshots'
 complete -c mw -f -n '__fish_use_subcommand' -a context -d 'print a compact digest for an AI agent'
 complete -c mw -f -n '__fish_use_subcommand' -a agent -d 'export a session as text to paste into an agent'
 complete -c mw -f -n '__fish_use_subcommand' -a ask -d 'package the last failure for your chat AI'
@@ -189,7 +189,7 @@ complete -c mw -f -n '__mw_hooks_at 2' -a remove -d 'remove the capture hook'
 complete -c mw -f -n '__mw_hooks_at 2' -a status -d 'show hook status'
 complete -c mw -f -n '__mw_hooks_at 3' -a 'bash zsh fish pwsh powershell cmd' -d 'hook shell'
 complete -c mw -f -n '__fish_seen_subcommand_from hooks'
-complete -c mw -f -n '__fish_seen_subcommand_from github; and __mw_no_sub_of context' -a context -d 'fetch bounded, redacted PR context'
+complete -c mw -f -n '__fish_seen_subcommand_from github; and __mw_no_sub_of context import-pr search compare delete' -a 'context import-pr search compare delete'
 complete -c mw -f -n '__fish_seen_subcommand_from retention; and __mw_no_sub_of report' -a report -d 'read-only inventory of the local store'
 complete -c mw -f -n '__fish_seen_subcommand_from contradictions; and __mw_no_sub_of list confirm reject' -a list -d 'list contradiction flags'
 complete -c mw -f -n '__fish_seen_subcommand_from contradictions; and __mw_no_sub_of list confirm reject' -a confirm -d 'mark a flag confirmed (memories are untouched)'
