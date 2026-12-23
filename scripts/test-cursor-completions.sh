@@ -177,11 +177,11 @@ complete_words _mw_complete mw contradictions ''
 for sub in list confirm reject; do has "$sub"; done
 complete_words _mw_complete mw timeline ''
 for flag in --project --after --before --type --limit; do has "$flag"; done
-complete_words _mw_complete mw recall ''
-has --limit
-
 complete_words _mw_complete mw github ''
 for action in context import-pr search compare delete; do has "$action"; done
+
+complete_words _mw_complete mw recall ''
+has --limit
 
 # `mw --shell` (Windows) completes its name and offers the three shells.
 complete_words _mw_complete mw --sh || true # no match must reach `has`, not abort under set -e
