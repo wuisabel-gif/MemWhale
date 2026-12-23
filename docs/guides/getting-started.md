@@ -43,13 +43,19 @@ mw context --last-error
 
 ### Inspect a saved lesson's evidence
 
-When search or context surfaces a saved lesson, you can check where it came from without changing anything. Use the lesson's ID — `42` in this fictional example:
+To see how a saved lesson has held up, use its lesson ID. Here we use
+a fictional lesson numbered 42.
 
 ```bash
 mw memory evidence 42
 ```
 
-The report is read-only: it shows the lesson's title, its source kind, and the stored commands and output excerpts behind it, with sensitive values redacted. Add `--json` for the same report in machine-readable form. See the [lesson evidence reference](../reference/lesson-evidence.md) for the full output fields and the related `mw memory show` command.
+This read-only report shows six counts and a verdict. A lesson with
+`no evidence` has no feedback or qualifying outcomes yet. A count of
+`doubted 1` means someone gave negative feedback once. If that is the only
+observation, the verdict is still `thin`. Add `--json` for machine-readable
+output. See the [lesson evidence reference](../reference/lesson-evidence.md)
+for the thresholds.
 
 ## 4. Enable ongoing capture
 
