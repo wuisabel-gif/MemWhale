@@ -64,6 +64,29 @@ test('a failed or uncertain save is never replayed automatically', async () => {
   }
 })
 
+test('a receipt that only looks like a save stays unconfirmed', async () => {
+  const text = saved.content[0].text
+  for (const result of [
+    { ...saved, isError: true },
+    { content: [{ type: 'resource', text }] },
+    { content: [{ type: 'image', data: text }] },
+    { content: [{ type: 'text', text: 'Saved as memory #.' }] },
+    { content: [{ type: 'text', text: 'Saved as memory #one.' }] },
+    { content: [{ type: 'text', text: 'Saved as memory #-1.' }] },
+    { content: [{ type: 'text', text: `Not stored. ${text}` }] }
+  ]) {
+    let calls = 0
+    const draft = previewSelection('selected', '/demo', async () => { calls++; return result })
+    assert.equal(await draft.confirm('/demo'), false, JSON.stringify(result))
+    assert.equal(draft.status, 'unconfirmed')
+    assert.equal(draft.text, '')
+    draft.edit('again')
+    assert.equal(draft.text, '')
+    assert.equal(await draft.confirm('/demo'), false)
+    assert.equal(calls, 1)
+  }
+})
+
 test('local stdio saves only the confirmed excerpt with Rho attribution', {
   skip: !process.env.MW_MCP_BIN
 }, async t => {
