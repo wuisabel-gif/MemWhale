@@ -410,7 +410,7 @@ fn pull_from_a_store_without_knowledge_creates_no_knowledge_tables() {
 fn project_transfer_filters_before_copy_and_preserves_scope() {
     let _guard = PULLING.lock().unwrap_or_else(|e| e.into_inner());
     for direction in ["push", "pull"] {
-        let m = Machines::new(direction, None);
+        let m = Machines::new(&format!("scoped-{direction}"), None);
         let (src, dst) = if direction == "push" {
             ("here", "there")
         } else {
