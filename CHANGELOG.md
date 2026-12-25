@@ -3,6 +3,21 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.44.0] — Safe to Undo — December 25, 2026
+
+Product `0.44.0`; `memorywhale-core` `0.14.2`; SQLite schema `18`.
+
+See [release notes](docs/releases/0.44.0.md).
+
+- Save a verified checkpoint before an import with `mw import --checkpoint` and `mw knowledge import --checkpoint`; compare a restore's impact with `mw checkpoint compare`; list names as JSON; delete a checkpoint with `--yes`; complete the actions in four shells.
+- Compare recorded CI results between two heads of an imported PR with `mw github compare`; delete one local revision with `mw github delete --yes`; complete the GitHub actions in four shells.
+- Push or pull one tagged project with `mw push <host> project:NAME` and `mw pull <host> project:NAME`; preview the outgoing inventory with `mw push <host> --dry-run`.
+- Review lesson verdicts and observation bars at `/lessons` on the local dashboard.
+- Recognise Arabic, French and Brazilian Portuguese statements in knowledge imports.
+- Rho: deduplicate project excerpts across agents and confirm an expiring preview before insertion.
+- Document checkpoints and the offline GitHub workflow in `mw(1)`, the debugging guide and getting started; add tests for checkpoint name limits, literal `_` and `%` in PR searches, Rho receipts and handoffs, and `mw health --json`.
+- No schema change; `memorywhale-core` stays at 0.14.2.
+
 ## [0.43.0] — Lessons You Can Weigh — December 20, 2026
 
 Product `0.43.0`; `memorywhale-core` `0.14.2`; SQLite schema `18`.
