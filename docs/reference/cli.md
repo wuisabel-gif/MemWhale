@@ -837,6 +837,7 @@ Before a large import, save the current database and check the copy.
 ```sh
 mw checkpoint create before-import
 mw checkpoint list
+mw checkpoint list --json  # sorted array of names, [] for an empty store
 mw checkpoint inspect before-import
 # Close the desktop app, recorders and other store users first.
 mw checkpoint restore before-import --yes
