@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 48e8db610355ab479cd44cfabd771a5d17ae3fd576e27197ee7079e869ed5a57 -->
+<!-- README-SOURCE-SHA256: 5f1fcd0765411be6a6703fc6b05fe3e45ca13af519c4ee7a07ac71fabfe394a5 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale-Logo" width="160" />
@@ -38,10 +38,10 @@ wenn das Terminal, die SSH-Verbindung oder die Agentensitzung längst weg ist. �
 > synthetische Aufgaben, die den Mechanismus zeigen, nicht um eine Feldstudie; siehe
 > [so wurde gemessen](../../benchmarks/README.md).
 
-**MemoryWhale 0.43.0: Lessons You Can Weigh · 20. Dezember 2026.**
-CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.43.0; der
+**MemoryWhale 0.44.0: Safe to Undo · 25. Dezember 2026.**
+CLI, Weboberfläche und Desktop-App teilen sich die Produktversion 0.44.0; der
 wiederverwendbare Rust-Kern hat die Version 0.14.2. Hinweise zum Upgrade findest
-du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.43.0/docs/releases/0.43.0.md).
+du in den [Release Notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.44.0/docs/releases/0.44.0.md).
 Beim Öffnen wird ein Speicher von Schema 10 auf 18 migriert.
 
 **Wissensspeicher, optional.** `mw knowledge import` holt herein, was du Claude Code, Codex, ChatGPT und Claude bereits gesagt hast, und schlägt Aussagen zur Freigabe vor. Siehe [Wissensspeicher](../../docs/reference/knowledge.md).
