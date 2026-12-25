@@ -824,6 +824,9 @@ omitting it (or `false`) preserves the existing output and ordering.
 
 ## Project transfers
 
+First check that `mw --help` lists both project selection and dry runs for push.
+Older clients can ignore extra arguments and send the entire store.
+Preview the outgoing inventory locally with `mw push teammate project:atlas --dry-run`.
 Use `mw push teammate project:atlas` or `mw pull teammate project:atlas`.
 Without a selector the whole database travels. Read the
 [project selection rules](../guides/multi-machine.md#transfer-one-project)
