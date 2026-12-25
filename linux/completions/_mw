@@ -254,6 +254,9 @@ _mw() {
           '(-h --help)'{-h,--help}'[show help]'
       fi
       ;;
+    checkpoint)
+      (( CURRENT == 3 )) && _values 'action' create list inspect compare restore delete
+      ;;
     github)
       (( CURRENT == 3 )) && _values 'action' context import-pr search compare delete
       ;;

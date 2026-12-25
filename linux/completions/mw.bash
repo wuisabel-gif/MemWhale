@@ -151,6 +151,11 @@ compare timeline recall recipe retention contradictions recap health preview onb
         COMPREPLY=( $(compgen -W "--apply --min-session-bytes --stale-days --max-output-bytes --help" -- "$cur") )
       fi
       ;;
+    checkpoint)
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        COMPREPLY=( $(compgen -W "create list inspect compare restore delete" -- "$cur") )
+      fi
+      ;;
     github)
       [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "context import-pr search compare delete" -- "$cur") )
       ;;
