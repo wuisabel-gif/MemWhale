@@ -11,7 +11,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "mw checkpoint create NAME | list [--json] | inspect NAME | restore NAME --yes | delete NAME --yes";
+    "mw checkpoint create NAME | list [--json] | compare NAME | inspect NAME | restore NAME --yes | delete NAME --yes";
 
 fn path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if name.is_empty()
@@ -142,6 +142,53 @@ fn restore(db: &Path, dir: &Path, file: &Path) -> Result<(), String> {
     Ok(())
 }
 
+// Compare in primary key order without copying transcripts or printing contents.
+fn changes(live: &Connection, saved: &Connection, table: &str) -> rusqlite::Result<String> {
+    let sql = format!("SELECT * FROM {table} ORDER BY id");
+    let mut a = live.prepare(&sql)?;
+    let mut b = saved.prepare(&sql)?;
+    let mut columns = a.column_names().collect::<Vec<_>>();
+    columns.sort_unstable();
+    let mut other = b.column_names().collect::<Vec<_>>();
+    other.sort_unstable();
+    if columns != other {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    let indexes = columns
+        .iter()
+        .map(|name| Ok((a.column_index(name)?, b.column_index(name)?)))
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut left = a.query([])?;
+    let mut right = b.query([])?;
+    let (mut x, mut y) = (left.next()?, right.next()?);
+    let (mut add, mut remove, mut change) = (0u64, 0u64, 0u64);
+    while x.is_some() || y.is_some() {
+        let l = x.map(|r| r.get::<_, i64>("id")).transpose()?;
+        let r = y.map(|r| r.get::<_, i64>("id")).transpose()?;
+        if l == r {
+            for &(i, j) in &indexes {
+                if x.unwrap().get_ref(i)? != y.unwrap().get_ref(j)? {
+                    change += 1;
+                    break;
+                }
+            }
+        } else if r.is_none() || (l.is_some() && l < r) {
+            remove += 1;
+        } else {
+            add += 1;
+        }
+        if r.is_none() || (l.is_some() && l <= r) {
+            x = left.next()?;
+        }
+        if l.is_none() || (r.is_some() && r <= l) {
+            y = right.next()?;
+        }
+    }
+    Ok(format!(
+        "{table}: add {add}, remove {remove}, change {change}"
+    ))
+}
+
 pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
     let dir = db.with_file_name("checkpoints");
     let args: Vec<_> = args.iter().map(String::as_str).collect();
@@ -188,6 +235,20 @@ pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
             for name in names {
                 println!("{name}");
             }
+        }
+        ["compare", name] => {
+            let saved = verified(&path(&dir, name)?)?;
+            let live = verified(db)?;
+            let lines = ["command_runs", "sessions", "bookmarks"]
+                .map(|table| changes(&live, &saved, table));
+            let lines = lines
+                .into_iter()
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(|e| e.to_string())?;
+            println!(
+                "Restore impact for {name} (selected tables only, by row ID):\n{}",
+                lines.join("\n")
+            );
         }
         ["inspect", name] => {
             let file = path(&dir, name)?;

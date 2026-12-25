@@ -848,6 +848,7 @@ mw checkpoint create before-import
 mw checkpoint list
 mw checkpoint list --json  # sorted array of names, [] for an empty store
 mw checkpoint inspect before-import
+mw checkpoint compare before-import  # read-only restore impact
 # Close the desktop app, recorders and other store users first.
 mw checkpoint restore before-import --yes
 ```
@@ -863,7 +864,9 @@ It does not copy external files such as raw transcripts, screenshots on disk,
 configuration or model files. Treat copies as private. Unix permissions are
 0700 for the folder and 0600 for copies. Windows uses inherited permissions.
 
-Restore replaces the entire existing database. It requires a healthy live
+Comparison counts rows that restore would add, remove or change by ID in
+commands, sessions and bookmarks. It requires matching column sets and omits
+other tables and row contents. Restore replaces the entire existing database. It requires a healthy live
 store, a trusted checkpoint with the current schema, exclusive access and
 space for another copy. Omit `--yes` to cancel. SQLite checks integrity and
 the CLI checks the schema version and required columns. Restore saves a
