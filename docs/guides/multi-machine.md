@@ -6,6 +6,31 @@ nothing syncs automatically in the background. When you move memory with
 destination store and skips records that are already there. It never
 replaces a store.
 
+## Transfer one project
+
+```sh
+mw push teammate project:atlas
+mw pull teammate project:atlas
+```
+
+Both ends should run the updated CLI. The sender creates a fresh SQLite
+transfer file with just the selected records. A failed remote project snapshot
+stops the pull. Never substitute a full database path for a project selector.
+
+Names are case-sensitive. Use up to 128 letters, numbers, dots, hyphens or
+underscores. Tag command notes and bookmark labels with a standalone
+`project:atlas` word. Sessions can also use the project column. Conflicting
+tags, untagged rows and similar names such as `project:atlas-old` stay out.
+A tagged command includes its output. A tagged session includes its transcript.
+Check these for sensitive content before sharing.
+
+Only approved active bookmarks without expiry and internal approved or archived
+project knowledge qualify. Global and private knowledge, source excerpts,
+feedback, links, GitHub snapshots and unrelated tables are omitted. This is
+a selective import bundle, not a restorable checkpoint. Without a selector,
+the **entire database file** travels to the destination, even for tables the
+importer does not merge. Use only trusted hosts and accounts.
+
 ## Rho UI SSH sessions
 
 When Rho UI connects to a host, run `mw-mcp` on that host; do not launch a

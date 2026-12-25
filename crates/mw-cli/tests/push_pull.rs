@@ -405,3 +405,87 @@ fn pull_from_a_store_without_knowledge_creates_no_knowledge_tables() {
     let store = std::fs::read(m.root.join("here/memorywhale.sqlite3")).unwrap();
     assert!(!String::from_utf8_lossy(&store).contains("knowledge_memories"));
 }
+
+#[test]
+fn project_transfer_filters_before_copy_and_preserves_scope() {
+    let _guard = PULLING.lock().unwrap_or_else(|e| e.into_inner());
+    for direction in ["push", "pull"] {
+        let m = Machines::new(&format!("scoped-{direction}"), None);
+        let (src, dst) = if direction == "push" {
+            ("here", "there")
+        } else {
+            ("there", "here")
+        };
+        let db = |side: &str| m.root.join(side).join("memorywhale.sqlite3");
+        m.record(src, "UNRELATED_SENTINEL");
+        let c = memorywhale_cli::storage::open_path(&db(src)).unwrap();
+        c.execute_batch("INSERT INTO command_runs(command,argv_json,notes,created_at) VALUES
+          ('cargo','[]','project:app','one'), ('other','[]','project:apple UNRELATED_SENTINEL','two'),
+          ('mixed','[]','project:app project:other UNRELATED_SENTINEL','three');
+          INSERT INTO sessions(shell,project,started_at,transcript) VALUES ('sh','app','one','ok'),('sh','apple','two','UNRELATED_SENTINEL');
+          INSERT INTO bookmarks(label,approved,created_at) VALUES ('project:app chosen',1,'one'),('project:app UNRELATED_SENTINEL',0,'two');").unwrap();
+        for args in [
+            vec![
+                "knowledge",
+                "add",
+                "Use the shared configuration",
+                "--project",
+                "app",
+            ],
+            vec![
+                "knowledge",
+                "add",
+                "UNRELATED_SENTINEL personal",
+                "--project",
+                "app",
+                "--private",
+            ],
+            vec![
+                "knowledge",
+                "add",
+                "UNRELATED_SENTINEL other",
+                "--project",
+                "apple",
+            ],
+            vec!["knowledge", "add", "UNRELATED_SENTINEL global"],
+        ] {
+            let (ok, out) = m.mw(src, &args);
+            assert!(ok, "{out}");
+        }
+        let snapshot = m.root.join("filtered.sqlite3");
+        let (ok, out) = m.mw(
+            src,
+            &["snapshot", snapshot.to_str().unwrap(), "project:app"],
+        );
+        assert!(ok, "{out}");
+        assert!(!std::fs::read(&snapshot)
+            .unwrap()
+            .windows(b"UNRELATED_SENTINEL".len())
+            .any(|s| s == b"UNRELATED_SENTINEL"));
+        let (ok, out) = m.mw("here", &[direction, "other", "project:app"]);
+        assert!(ok, "{out}");
+        let dest = rusqlite::Connection::open(db(dst)).unwrap();
+        for table in [
+            "command_runs",
+            "sessions",
+            "bookmarks",
+            "knowledge_memories",
+        ] {
+            assert_eq!(
+                dest.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r
+                    .get::<_, i64>(0))
+                    .unwrap(),
+                1
+            );
+        }
+        assert_eq!(
+            dest.query_row("SELECT project FROM sessions", [], |r| r
+                .get::<_, String>(0))
+                .unwrap(),
+            "app"
+        );
+        let ran = m.watch_ssh();
+        assert!(!m.mw("here", &[direction, "other", "project:app;bad"]).0);
+        assert!(!ran.exists());
+    }
+}

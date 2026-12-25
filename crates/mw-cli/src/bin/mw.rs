@@ -30,6 +30,8 @@ use std::time::Duration;
 
 #[path = "mw/insights.rs"]
 mod insights;
+#[path = "mw/transfer.rs"]
+mod transfer;
 
 const LIVE_SYNC_INTERVAL_SECS: u64 = 2;
 
@@ -545,8 +547,8 @@ fn print_help() {
          mw export [project:name] export memory to Markdown + JSON\n\
          mw import <bundle|sqlite> merge another machine's exported memory into this one\n\
          mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
-         mw push <ssh-host>       send this machine's memory to a teammate (scp + remote mw import)\n\
-         mw pull <ssh-host> [path] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
+         mw push <ssh-host> [project:NAME]  send this machine's memory to a teammate (scp + remote mw import)\n\
+         mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
          mw checkpoint <action>   create, list, inspect or restore named local database copies\n\
          mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
          mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
@@ -3299,6 +3301,9 @@ fn snapshot_to(path: &str) -> Result<(), String> {
 /// `mw snapshot <file>`: what `mw pull` asks the other machine to run, so it
 /// never copies a store file that is being written.
 fn snapshot_cmd(args: &[String]) -> Result<(), String> {
+    if let [path, selector] = args {
+        return transfer::snapshot(path, transfer::project(selector)?);
+    }
     let [path] = args else {
         return Err("usage: mw snapshot <file>".to_string());
     };
@@ -3409,6 +3414,11 @@ fn push_memory(args: &[String]) -> Result<(), String> {
         .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
     require_ssh_host(host, "mw push", "mw push <ssh-host>")?;
 
+    let project = match args {
+        [_] => None,
+        [_, selector] => Some(transfer::project(selector)?),
+        _ => return Err("usage: mw push <ssh-host> [project:NAME]".into()),
+    };
     // An older `mw` cannot read a newer store, and would fail halfway with an
     // error about a column. Ask first.
     let ours = env!("CARGO_PKG_VERSION");
@@ -3433,12 +3443,22 @@ fn push_memory(args: &[String]) -> Result<(), String> {
         }
     }
 
-    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let stamp = getrandom::u64().map_err(|e| e.to_string())?;
     let snapshot = std::env::temp_dir().join(format!("mw-push-{stamp}.sqlite3"));
     let snapshot_str = snapshot
         .to_str()
         .ok_or_else(|| "temp path is not valid UTF-8".to_string())?;
-    snapshot_to(snapshot_str)?;
+    if let Some(name) = project {
+        transfer::snapshot(snapshot_str, name)?;
+    } else {
+        snapshot_to(snapshot_str)?;
+    }
+    let _cleanup = transfer::Temporary(snapshot.clone());
+    println!(
+        "mw: sending {}: {}",
+        project.unwrap_or("whole store"),
+        transfer::counts(snapshot_str)?
+    );
 
     let remote_path = format!("/tmp/mw-push-{stamp}.sqlite3");
     println!("mw: copying snapshot to {host}:{remote_path} …");
@@ -3478,13 +3498,22 @@ fn pull_memory(args: &[String]) -> Result<(), String> {
         .ok_or_else(|| "usage: mw pull <ssh-host> [remote-db-path]".to_string())?;
     require_ssh_host(host, "mw pull", "mw pull <ssh-host> [remote-db-path]")?;
 
-    let stamp = Utc::now().format("%Y%m%d-%H%M%S");
+    let stamp = getrandom::u64().map_err(|e| e.to_string())?;
     let local = std::env::temp_dir().join(format!("mw-pull-{stamp}.sqlite3"));
     let local_str = local
         .to_str()
         .ok_or_else(|| "temp path is not valid UTF-8".to_string())?;
 
-    let (remote, snapshot) = match args.get(1) {
+    if args.len() > 2 {
+        return Err("usage: mw pull <ssh-host> [project:NAME|remote-db-path]".into());
+    }
+    let selector = args.get(1).filter(|s| s.starts_with("project:"));
+    let suffix = match selector {
+        Some(s) => format!(" project:{}", transfer::project(s)?),
+        None => String::new(),
+    };
+    let _cleanup = transfer::Temporary(local.clone());
+    let (remote, snapshot) = match args.get(1).filter(|_| selector.is_none()) {
         Some(path) => {
             eprintln!(
                 "mw: copying {host}:{path} as it is. If MemoryWhale is writing to it right now the copy can be damaged; leave the path out to have {host} take a snapshot first."
@@ -3494,7 +3523,10 @@ fn pull_memory(args: &[String]) -> Result<(), String> {
         None => {
             let remote = format!("/tmp/mw-pull-{stamp}.sqlite3");
             println!("mw: asking {host} for a snapshot of its store …");
-            let made = on_host(host, &format!("mw snapshot {remote}"));
+            let made = on_host(host, &format!("mw snapshot {remote}{suffix}"));
+            if selector.is_some() && !made.as_ref().is_some_and(|out| out.status.success()) {
+                return Err("project snapshot failed. Upgrade the remote mw and check the project name; nothing copied.".into());
+            }
             if !made.is_some_and(|out| out.status.success()) {
                 return Err(format!(
                     "{host} could not make a snapshot: `mw snapshot` failed or is missing there. Upgrade MemoryWhale on {host}, or name its store file to copy that as it is: mw pull {host} <path-to-its-memorywhale.sqlite3>"
@@ -4201,7 +4233,7 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
         let c = src_columns(&conn, "sessions");
         if c.contains("started_at") && c.contains("transcript_path") {
             let sql = format!(
-                "SELECT s.id, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {} FROM src.sessions s",
+                "SELECT s.id, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {}, {} FROM src.sessions s",
                 sel(&c, "shell", "''"),
                 sel(&c, "cwd", "NULL"),
                 sel(&c, "transcript_path", "''"),
@@ -4213,7 +4245,8 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
                 sel(&c, "status", "'finished'"),
                 sel(&c, "repository_id", "NULL"),
                 sel(&c, "repository_name", "NULL"),
-                sel(&c, "worktree_root", "NULL")
+                sel(&c, "worktree_root", "NULL"),
+                sel(&c, "project", "NULL")
             );
             type ImportedSession = (
                 i64,
@@ -4226,6 +4259,7 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
                 String,
                 i64,
                 String,
+                Option<String>,
                 Option<String>,
                 Option<String>,
                 Option<String>,
@@ -4249,6 +4283,7 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
                         r.get(10)?,
                         r.get(11)?,
                         r.get(12)?,
+                        r.get(13)?,
                     ))
                 });
                 let rows = mapped
@@ -4271,6 +4306,7 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
                 repository_id,
                 repository_name,
                 worktree_root,
+                project,
             ) in rows
             {
                 let transcript = memorywhale_cli::sanitize_capture(&transcript);
@@ -4294,8 +4330,8 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
                     conn.execute(
                         "INSERT INTO sessions
                             (shell, cwd, transcript_path, transcript, notes, started_at, ended_at,
-                             byte_count, status, repository_id, repository_name, worktree_root)
-                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                             byte_count, status, repository_id, repository_name, worktree_root,project)
+                         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12,?13)",
                         params![
                             shell,
                             cwd,
@@ -4308,7 +4344,9 @@ fn import_sqlite(src: &std::path::Path) -> Result<(), String> {
                             status,
                             repository_id,
                             repository_name,
-                            worktree_root
+                            worktree_root,
+                            project.map(|p| memorywhale_cli::sanitize_capture(&p))
+                                .or_else(|| memorywhale_cli::project_of(&notes))
                         ],
                     )
                     .map_err(|err| format!("failed to merge session: {err}"))?;
