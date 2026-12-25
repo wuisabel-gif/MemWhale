@@ -38,7 +38,7 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.44.0 で、再利用可能な Rust コアのバージョンは 0.14.2 です。
 アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.44.0/docs/releases/0.44.0.md)をご覧ください。ローカルのデータベースを開くと、スキーマのバージョンが 10 から 18 に更新されます。
 
-**ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にすでに伝えた内容を取り込み、承認する文を提案します。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
+**ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にこれまで伝えた内容を取り込み、ナレッジの候補となる文を提示します。どの文を承認するかはユーザーが選べます。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
 
 <p align="center">
   <img src="../../assets/desktop-knowledge.png" alt="デスクトップアプリの Knowledge ページ。会話を取り込むボタンと、承認待ちの文が並んでいます。" width="820" />
