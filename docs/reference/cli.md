@@ -550,6 +550,11 @@ checks, statuses and PR-wide reviews without contacting GitHub. The reference
 appears in the browser URL and history. Do not enter credentials. The page
 is unavailable without `--api` and uses the dashboard's normal sign-in.
 
+To remove one imported revision offline, use
+`mw github delete 'octo/example#245@0123456789abcdef0123456789abcdef01234567' --yes`.
+The SHA is optional only when a single revision exists. This removes the local
+row. GitHub and existing backups remain unchanged.
+
 For a focused handoff, run `mw context --github-pr 'octo/example#245'`.
 This standalone mode reads one local snapshot without Git, GitHub, or a network
 connection. It omits local command history. Plain `mw context` never includes

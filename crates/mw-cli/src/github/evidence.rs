@@ -296,14 +296,35 @@ pub fn lookup_snapshot(conn: &Connection, selector: &str) -> Result<PullSnapshot
     Ok(snapshot)
 }
 
-pub fn handoff(conn: &Connection, selector: &str) -> Result<String, String> {
-    let snapshot = lookup_snapshot(conn, selector).map_err(|error| match error {
+fn resolve(conn: &Connection, selector: &str) -> Result<PullSnapshot, String> {
+    lookup_snapshot(conn, selector).map_err(|error| match error {
         SnapshotError::Invalid => "expected owner/repo#number or owner/repo#number@full-head-sha".into(),
         SnapshotError::Missing => "No matching local snapshot. Run mw github import-pr <number> in the repository first.".into(),
         SnapshotError::Ambiguous => "Multiple imported heads. Use mw github search to find the full SHA and specify owner/repo#number@full-head-sha.".into(),
         SnapshotError::Database(message) => message,
-    })?;
-    Ok(snapshot.handoff_text())
+    })
+}
+
+/// Delete exactly the selected local revision under a write lock.
+pub fn delete_snapshot(conn: &mut Connection, selector: &str) -> Result<(), String> {
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(|e| e.to_string())?;
+    let s = resolve(&tx, selector)?;
+    let n = tx
+        .execute(
+            "DELETE FROM github_pr_snapshots WHERE repository=?1 AND number=?2 AND head_sha=?3",
+            params![s.repository, s.number, s.head_sha],
+        )
+        .map_err(|e| e.to_string())?;
+    if n != 1 {
+        return Err("expected one local revision".into());
+    }
+    tx.commit().map_err(|e| e.to_string())
+}
+
+pub fn handoff(conn: &Connection, selector: &str) -> Result<String, String> {
+    Ok(resolve(conn, selector)?.handoff_text())
 }
 
 impl PullSnapshot {

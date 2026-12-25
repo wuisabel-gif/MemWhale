@@ -584,6 +584,7 @@ fn print_help() {
          mw hint <error line>      one line: seen this before, and what fixed it (used by Delphin)\n\
          mw turns --session <id> [--cwd <dir>]  record JSON-line conversation turns from stdin\n         mw github context <pr>  fetch bounded, redacted GitHub PR context through your `gh` login\n\
          mw github import-pr <pr> [--metadata-only]  save PR metadata and CI/review outcomes locally\n\
+         mw github delete <owner/repo#number[@sha]> --yes  delete one imported local revision\n\
          mw github search <text>  search imported PR snapshots offline\n\
          \n\
          Records every command + output, stored locally and never uploaded.\n\
@@ -6642,6 +6643,14 @@ fn github_cmd(args: &[String]) -> Result<(), String> {
             println!("mw: saved {saved}");
             Ok(())
         }
+        [cmd, selector, yes] if cmd=="delete" && yes=="--yes" => {
+            let path=database_path()?;
+            let mut db=Connection::open_with_flags(path,rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(|e|e.to_string())?;
+            memorywhale_cli::github::delete_snapshot(&mut db,selector)?;
+            println!("Deleted one local GitHub snapshot.");
+            Ok(())
+        }
+        [cmd,..] if cmd=="delete"=>Err("usage: mw github delete owner/repo#number[@full-head-sha] --yes".into()),
         [subcommand, query] if subcommand == "search" => {
             let path = database_path()?;
             if !path.exists() {

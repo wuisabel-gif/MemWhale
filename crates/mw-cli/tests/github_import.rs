@@ -153,5 +153,11 @@ esac
     );
     origin("other");
     assert!(ask(view, true).contains("No matching"));
+    let exact = format!("octo/example#7@{}", "a".repeat(40));
+    run(&["github", "delete", &exact], false);
+    run(&["github", "delete", "octo/example#7", "--yes"], false);
+    run(&["github", "delete", &exact, "--yes"], true);
+    run(&["github", "delete", &exact, "--yes"], false);
+    assert!(run(&handoff, true).contains(&"c".repeat(40)));
     fs::remove_dir_all(root).unwrap();
 }
