@@ -550,6 +550,12 @@ checks, statuses and PR-wide reviews without contacting GitHub. The reference
 appears in the browser URL and history. Do not enter credentials. The page
 is unavailable without `--api` and uses the dashboard's normal sign-in.
 
+Compare two full head SHAs for the same PR with
+`mw github compare "octo/example#245@$old" "octo/example#245@$new"`.
+Minus lines show previous check and status results, plus lines show new ones.
+Ordering and workflow URL changes alone are ignored. A truncation warning
+means the local evidence is incomplete. No network requests are made.
+
 To remove one imported revision offline, use
 `mw github delete 'octo/example#245@0123456789abcdef0123456789abcdef01234567' --yes`.
 The SHA is optional only when a single revision exists. This removes the local
