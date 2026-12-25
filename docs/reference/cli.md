@@ -852,3 +852,10 @@ the CLI checks the schema version and required columns. Restore saves a
 `rollback-...` checkpoint before writing. To undo, run the same restore
 command with that name from `mw checkpoint list`. SQLite rolls back an
 interrupted copy before commit. Incomplete staging files are not listed.
+
+## Lesson evidence dashboard
+
+Open **Review lesson evidence** at `/lessons` on the local `mw-serve` dashboard.
+The newest 100 active approved lessons without expiry use the same verdicts
+as `mw memory evidence`. The bar summarizes observed outcomes and feedback,
+without changing ranking. A missing bar means no observations yet.
