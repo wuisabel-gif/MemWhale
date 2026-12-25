@@ -841,6 +841,13 @@ filtered import bundle locally.
 
 ## Local recovery checkpoints
 
+Pass `--checkpoint` to `mw import` (including shell history) or
+`mw knowledge import` to create a named local copy before that operation.
+For example, `mw import ./bundle --checkpoint` prints the generated name.
+A failed backup stops the import. Keep the copy even if the import fails,
+and delete it manually when no longer needed. For a first import into a new
+store omit this option. Knowledge dry runs never create checkpoints.
+
 Before a large import, save the current database and check the copy.
 
 ```sh
