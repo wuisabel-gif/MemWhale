@@ -67,6 +67,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
             'ask'       { '--preview', '--no-open', '--chat', '--session' }
             'hooks'     { 'install', 'uninstall', 'remove', 'status' }
             'integrate' { 'claude', 'claude-code', 'hermes', 'rho', 'codex', 'cursor', 'gemini', 'pi', 'delphin' }
+            'github' { 'context', 'import-pr', 'search', 'compare', 'delete' }
             'global'    { 'on', 'off', 'status' }
             'playbook'  { '--repo', '--limit', '--max-chars', '--explain', '--json', '--into' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }

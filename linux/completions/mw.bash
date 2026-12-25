@@ -152,7 +152,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       fi
       ;;
     github)
-      [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "context" -- "$cur") )
+      [ "$COMP_CWORD" -eq 2 ] && COMPREPLY=( $(compgen -W "context import-pr search compare delete" -- "$cur") )
       ;;
     feedback)
       if [ "$COMP_CWORD" -eq 2 ]; then
