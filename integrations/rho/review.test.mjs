@@ -58,7 +58,12 @@ test('cancellation or expiry while rechecking prevents delivery', async () => {
 })
 
 test('private failures and malformed previews are not forwarded', async () => {
-  for (const result of [null, { page: 0, items: [...rows, rows[0]] }, { page: 0, items: [{}] }]) {
+  for (const result of [
+    null,
+    { page: 0, items: [...rows, rows[0]] },
+    { page: 0, items: [{}] },
+    { page: 0, items: [{ id: '  ', snippet: 'private' }] }
+  ]) {
     await assert.rejects(reviewMemory(current, assert.fail, { read: () => result }), /^Error: Preview unavailable$/)
   }
   const rejected = await reviewMemory(current, () => false, { read })

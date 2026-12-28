@@ -68,6 +68,12 @@ test('a receipt that only looks like a save stays unconfirmed', async () => {
   const text = saved.content[0].text
   for (const result of [
     { ...saved, isError: true },
+    { ...saved, isError: 0 },
+    { content: { 0: { type: 'text', text } } },
+    { content: [{ type: 'text', text: [text] }] },
+    { content: [{ type: 'text', text: 'Saved as memory #0.' }] },
+    { content: [{ type: 'text', text: 'Saved as memory #1.failed' }] },
+    { content: [...saved.content, { type: 'text', text: 'Write failed' }] },
     { content: [{ type: 'resource', text }] },
     { content: [{ type: 'image', data: text }] },
     { content: [{ type: 'text', text: 'Saved as memory #.' }] },
