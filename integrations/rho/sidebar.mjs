@@ -1,3 +1,5 @@
+import { readSidebarResponse } from './sidebar-response.mjs'
+
 // Mock panel state. Inject a direct MCP tools/call client, never a chat client.
 export function createSidebar(callTool) {
   let generation = 0
@@ -13,8 +15,7 @@ export function createSidebar(callTool) {
         arguments: { project_path: project, query, view: 'sidebar', page }
       })
       if (request !== generation) return
-      if (response.isError) throw new Error('Search failed')
-      const result = JSON.parse(response.content[0].text)
+      const result = readSidebarResponse(response)
       if (result.page !== page || !Array.isArray(result.items)) throw new Error('Unexpected page')
       state = { ...state, items: result.items, hasMore: result.has_more, status: result.items.length ? 'ready' : 'empty' }
     } catch {
