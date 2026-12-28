@@ -76,6 +76,17 @@ export type Lesson = {
   created_at: string;
   approved: boolean;
   provenance: string;
+  proposed_by?: string | null;
+  status: "active" | "stale" | "superseded" | "expired";
+  revision: string;
+  observations?: {
+    helpful: number;
+    doubted: number;
+    worked: number;
+    failed: number;
+    quoted: number;
+    delivered: number;
+  } | null;
   /** What the store observed about it, in words: "no evidence", "thin: helpful 1", "trusted: helpful 2, worked 3". */
   evidence: string;
 };

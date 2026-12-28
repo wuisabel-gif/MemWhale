@@ -14,6 +14,9 @@ afterEach(cleanup);
 const sampleLessons: Lesson[] = [
   {
     id: 1,
+    status: "active",
+    revision: "r1",
+    observations: { helpful: 2, doubted: 0, worked: 3, failed: 0, quoted: 4, delivered: 7 },
     label: "Run cargo clean after switching target triples.",
     provenance: "human · 2026-11-01",
     evidence: "trusted: helpful 2, worked 3",
@@ -22,6 +25,9 @@ const sampleLessons: Lesson[] = [
   },
   {
     id: 2,
+    status: "active",
+    proposed_by: "claude-code",
+    revision: "r2",
     label: "Install pkg-config before building openssl-sys.",
     provenance: "claude-code · 2026-11-02",
     evidence: "no evidence",
@@ -198,5 +204,62 @@ describe("Lessons page", () => {
     expect(await screen.findByText(/lessons query failed/)).toBeTruthy();
     expect(screen.queryByText("No lessons yet. The first one is the most useful.")).toBeNull();
     expect(invoke).toHaveBeenCalledWith("list_lessons", undefined);
+  });
+});
+
+describe("Memory inbox", () => {
+  it("asks for pending lessons before the limit and confirms rejection", async () => {
+    invoke.mockImplementation(async (name: string, args?: {pendingOnly?: boolean}) => {
+      if (name === "overview") return overview;
+      if (name === "list_lessons") return args?.pendingOnly ? [sampleLessons[1]] : sampleLessons;
+      if (name === "delete_lesson") return undefined;
+      return [];
+    });
+    render(<App />);
+    goTo("Lessons");
+    expect(await screen.findByText("Proposed by claude-code")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Pending (1)" }));
+    const reject = await screen.findByRole("button", { name: "Reject" });
+    expect(invoke).toHaveBeenCalledWith("list_lessons", { pendingOnly: true });
+    expect(screen.queryByText(sampleLessons[0].label)).toBeNull();
+    expect(screen.queryByRole("button", {name: "Correct"})).toBeNull();
+    fireEvent.click(reject);
+    expect(invoke.mock.calls.some(([name]) => name === "delete_lesson")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Delete for good" }));
+    expect(invoke).toHaveBeenCalledWith("delete_lesson", { id: 2, revision: "r2" });
+  });
+
+  it("shows evidence and sends the reviewed revision only on explicit correction", async () => {
+    respond({ overview, recall_history: [], list_runs: noRuns, list_lessons: sampleLessons, correct_lesson: null });
+    render(<App />);
+    goTo("Lessons");
+    fireEvent.click(await screen.findByText("Evidence details"));
+    expect(screen.getByText(/Delivered 7 times/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+    const input = screen.getByLabelText("Corrected lesson");
+    const save = screen.getByRole("button", { name: "Save correction" }) as HTMLButtonElement;
+    expect(save.disabled).toBe(true);
+    fireEvent.change(input, {target:{value:"  Use a separate target directory.  "}});
+    fireEvent.click(save);
+    expect(invoke).toHaveBeenCalledWith("correct_lesson", {
+      id: 1, revision: "r1", text: "Use a separate target directory."
+    });
+    await waitFor(() => expect(screen.queryByLabelText("Corrected lesson")).toBeNull());
+  });
+
+  it("never prefills a masked value and distinguishes retirement from deletion", async () => {
+    const row = { ...sampleLessons[0], label: "password=[REDACTED]" };
+    respond({ overview, recall_history: [], list_runs: noRuns, list_lessons: [row], retire_lesson: null });
+    render(<App />);
+    goTo("Lessons");
+    fireEvent.click(await screen.findByRole("button", { name: "Correct" }));
+    expect((screen.getByLabelText("Corrected lesson") as HTMLTextAreaElement).value).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retire" }));
+    expect(invoke.mock.calls.some(([name]) => name === "retire_lesson")).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Confirm retirement" }));
+    expect(invoke).toHaveBeenCalledWith("retire_lesson", { id: 1, revision: "r1" });
+    expect(invoke.mock.calls.some(([name]) => name === "delete_lesson")).toBe(false);
+    await waitFor(() => expect(screen.queryByText("Confirm retirement")).toBeNull());
   });
 });

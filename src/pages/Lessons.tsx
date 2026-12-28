@@ -4,17 +4,17 @@ import { call } from "../api";
 import { Empty, PageHead } from "../components/bits";
 import type { Lesson, PageProps } from "../types";
 
-export function Lessons({ refreshKey, refresh }: PageProps) {
+export function Lessons({ refreshKey, refresh, overview }: PageProps) {
   const [lessons, setLessons] = useState<Lesson[] | null>(null);
   const [draft, setDraft] = useState("");
-  const [confirming, setConfirming] = useState<number | null>(null);
+  const [pendingOnly, setPendingOnly] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const latestLoad = useRef(0);
 
   const load = () => {
     const request = ++latestLoad.current;
-    return call<Lesson[]>("list_lessons").then(
+    return call<Lesson[]>("list_lessons", pendingOnly ? { pendingOnly: true } : undefined).then(
       (loaded) => {
         if (request !== latestLoad.current) return;
         setLessons(loaded);
@@ -26,15 +26,13 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
       },
     );
   };
-  useEffect(() => void load(), [refreshKey]);
+  useEffect(() => void load(), [refreshKey, pendingOnly]);
 
   async function act(command: string, args: Record<string, unknown>) {
     try {
       await call(command, args);
       setError("");
-      setConfirming(null);
       refresh();
-      await load();
       return true;
     } catch (e) {
       setError(String(e));
@@ -59,7 +57,7 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
   return (
     <>
       <PageHead title="Lessons">
-        What you learned, in your words. When the failure a lesson mentions comes back, agents see the lesson first.
+        Review suggestions from your agents and keep the lessons they use up to date.
       </PageHead>
       <form
         className="composer card"
@@ -91,46 +89,123 @@ export function Lessons({ refreshKey, refresh }: PageProps) {
       </form>
       {loadError && <p className="error-banner">{loadError}</p>}
       {error && <p className="error-banner">{error}</p>}
-      {lessons !== null && lessons.length === 0 && <Empty>No lessons yet. The first one is the most useful.</Empty>}
+      <div className="toolbar lesson-inbox">
+        <h2>Memory inbox</h2>
+        <div className="segmented" role="group" aria-label="Lesson view">
+          {[false, true].map((pending) => (
+            <button key={String(pending)} type="button" aria-pressed={pendingOnly === pending}
+              onClick={() => {
+                if (pending === pendingOnly) return;
+                latestLoad.current++;
+                setLessons(null);
+                setPendingOnly(pending);
+              }}>
+              {pending ? `Pending${overview ? ` (${overview.pending_lessons})` : ""}` : "All lessons"}
+            </button>
+          ))}
+        </div>
+      </div>
+      {lessons?.length === 0 && <Empty>{pendingOnly ? "No lessons waiting for review." : "No lessons yet. The first one is the most useful."}</Empty>}
+      {lessons?.length === 500 && <p className="muted">Showing the latest 500 lessons in this view.</p>}
       <ul className="lessons">
         {lessons?.map((lesson) => (
-          <li className={`lesson card ${lesson.approved ? "" : "pending"}`} key={lesson.id}>
-            <p className="lesson-text">{lesson.label}</p>
-            <div className="lesson-foot">
-              <span className="run-meta">
-                {lesson.provenance}
-                {lesson.evidence && <> · {lesson.evidence}</>}
-              </span>
-              <span className="lesson-actions">
-                {!lesson.approved && (
-                  <button className="button small good" onClick={() => void act("approve_lesson", { id: lesson.id })} type="button">
-                    <Check size={15} aria-hidden="true" /> Approve
-                  </button>
-                )}
-                {confirming === lesson.id ? (
-                  <>
-                    <button className="button small danger" onClick={() => void act("delete_lesson", { id: lesson.id })} type="button">
-                      Delete for good
-                    </button>
-                    <button className="button small" onClick={() => setConfirming(null)} type="button">
-                      Keep
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    className="icon-button"
-                    onClick={() => setConfirming(lesson.id)}
-                    type="button"
-                    aria-label={`Delete lesson ${lesson.id}`}
-                  >
-                    <Trash2 size={16} />
-                  </button>
-                )}
-              </span>
-            </div>
-          </li>
+          <LessonCard key={`${lesson.id}:${lesson.revision}`} lesson={lesson} act={act} />
         ))}
       </ul>
     </>
+  );
+}
+
+function LessonCard({ lesson, act }: {
+  lesson: Lesson;
+  act: (command: string, args: Record<string, unknown>) => Promise<boolean>;
+}) {
+  const [mode, setMode] = useState<"correct" | "retire" | "delete" | null>(null);
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const { id, revision, approved, status, observations } = lesson;
+  const active = status === "active";
+  const pending = active && !approved;
+
+  async function submit(action: "approve" | "correct" | "retire" | "delete") {
+    if (busy) return;
+    setBusy(true);
+    const args = action === "correct" ? { id, revision, text: text.trim() } : { id, revision };
+    if (await act(`${action}_lesson`, args)) setMode(null);
+    setBusy(false);
+  }
+
+  return (
+    <li className={`lesson card ${pending ? "pending" : ""}`}>
+      <div className="lesson-title">
+        <strong>#{id}</strong>
+        {pending && <strong>Proposed by {lesson.proposed_by || "Unknown agent"}</strong>}
+        {!active && <strong>{status === "superseded" ? "Replaced" : status === "expired" ? "Expired" : "Retired"}</strong>}
+      </div>
+      <p className="lesson-text">{lesson.label}</p>
+      <div className="lesson-foot">
+        <span className="run-meta">
+          {lesson.provenance}
+          {lesson.evidence && <> · {lesson.evidence}</>}
+        </span>
+        {active && !mode && (
+          <div className="lesson-actions">
+            {pending ? (
+              <>
+                <button className="button small good" disabled={busy} onClick={() => void submit("approve")} type="button">
+                  <Check size={15} aria-hidden="true" /> Approve
+                </button>
+                <button className="button small danger" type="button" disabled={busy} onClick={() => setMode("delete")}>Reject</button>
+              </>
+            ) : (
+              <>
+                <button className="button small" type="button" disabled={busy} onClick={() => {
+                  setText(lesson.label.includes("[REDACTED]") ? "" : lesson.label);
+                  setMode("correct");
+                }}>Correct</button>
+                <button className="button small" type="button" disabled={busy} onClick={() => setMode("retire")}>Retire</button>
+                <button className="icon-button" type="button" disabled={busy}
+                  aria-label={`Delete lesson ${id}`} onClick={() => setMode("delete")}>
+                  <Trash2 size={16} />
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {observations && (
+        <details className="lesson-evidence">
+          <summary>Evidence details</summary>
+          <p>Feedback · {observations.helpful} helpful · {observations.doubted} doubted</p>
+          <p>Outcomes · {observations.worked} worked · {observations.failed} failed</p>
+          <p>Quoted {observations.quoted} times · Delivered {observations.delivered} times. Delivery alone does not establish that a lesson worked.</p>
+        </details>
+      )}
+      {mode && (
+        <div className="composer lesson-confirm">
+          {mode === "correct" ? (
+            <>
+              <label htmlFor={`correct-${id}`}>Corrected lesson</label>
+              <textarea id={`correct-${id}`} value={text} rows={3} disabled={busy}
+                onChange={(event) => setText(event.target.value)} placeholder="Write the replacement without sensitive details." />
+              <span className="muted">Save a replacement in your name. The original and its evidence stay in history.</span>
+            </>
+          ) : (
+            <strong>{mode === "retire" ? "Stop suggesting this lesson and keep its evidence?"
+              : pending ? "Permanently delete this proposal?" : "Permanently delete this lesson?"}</strong>
+          )}
+          <div className="lesson-actions">
+            <button type="button" className={`button small ${mode === "delete" ? "danger" : "good"}`}
+              disabled={busy || (mode === "correct" && (!text.trim() || text.trim() === lesson.label.trim() || text.includes("[REDACTED]")))}
+              onClick={() => void submit(mode)}>
+              {mode === "correct" ? "Save correction" : mode === "retire" ? "Confirm retirement" : "Delete for good"}
+            </button>
+            <button type="button" className="button small" disabled={busy} onClick={() => setMode(null)}>
+              {mode === "delete" ? "Keep" : "Cancel"}
+            </button>
+          </div>
+        </div>
+      )}
+    </li>
   );
 }

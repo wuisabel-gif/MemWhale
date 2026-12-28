@@ -53,6 +53,8 @@ pub fn run() {
             store::add_lesson,
             store::approve_lesson,
             store::delete_lesson,
+            store::retire_lesson,
+            store::correct_lesson,
             store::knowledge_import,
             store::knowledge_list,
             store::knowledge_decide,

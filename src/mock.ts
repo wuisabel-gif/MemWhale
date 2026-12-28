@@ -29,9 +29,9 @@ const events: RecallEvent[] = [
 ];
 
 let lessons: Lesson[] = [
-  { id: 9, label: "On this Mac, cargo build needs `xcode-select --install` before the first build.", created_at: minutesAgo(1490), approved: true, provenance: "you, yesterday", evidence: "trusted: helpful 2, worked 3" },
-  { id: 8, label: "The site tests need `npm ci` after switching branches; stale node_modules fail the nav test.", created_at: minutesAgo(4000), approved: true, provenance: "codex, 3 days ago", evidence: "thin: helpful 1" },
-  { id: 7, label: "docker compose needs the db service up before the API tests run.", created_at: minutesAgo(9000), approved: false, provenance: "claude, 6 days ago (pending review)", evidence: "no evidence" }
+  { id: 9, status: "active", revision: "9", observations: { helpful: 2, doubted: 0, worked: 3, failed: 0, quoted: 4, delivered: 7 }, label: "On this Mac, cargo build needs `xcode-select --install` before the first build.", created_at: minutesAgo(1490), approved: true, provenance: "you, yesterday", evidence: "trusted: helpful 2, worked 3" },
+  { id: 8, status: "active", revision: "8", proposed_by: "codex", label: "The site tests need `npm ci` after switching branches; stale node_modules fail the nav test.", created_at: minutesAgo(4000), approved: true, provenance: "codex, 3 days ago", evidence: "thin: helpful 1" },
+  { id: 7, status: "active", revision: "7", proposed_by: "claude", label: "docker compose needs the db service up before the API tests run.", created_at: minutesAgo(9000), approved: false, provenance: "claude, 6 days ago (pending review)", evidence: "no evidence" }
 ];
 
 const overview = (): Overview => ({
@@ -39,7 +39,7 @@ const overview = (): Overview => ({
   failures: 97,
   sessions: 12,
   lessons: lessons.length,
-  pending_lessons: lessons.filter((l) => !l.approved).length,
+  pending_lessons: lessons.filter((l) => !l.approved && l.status === "active").length,
   agents: [["claude", 842], ["terminal", 301], ["codex", 96], ["cursor", 45]],
   recall: { shown: 14, followed: 6, worked: 5, warnings: 4, warned_then_passed: 3 },
   store: "/Users/you/Library/Application Support/MemoryWhale/memorywhale.sqlite3"
@@ -49,7 +49,7 @@ function search(query: string, filters: SearchFilters = {}, limit = 20): SearchH
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   const texts = [
     ...runs.map((r) => ({ source: "command" as const, row_id: r.id, text: `${r.command}\n${output[r.id]?.stderr ?? ""}`.trim(), at: r.created_at, agent: r.agent })),
-    ...lessons.map((l) => ({ source: "note" as const, row_id: l.id, text: l.label, at: l.created_at, agent: "terminal" as const }))
+    ...lessons.filter((l) => l.approved && l.status === "active").map((l) => ({ source: "note" as const, row_id: l.id, text: l.label, at: l.created_at, agent: "terminal" as const }))
   ];
   return texts
     .map((t, i) => ({ ...t, hits: words.filter((w) => t.text.toLowerCase().includes(w)).length, i }))
@@ -110,10 +110,17 @@ export async function mockCall<T>(command: string, args: Record<string, unknown>
       case "search":
         return search(String(args.query ?? ""), args.filters as SearchFilters | undefined, Number(args.limit ?? 20));
       case "list_lessons":
-        return lessons;
+        return args.pendingOnly ? lessons.filter((l) => !l.approved && l.status === "active") : lessons;
+      case "retire_lesson":
+        lessons = lessons.map((l) => l.id === args.id ? { ...l, status: "stale" } : l);
+        return null;
+      case "correct_lesson":
       case "add_lesson": {
+        if (command === "correct_lesson") {
+          lessons = lessons.map((l) => l.id === args.id ? { ...l, status: "superseded" } : l);
+        }
         const id = Math.max(0, ...lessons.map((l) => l.id)) + 1;
-        lessons = [{ id, label: String(args.text), created_at: new Date().toISOString(), approved: true, provenance: "you, just now", evidence: "no evidence" }, ...lessons];
+        lessons = [{ id, revision: String(id), status: "active" as const, label: String(args.text), created_at: new Date().toISOString(), approved: true, provenance: "you, just now", evidence: "no evidence" }, ...lessons];
         return id;
       }
       case "approve_lesson":

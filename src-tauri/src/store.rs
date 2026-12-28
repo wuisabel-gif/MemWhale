@@ -91,7 +91,10 @@ fn overview_of(conn: &Connection) -> Res<Overview> {
         failures: count("SELECT COUNT(*) FROM command_runs WHERE exit_code <> 0")?,
         sessions: count("SELECT COUNT(*) FROM sessions")?,
         lessons: count("SELECT COUNT(*) FROM bookmarks")?,
-        pending_lessons: count("SELECT COUNT(*) FROM bookmarks WHERE approved = 0")?,
+        pending_lessons: count(
+            "SELECT COUNT(*) FROM bookmarks WHERE approved = 0 AND status = 'active'
+             AND (expires_at IS NULL OR julianday(expires_at) > julianday('now'))",
+        )?,
         agents,
         recall: memorywhale_cli::recall_stats(conn),
         store: memorywhale_cli::database_path()
@@ -268,62 +271,197 @@ pub struct Lesson {
     label: String,
     created_at: String,
     approved: bool,
+    status: String,
     provenance: String,
-    /// `trusted: helpful 2, worked 3`, `thin: helpful 1`, or `no evidence`;
-    /// see docs/reference/lesson-evidence.md.
+    proposed_by: Option<String>,
     evidence: String,
+    observations: Option<memorywhale_cli::LessonEvidence>,
+    revision: String,
 }
 
-/// Every saved lesson, newest first, including agent-written ones waiting for
-/// review so they can be approved here.
-#[tauri::command]
-pub fn list_lessons(state: tauri::State<AppState>) -> Res<Vec<Lesson>> {
-    let conn = db(&state)?;
-    let evidence = memorywhale_cli::lesson_evidence(&conn)?;
-    let mut stmt = conn
-        .prepare(
-            "SELECT id, label, created_at, author_kind, author_name, source_session_id, approved
-             FROM bookmarks ORDER BY id DESC LIMIT 500",
-        )
-        .map_err(sql_err)?;
-    let lessons = stmt
-        .query_map([], |r| {
-            let created_at: String = r.get(2)?;
-            let author_kind: String = r.get(3)?;
-            let author_name: Option<String> = r.get(4)?;
-            let id: i64 = r.get(0)?;
-            Ok(Lesson {
-                id,
-                evidence: evidence.get(&id).map(|e| e.summary()).unwrap_or_default(),
-                label: redact(&r.get::<_, String>(1)?),
-                provenance: memorywhale_cli::provenance_label(
-                    &author_kind,
-                    author_name.as_deref(),
-                    &created_at,
-                    r.get(5)?,
-                ),
-                created_at,
-                approved: r.get::<_, i64>(6)? != 0,
-            })
-        })
+// Use the same snapshot for display and for the optimistic concurrency check.
+// Never send raw labels, unredacted agent names or workspace paths to the window.
+const LESSON_SELECT: &str =
+    "SELECT id, label, created_at, author_kind, author_name, source_session_id, approved,
+            CASE WHEN status = 'active' AND expires_at IS NOT NULL
+                     AND COALESCE(julianday(expires_at) > julianday('now'), 0) = 0
+                 THEN 'expired' ELSE status END, cwd, expires_at, command_run_id, session_id
+     FROM bookmarks";
+
+fn read_lesson(row: &rusqlite::Row<'_>) -> rusqlite::Result<Lesson> {
+    use std::hash::{BuildHasher, RandomState};
+    use std::sync::OnceLock;
+    static KEYS: OnceLock<RandomState> = OnceLock::new();
+
+    let id: i64 = row.get(0)?;
+    let label: String = row.get(1)?;
+    let created_at: String = row.get(2)?;
+    let kind: String = row.get(3)?;
+    let name: Option<String> = row.get(4)?;
+    let source: Option<i64> = row.get(5)?;
+    let approved = row.get::<_, i64>(6)? != 0;
+    let status: String = row.get(7)?;
+    let revision = KEYS.get_or_init(RandomState::new).hash_one((
+        id,
+        &label,
+        &created_at,
+        &kind,
+        &name,
+        source,
+        approved,
+        &status,
+        row.get::<_, Option<String>>(8)?,
+        row.get::<_, Option<String>>(9)?,
+        row.get::<_, Option<i64>>(10)?,
+        row.get::<_, Option<i64>>(11)?,
+    ));
+    let safe = |s: &str| redact(&memorywhale_cli::strip_terminal_controls(s));
+    let provenance = memorywhale_cli::provenance_label(&kind, name.as_deref(), &created_at, source);
+    Ok(Lesson {
+        id,
+        label: safe(&label),
+        provenance: safe(&provenance),
+        proposed_by: (kind == "agent").then(|| {
+            safe(
+                name.as_deref()
+                    .filter(|s| !s.trim().is_empty())
+                    .unwrap_or("Unknown agent"),
+            )
+        }),
+        created_at: safe(&created_at),
+        approved,
+        status,
+        revision: format!("{revision:016x}"),
+        evidence: String::new(),
+        observations: None,
+    })
+}
+
+fn lessons_of(conn: &Connection, pending: bool) -> Res<Vec<Lesson>> {
+    let mut evidence = memorywhale_cli::lesson_evidence(conn)?;
+    // Apply the inbox filter before the page limit so an older proposal
+    // cannot be buried by 500 recently approved lessons.
+    let sql = format!(
+        "{LESSON_SELECT} WHERE ?1 = 0 OR (approved = 0 AND status = 'active'
+            AND (expires_at IS NULL OR julianday(expires_at) > julianday('now')))
+         ORDER BY id DESC LIMIT 500"
+    );
+    let mut stmt = conn.prepare(&sql).map_err(sql_err)?;
+    let mut lessons = stmt
+        .query_map([pending], read_lesson)
         .map_err(sql_err)?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(sql_err);
-    lessons
-}
-
-/// Approve a pending (agent-written, review-mode) lesson so retrieval includes it.
-#[tauri::command]
-pub fn approve_lesson(state: tauri::State<AppState>, id: i64) -> Res<()> {
-    memorywhale_cli::approve_note(&*db(&state)?, id)
-}
-
-#[tauri::command]
-pub fn delete_lesson(state: tauri::State<AppState>, id: i64) -> Res<()> {
-    db(&state)?
-        .execute("DELETE FROM bookmarks WHERE id = ?1", [id])
         .map_err(sql_err)?;
-    Ok(())
+    for lesson in &mut lessons {
+        lesson.observations = evidence.remove(&lesson.id);
+        if let Some(obs) = &lesson.observations {
+            lesson.evidence = obs.summary();
+        }
+    }
+    Ok(lessons)
+}
+
+#[tauri::command]
+pub fn list_lessons(state: tauri::State<AppState>, pending_only: Option<bool>) -> Res<Vec<Lesson>> {
+    lessons_of(&*db(&state)?, pending_only.unwrap_or_default())
+}
+
+enum LessonAction<'a> {
+    Approve,
+    Delete,
+    Retire,
+    Correct(&'a str),
+}
+
+fn change_lesson(
+    conn: &mut Connection,
+    id: i64,
+    revision: &str,
+    action: LessonAction<'_>,
+) -> Res<()> {
+    use memorywhale_cli::{approve_note, mark_note_stale, reject_note, supersede_note};
+    const CHANGED: &str =
+        "This lesson changed or is no longer active. Refresh and review it again.";
+    let tx = conn
+        .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+        .map_err(sql_err)?;
+    let lesson = tx
+        .query_row(&format!("{LESSON_SELECT} WHERE id = ?1"), [id], read_lesson)
+        .map_err(|_| CHANGED.to_string())?;
+    if lesson.revision != revision || lesson.status != "active" {
+        return Err(CHANGED.into());
+    }
+    match action {
+        LessonAction::Approve if !lesson.approved => approve_note(&tx, id)?,
+        LessonAction::Delete => reject_note(&tx, id)?,
+        LessonAction::Retire if lesson.approved => mark_note_stale(&tx, id)?,
+        LessonAction::Correct(text) if lesson.approved => {
+            let text = memorywhale_cli::strip_terminal_controls(text);
+            let text = text.trim();
+            if text.is_empty() || text == lesson.label.trim() {
+                return Err("Enter a different lesson before saving.".into());
+            }
+            let clean = memorywhale_cli::sanitize_capture(text);
+            if clean != text || text.contains(memorywhale_cli::REDACTED) {
+                return Err(
+                    "Remove sensitive text or redaction markers and check the lesson length."
+                        .into(),
+                );
+            }
+            let cwd: Option<String> = tx
+                .query_row("SELECT cwd FROM bookmarks WHERE id = ?1", [id], |row| {
+                    row.get(0)
+                })
+                .map_err(sql_err)?;
+            if !memorywhale_cli::capture_rule_for(cwd.as_deref())
+                .mode
+                .stores_anything()
+            {
+                return Err("Capture is off for this lesson’s workspace.".into());
+            }
+            // Keep original evidence and authorship on the superseded row.
+            // The user's correction inherits scope and expiry, never approval from an agent.
+            tx.execute(
+                "INSERT INTO bookmarks (label, cwd, created_at, author_kind, approved, expires_at)
+                 SELECT ?1, cwd, ?2, 'human', 1, expires_at FROM bookmarks WHERE id = ?3",
+                params![clean, Utc::now().to_rfc3339(), id],
+            )
+            .map_err(sql_err)?;
+            supersede_note(&tx, id, tx.last_insert_rowid())?;
+        }
+        _ => return Err(CHANGED.into()),
+    }
+    tx.commit().map_err(sql_err)
+}
+
+#[tauri::command]
+pub fn approve_lesson(state: tauri::State<AppState>, id: i64, revision: String) -> Res<()> {
+    change_lesson(&mut *db(&state)?, id, &revision, LessonAction::Approve)
+}
+
+#[tauri::command]
+pub fn delete_lesson(state: tauri::State<AppState>, id: i64, revision: String) -> Res<()> {
+    change_lesson(&mut *db(&state)?, id, &revision, LessonAction::Delete)
+}
+
+#[tauri::command]
+pub fn retire_lesson(state: tauri::State<AppState>, id: i64, revision: String) -> Res<()> {
+    change_lesson(&mut *db(&state)?, id, &revision, LessonAction::Retire)
+}
+
+#[tauri::command]
+pub fn correct_lesson(
+    state: tauri::State<AppState>,
+    id: i64,
+    revision: String,
+    text: String,
+) -> Res<()> {
+    change_lesson(
+        &mut *db(&state)?,
+        id,
+        &revision,
+        LessonAction::Correct(&text),
+    )
 }
 
 /// What "Import my conversations" did, for the Knowledge page.
@@ -611,6 +749,81 @@ pub fn search(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn inbox_filters_before_limit_and_keeps_retired_proposals_hidden() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        memorywhale_cli::storage::initialize(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO bookmarks(id,label,created_at,approved,author_kind,author_name,status,expires_at)
+             VALUES (1,'token=ghp_abcdefghijklmnopqrstuvwxyz0123456789','2026-12-01',0,'agent','password: hunter2secret','active',NULL),
+                    (2,'stale','2026-12-01',0,'agent','rho','stale',NULL),
+                    (3,'expired','2026-12-01',0,'agent','rho','active','2020-01-01');
+             WITH RECURSIVE nums(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM nums WHERE n<500)
+             INSERT INTO bookmarks(label,created_at) SELECT 'newer', '2026-12-02' FROM nums;"
+        ).unwrap();
+        let inbox = lessons_of(&conn, true).unwrap();
+        assert_eq!(inbox.len(), 1);
+        assert_eq!(inbox[0].id, 1);
+        assert_eq!(overview_of(&conn).unwrap().pending_lessons, 1);
+        let snapshot = serde_json::to_string(&inbox).unwrap();
+        assert!(!snapshot.contains("hunter2secret"));
+        assert!(!snapshot.contains("ghp_abcdef"));
+        let rev = &inbox[0].revision;
+        assert!(change_lesson(&mut conn, 1, rev, LessonAction::Correct("publish me")).is_err());
+        assert!(change_lesson(&mut conn, 1, rev, LessonAction::Retire).is_err());
+        change_lesson(&mut conn, 1, rev, LessonAction::Approve).unwrap();
+        assert!(change_lesson(&mut conn, 1, rev, LessonAction::Delete).is_err());
+        assert!(lessons_of(&conn, true).unwrap().is_empty());
+    }
+
+    #[test]
+    fn correction_is_atomic_and_preserves_scope_expiry_and_evidence() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        memorywhale_cli::storage::initialize(&conn).unwrap();
+        conn.execute_batch(
+            "INSERT INTO bookmarks(id,label,cwd,created_at,author_kind,author_name,expires_at)
+             VALUES (1,'original','/synthetic-workspace','2026-01-01','agent','rho','2099-01-01T00:00:00Z');
+             INSERT INTO retrieval_feedback(memory_id,kind,created_at) VALUES (3000000001,'helpful','2026-01-01');
+             CREATE TRIGGER block_replace BEFORE UPDATE OF status ON bookmarks
+             BEGIN SELECT RAISE(ABORT,'simulated write failure'); END;"
+        ).unwrap();
+        let rev = lessons_of(&conn, false).unwrap().remove(0).revision;
+        let error = change_lesson(&mut conn, 1, &rev, LessonAction::Correct("new")).unwrap_err();
+        assert!(error.contains("simulated write failure"));
+        let initial = lessons_of(&conn, false).unwrap();
+        assert_eq!(initial.len(), 1);
+        assert_eq!(initial[0].status, "active");
+        conn.execute_batch("DROP TRIGGER block_replace").unwrap();
+        for text in [" ", "original", "password: hunter2secret", "key=[REDACTED]"] {
+            assert!(change_lesson(&mut conn, 1, &rev, LessonAction::Correct(text)).is_err());
+        }
+        change_lesson(&mut conn, 1, &rev, LessonAction::Correct("new")).unwrap();
+        let rows = lessons_of(&conn, false).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[1].status, "superseded");
+        assert_eq!(rows[1].label, "original");
+        assert_eq!(rows[1].proposed_by.as_deref(), Some("rho"));
+        assert_eq!(rows[1].observations.as_ref().unwrap().helpful, 1);
+        assert_eq!(rows[0].label, "new");
+        assert_eq!(rows[0].evidence, "no evidence");
+        assert!(conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM bookmarks a JOIN bookmarks b ON a.superseded_by_id=b.id
+             WHERE a.id=1 AND b.author_kind='human' AND b.approved=1
+             AND b.cwd=a.cwd AND b.expires_at=a.expires_at)", [], |r| r.get::<_, bool>(0)
+        ).unwrap());
+        assert!(change_lesson(&mut conn, 1, &rows[1].revision, LessonAction::Retire).is_err());
+        change_lesson(
+            &mut conn,
+            rows[0].id,
+            &rows[0].revision,
+            LessonAction::Retire,
+        )
+        .unwrap();
+        let retired = lessons_of(&conn, false).unwrap();
+        assert_eq!(retired.len(), 2);
+        assert_eq!(retired[0].status, "stale");
+    }
 
     #[test]
     fn desktop_search_scopes_before_ranking_and_limit() {
