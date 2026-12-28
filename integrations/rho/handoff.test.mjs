@@ -35,6 +35,40 @@ test('collapse equal excerpts across pages and export only checked rows', async 
   assert.deepEqual(picker.selected('/demo'), [])
 })
 
+test('keep the first result when a handoff ID repeats across pages', async () => {
+  const pages = []
+  const picker = createHandoff(async ({ arguments: args }) => {
+    pages.push(args.page)
+    return args.page === 0
+      ? reply([row('dup', 'first snippet', 'claude')], 0, true)
+      : reply([row('dup', 'later snippet', 'cursor'), row('other', 'distinct snippet', 'codex')], 1, false)
+  })
+  await picker.search('/demo', 'repeat')
+  assert.deepEqual(pages, [0, 1])
+  assert.equal(picker.items.length, 2)
+  assert.ok(!JSON.stringify(picker.items).includes('later snippet'))
+  assert.equal(picker.items[0].id, 'dup')
+  assert.equal(picker.items[0].snippet, 'first snippet')
+  assert.deepEqual(picker.items[0].origins.map(o => o.agent), ['claude'])
+  assert.equal(picker.items[1].id, 'other')
+  assert.equal(picker.items[1].snippet, 'distinct snippet')
+  assert.deepEqual(picker.items[1].origins.map(o => o.agent), ['codex'])
+  picker.select('dup', true)
+  const onlyDup = picker.selected('/demo')
+  assert.equal(onlyDup.length, 1)
+  assert.equal(onlyDup[0].id, 'dup')
+  assert.equal(onlyDup[0].snippet, 'first snippet')
+  assert.deepEqual(onlyDup[0].origins.map(o => o.agent), ['claude'])
+  assert.ok(!JSON.stringify(onlyDup).includes('later snippet'))
+  picker.select('other', true)
+  const both = picker.selected('/demo')
+  assert.deepEqual(both.map(item => [item.id, item.snippet]), [
+    ['dup', 'first snippet'],
+    ['other', 'distinct snippet']
+  ])
+  assert.ok(!JSON.stringify(both).includes('later snippet'))
+})
+
 test('changing project invalidates the selection and late results', async () => {
   let finish
   const picker = createHandoff(({ arguments: args }) => args.query === 'slow'
