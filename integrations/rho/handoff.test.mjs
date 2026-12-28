@@ -102,6 +102,23 @@ test('do not expose a partial page or reuse a selection on refresh', async () =>
   assert.throws(() => picker.selected('/one'))
 })
 
+test('stop after pages 0 through 9 when every page advertises more results', async () => {
+  const pages = []
+  const picker = createHandoff(async ({ arguments: { page } }) => {
+    if (pages.length >= 10) throw new Error(`Unexpected search call for page ${page}`)
+    pages.push(page)
+    return reply([row(`p${page}`, `page ${page}`)], page, true)
+  })
+  await picker.search('/demo')
+  assert.deepEqual(pages, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.equal(picker.items.length, 10)
+  picker.select('p9', true)
+  const selected = picker.selected('/demo')
+  assert.equal(selected.length, 1)
+  assert.equal(selected[0].id, 'p9')
+  assert.equal(selected[0].snippet, 'page 9')
+})
+
 test('local MCP filters two projects and three agents before selection', {
   skip: !process.env.MW_MCP_BIN
 }, async t => {
