@@ -647,7 +647,14 @@ hyphens or underscores. External files and settings are excluded.
 List names in sorted order, optionally as a JSON array.
 .TP
 .BI "mw checkpoint inspect " name
-Verify integrity and schema and show the file size.
+[\-\-json]
+Verify integrity and schema and show the file size. JSON output contains
+name, schema, bytes and integrity on success. Failures leave stdout empty.
+.TP
+.B mw checkpoint verify
+Check each listed checkpoint in name order for schema compatibility and SQLite
+integrity. Continue after failures and exit nonzero if any fail or none exist.
+Use inspect on a failed name for details.
 .TP
 .BI "mw checkpoint compare " name
 Preview row changes for commands, sessions and bookmarks by ID.
