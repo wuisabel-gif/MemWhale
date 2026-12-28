@@ -64,3 +64,18 @@ test('transport and MCP errors are distinct from empty results', async () => {
   await panel.search('again')
   assert.equal(panel.state.status, 'unavailable')
 })
+
+test('reject malformed MCP content before showing sidebar rows', async () => {
+  const { text } = reply([{ id: 'a' }]).content[0]
+  for (const content of [
+    [{ type: 'image', text }],
+    [{ text }],
+    [{ type: 'text', text: [text] }],
+    { 0: { type: 'text', text } }
+  ]) {
+    const panel = createSidebar(() => ({ content }))
+    await panel.setProject('/demo')
+    assert.equal(panel.state.status, 'unavailable')
+    assert.deepEqual(panel.state.items, [])
+  }
+})

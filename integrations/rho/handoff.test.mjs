@@ -205,3 +205,15 @@ test('local MCP filters two projects and three agents before selection', {
   assert.equal(picker.items.length, 2)
   assert.equal(picker.items.find(item => item.snippet.includes('shared')).origins.length, 3)
 })
+
+test('reject a non-text second page even when it carries valid JSON', async () => {
+  const picker = createHandoff(({ arguments: { page } }) => {
+    if (!page) return reply([row('a', 'first')], 0, true)
+    const response = reply([row('b', 'second')], 1)
+    response.content[0].type = 'resource'
+    return response
+  })
+  await assert.rejects(picker.search('/demo'), /Memory search unavailable/)
+  assert.deepEqual(picker.items, [])
+  assert.throws(() => picker.selected('/demo'))
+})
