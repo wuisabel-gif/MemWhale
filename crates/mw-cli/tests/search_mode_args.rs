@@ -40,7 +40,6 @@ fn unknown_mode_lists_supported_choices() {
     let out = mw_search(&["linker", "--mode=typo"], "typo");
     assert!(!out.status.success(), "{out:?}");
     assert!(out.stdout.is_empty(), "{out:?}");
-    assert!(String::from_utf8_lossy(&out.stderr).contains(
-        "unknown search mode \"typo\"; choose evidence, lessons, recipes, failures"
-    ));
+    assert!(String::from_utf8_lossy(&out.stderr)
+        .contains("unknown search mode \"typo\"; choose evidence, lessons, recipes, failures"));
 }
