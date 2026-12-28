@@ -856,10 +856,14 @@ mw checkpoint list
 mw checkpoint list --json  # sorted array of names, [] for an empty store
 mw checkpoint verify  # check every listed copy
 mw checkpoint inspect before-import
+mw checkpoint inspect before-import --json  # name, schema, bytes and integrity on success
 mw checkpoint compare before-import  # read-only restore impact
 # Close the desktop app, recorders and other store users first.
 mw checkpoint restore before-import --yes
 ```
+
+If inspection fails, the command exits nonzero and writes the error to stderr.
+The JSON output omits paths and stored rows.
 
 Run `mw checkpoint verify` to check the schema and SQLite integrity of each
 listed checkpoint in name order. It prints only names and pass/fail results,
