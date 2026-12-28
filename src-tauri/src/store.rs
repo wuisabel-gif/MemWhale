@@ -550,6 +550,7 @@ fn build_engine(
     } else {
         BuiltinEngine::new(mems)
     }
+    .with_store_context(conn)
 }
 
 #[derive(Default, serde::Deserialize)]

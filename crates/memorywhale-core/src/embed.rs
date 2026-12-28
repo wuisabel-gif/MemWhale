@@ -17,16 +17,18 @@ pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
     if a.is_empty() || b.is_empty() || a.len() != b.len() {
         return 0.0;
     }
-    let (mut dot, mut na, mut nb) = (0.0f32, 0.0f32, 0.0f32);
+    // Accumulate in f64 so even the largest finite f32 can be squared.
+    let (mut dot, mut na, mut nb) = (0.0f64, 0.0f64, 0.0f64);
     for i in 0..a.len() {
-        dot += a[i] * b[i];
-        na += a[i] * a[i];
-        nb += b[i] * b[i];
+        let (x, y) = (f64::from(a[i]), f64::from(b[i]));
+        dot += x * y;
+        na += x * x;
+        nb += y * y;
     }
-    if na == 0.0 || nb == 0.0 {
+    if !dot.is_finite() || na == 0.0 || nb == 0.0 {
         0.0
     } else {
-        (dot / (na.sqrt() * nb.sqrt())).clamp(0.0, 1.0)
+        (dot / (na.sqrt() * nb.sqrt())).clamp(0.0, 1.0) as f32
     }
 }
 
@@ -40,16 +42,22 @@ pub fn vec_to_bytes(v: &[f32]) -> Vec<u8> {
 }
 
 /// Decode little-endian f32 bytes back into an embedding. Returns an empty vec
-/// if the byte length isn't a multiple of 4 (corrupt/foreign blob).
+/// for misaligned data or non-finite components so the cache can refill it.
 pub fn bytes_to_vec(b: &[u8]) -> Vec<f32> {
     if !b.len().is_multiple_of(4) {
         return Vec::new();
     }
-    b.as_chunks::<4>()
+    let vector: Vec<f32> = b
+        .as_chunks::<4>()
         .0
         .iter()
         .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
-        .collect()
+        .collect();
+    if vector.iter().all(|x| x.is_finite()) {
+        vector
+    } else {
+        Vec::new()
+    }
 }
 
 /// Local-first embedder backed by Ollama's `/api/embeddings`.
@@ -96,25 +104,33 @@ impl Embedder for OllamaEmbedder {
     fn embed(&self, text: &str) -> anyhow::Result<Vec<f32>> {
         let url = format!("{}/api/embeddings", self.endpoint);
         let mut resp = ureq::post(&url)
+            .config()
+            .timeout_global(Some(std::time::Duration::from_secs(10)))
+            .build()
             .send_json(serde_json::json!({ "model": self.model, "prompt": text }))
             .map_err(|e| anyhow::anyhow!("ollama request failed: {e}"))?;
         let body: serde_json::Value = resp
             .body_mut()
             .read_json()
             .map_err(|e| anyhow::anyhow!("ollama response not JSON: {e}"))?;
-        let arr = body
-            .get("embedding")
-            .and_then(|v| v.as_array())
-            .ok_or_else(|| anyhow::anyhow!("ollama response missing 'embedding'"))?;
-        let vec: Vec<f32> = arr
-            .iter()
-            .filter_map(|x| x.as_f64().map(|f| f as f32))
-            .collect();
-        if vec.is_empty() {
-            anyhow::bail!("ollama returned an empty embedding");
-        }
-        Ok(vec)
+        parse_embedding(body)
     }
+}
+
+#[cfg(feature = "embeddings")]
+fn parse_embedding(body: serde_json::Value) -> anyhow::Result<Vec<f32>> {
+    // Dropping one invalid element would shift every following dimension.
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        embedding: Vec<f32>,
+    }
+    let Reply { embedding } = serde_json::from_value(body)
+        .map_err(|_| anyhow::anyhow!("invalid Ollama embedding response"))?;
+    anyhow::ensure!(
+        embedding.iter().all(|x| x.is_finite()) && embedding.iter().any(|&x| x != 0.0),
+        "Ollama returned an unusable embedding"
+    );
+    Ok(embedding)
 }
 
 #[cfg(test)]
@@ -127,6 +143,36 @@ mod tests {
         assert!(cosine(&[1.0, 0.0], &[0.0, 1.0]).abs() < 1e-6);
         assert_eq!(cosine(&[], &[1.0]), 0.0);
         assert_eq!(cosine(&[1.0, 2.0], &[1.0]), 0.0); // dim mismatch
+    }
+
+    #[cfg(feature = "embeddings")]
+    #[test]
+    fn ollama_vectors_are_accepted_or_rejected_as_a_whole() {
+        use serde_json::json;
+        for bad in [
+            json!(null),
+            json!([]),
+            json!([0, 0]),
+            json!([1, null, 2]),
+            json!([1, "2", 3]),
+            json!([1e100]),
+        ] {
+            assert!(parse_embedding(json!({"embedding": bad})).is_err());
+        }
+        assert_eq!(
+            parse_embedding(json!({"embedding":[0, -0.25, 1]})).unwrap(),
+            [0., -0.25, 1.]
+        );
+    }
+
+    #[test]
+    fn broken_vectors_cannot_poison_the_cache_or_ranking() {
+        for bad in [f32::INFINITY, f32::NEG_INFINITY, f32::NAN] {
+            let vector = [bad, 1.0];
+            assert!(bytes_to_vec(&vec_to_bytes(&vector)).is_empty());
+            assert_eq!(cosine(&vector, &[1., 0.]), 0.0);
+        }
+        assert_eq!(cosine(&[f32::MAX], &[f32::MAX]), 1.0);
     }
 
     #[test]

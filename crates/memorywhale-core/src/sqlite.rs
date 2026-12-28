@@ -35,6 +35,17 @@ pub enum Source {
     Session,
 }
 
+pub(crate) fn context_id(source: Source, row: i64) -> Option<i64> {
+    let base = match source {
+        Source::Command => CMD_NS,
+        Source::Note => NOTE_NS,
+        Source::Session => SESSION_NS,
+        _ => return None,
+    };
+    let id = base.checked_add(row)?;
+    (decode_id(id) == (source, row)).then_some(id)
+}
+
 impl Source {
     pub fn tag(self) -> &'static str {
         match self {

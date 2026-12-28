@@ -1,12 +1,13 @@
 # MemoryWhale benchmarks
 
 Evidence that the memory is worth having: it finds the right past memory, and
-that memory changes whether a coding agent solves the failure. Three evals, from
+that memory changes whether a coding agent solves the failure. Four evals, from
 most rigorous (deterministic, reproducible) to most illustrative (LLM-driven):
 
 | Eval | Question | Deterministic? | Headline |
 |---|---|---|---|
 | [Retrieval quality](BENCHMARKS.md) | Does the scorer rank the right memory? | ✅ yes | Wins the intent set 0.78 vs 0.44 (keyword) |
+| [Hybrid retrieval](HYBRID.md) | Can search distinguish similar commands? | Fixed vectors or local Ollama | Compares five ranking modes |
 | [Memory shortcut](SHORTCUT_EVAL.md) | Is a recurring failure's fix retrievable? | ✅ yes | Fix surfaced for ~95% of recurring failures |
 | [Agent eval](agent_eval/AGENT_EVAL.md) | Does having the memory help an agent solve it? | ❌ LLM-driven | Project-specific fixes: 25% cold → 96% with memory |
 | [Playbook eval](agent_eval/playbook/PLAYBOOK_EVAL.md) | Does a block of a repository's lessons help before the task is known, and what does a stale one cost? | ❌ LLM-driven | Applied 102 of 102 times when the lesson fit; a stale block took textbook fixes from ~77% to ~23% |

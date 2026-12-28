@@ -24,7 +24,9 @@ jobs:
       - name: Test non-desktop crates without touching HOME
         run: bash scripts/test-isolated-home.sh -p memorywhale-core -p memorywhale-cli
       - name: Test the core semantic path (desktop builds enable it)
-        run: cargo test -p memorywhale-core --features embeddings --lib
+        run: cargo test -p memorywhale-core --features embeddings --lib --test contextual
+      - name: Check fixed hybrid retrieval cases
+        run: cargo run -p memorywhale-core --features embeddings --example hybrid_benchmark
       - name: Check documentation references
         run: bash scripts/check-doc-references.sh
       - name: Check the environment variable reference
