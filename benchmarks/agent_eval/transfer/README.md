@@ -43,3 +43,24 @@ Read `reference` as the number of correct cold answers from the reference model.
 The `costs` entry sums input tokens, output tokens and wall seconds separately for each condition. A missing counter makes that total `null`. Different tokenizers can count the same text differently, and switching models can add load time. These measurements describe local inference work and do not estimate a bill.
 
 This is a small synthetic test of carrying a project convention across simulated client identities. It cannot establish performance on real debugging tasks or satisfy the separate [release evidence gate](../../release_gate/README.md).
+
+## Small-model pilot
+
+In one [local run](qwen-pilot.jsonl) with MemoryWhale 0.44.0 and Ollama 0.30.11,
+simulated Claude and Rho clients shared a temporary store. Each question had
+four choices. The runner used Qwen 2.5 0.5B (`a8b0c5157701`) and 1.5B
+(`65ec06548149`). The input token counts cover all eight questions per row.
+
+| Model | Notes | Correct | Picked the old value | Input tokens |
+|---|---|---:|---:|---:|
+| 0.5B | None | 2/8 | 3 | 565 |
+| 0.5B | Approved, including obsolete advice | 6/8 | 2 | 722 |
+| 0.5B | After marking obsolete advice stale | 6/8 | 1 | 655 |
+| 1.5B | None | 1/8 | 4 | 565 |
+
+The smaller model with approved notes got five questions right that the
+larger model without notes missed. A cold model has no way to know the
+invented conventions, so the useful comparison is the same model with and
+without evidence. Retiring a note reduced prompt size here without changing
+the total score. This sample cannot establish a general advantage on coding
+tasks. Wall times include model startup and concurrent builds.

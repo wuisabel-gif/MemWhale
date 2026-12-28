@@ -204,7 +204,7 @@ jobs:
       - name: Build desktop and CLI workspace
         run: cargo build --workspace
       - name: Exercise desktop store and inbox transactions
-        run: cargo test --locked -p memorywhale --lib store::tests::
+        run: "cargo test --locked -p memorywhale --lib store::tests::"
 
   clean-install:
     name: Clean CLI install
