@@ -19,6 +19,75 @@ verified client-specific hook and is called out separately in the matrix.
 Agent-authored lessons can influence later retrieval. Review provenance and
 confirmation state before treating a conclusion as established evidence.
 
+## Worked example: undo a mistaken helpful mark
+
+Feedback uses two different IDs: `mw search` prints a memory ID, and
+`mw feedback add` prints a separate feedback ID for the row it recorded.
+To try this without touching your real store, seed a synthetic record in a
+temporary data directory:
+
+```bash
+export MEMORYWHALE_DATA_DIR="$(mktemp -d)"
+mw demo
+mw search "project:demo"
+```
+
+```text
+mw: demo memory inserted. Run `mw-serve` and search for project:demo.
+# matches for "project:demo"  (ranked)
+
+ 29%  [command · terminal] #1000000001 cargo ["cargo","check"] project:demo ...
+```
+
+Pass that memory ID (`1000000001` in a fresh temporary store) to
+`mw feedback add`, not a `mw playbook` lesson number:
+
+```bash
+mw feedback add 1000000001 helpful
+```
+
+```text
+feedback #1 recorded (display-only)
+```
+
+The `#1` printed here is the feedback ID. Use it when inspecting or undoing
+the mark:
+
+```bash
+mw feedback show 1
+```
+
+```text
+#1 memory=1000000001 helpful <timestamp> actor= undone=
+```
+
+If you marked the result helpful by mistake, undo that feedback row:
+
+```bash
+mw feedback undo 1
+```
+
+```text
+feedback #1 undone
+```
+
+`mw feedback show 1` now prints the same row with `undone=<timestamp>` filled
+in. Running `mw feedback undo 1` again fails because no active feedback row
+with that ID remains.
+
+`--use-feedback` is opt-in: plain `mw search` ignores recorded feedback;
+`mw search --use-feedback` reorders the already-retrieved, in-scope results
+using only active feedback. Add `--explain` to see it. Before the undo, the
+hit gains `feedback: net +1 (helpful - wrong/outdated) -> ranking +0.050`;
+after the undo it shows `feedback: none recorded -> no ranking adjustment`.
+The displayed relevance score and the memory itself stay unchanged: undo sets
+`undone_at` on feedback row `#1` rather than deleting the row or the memory,
+so the row remains visible in `mw feedback show` and `mw feedback list`, but
+no longer nudges `--use-feedback` ranking.
+
+See [Optional feedback-adjusted ranking](../reference/cli.md#optional-feedback-adjusted-ranking)
+and [Retrieval feedback](../reference/retrieval-feedback.md) for the full rules.
+
 
 ## Roadmap: an autonomous failure-to-fix loop
 
