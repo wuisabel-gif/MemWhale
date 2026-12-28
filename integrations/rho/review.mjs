@@ -17,7 +17,7 @@ async function snapshot(project, options) {
     if (result.page !== 0 || !Array.isArray(result.items) || result.items.length > 10) throw new Error()
     const seen = new Set()
     return result.items.map(({ id, snippet }) => {
-      if (typeof id !== 'string' || !id || seen.has(id) ||
+      if (typeof id !== 'string' || !id.trim() || seen.has(id) ||
           typeof snippet !== 'string' || !snippet.trim()) throw new Error()
       seen.add(id)
       return { id, snippet }

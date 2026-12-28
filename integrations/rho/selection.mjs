@@ -35,8 +35,13 @@ export function previewSelection(selection, project, callTool) {
           name: 'remember',
           arguments: { text, project_path: project, cwd: project }
         })
-        const receipt = result?.content?.[0]
-        const ok = !result?.isError && receipt?.type === 'text' && /^Saved as memory #\d+\./.test(receipt.text)
+        // The local remember tool returns one text block. Reject ambiguous
+        // replies before testing the string (RegExp.test coerces arrays).
+        const content = result?.content
+        const receipt = Array.isArray(content) && content.length === 1 ? content[0] : undefined
+        const ok = (result?.isError === undefined || result.isError === false) &&
+          receipt?.type === 'text' && typeof receipt.text === 'string' &&
+          /^Saved as memory #[1-9]\d*\.(?:\s|$)/.test(receipt.text)
         status = ok ? 'saved' : 'unconfirmed'
         return ok
       } catch {
