@@ -38,6 +38,17 @@ fn checkpoint_round_trip_and_failed_restores() {
         r#"["alpha","start"]"#
     );
     assert!(run(&["inspect", "start"], true).contains("schema"));
+    let info = run(&["inspect", "start", "--json"], true);
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&info).unwrap(),
+        serde_json::json!({
+            "name": "start",
+            "schema": memorywhale_cli::LATEST_SCHEMA_VERSION,
+            "bytes": fs::metadata(dir.join("start.sqlite3")).unwrap().len(),
+            "integrity": "ok"
+        })
+    );
+    assert!(run(&["inspect", "start", "--bad"], false).is_empty());
     live.execute_batch(
         "INSERT INTO bookmarks(label,created_at) VALUES ('private-marker',CURRENT_TIMESTAMP)",
     )
@@ -73,6 +84,7 @@ fn checkpoint_round_trip_and_failed_restores() {
         .execute_batch("ALTER TABLE bookmarks RENAME COLUMN label TO obsolete_label")
         .unwrap();
     run(&["inspect", "malformed"], false);
+    assert!(run(&["inspect", "malformed", "--json"], false).is_empty());
     run(&["restore", "malformed", "--yes"], false);
     assert_eq!(value(&Connection::open(&db).unwrap()), "after");
     assert!(!run(&["list"], true).contains("rollback-"));

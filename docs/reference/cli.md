@@ -855,10 +855,14 @@ mw checkpoint create before-import
 mw checkpoint list
 mw checkpoint list --json  # sorted array of names, [] for an empty store
 mw checkpoint inspect before-import
+mw checkpoint inspect before-import --json  # name, schema, bytes and integrity on success
 mw checkpoint compare before-import  # read-only restore impact
 # Close the desktop app, recorders and other store users first.
 mw checkpoint restore before-import --yes
 ```
+
+If inspection fails, the command exits nonzero and writes the error to stderr.
+The JSON output omits paths and stored rows.
 
 Delete one named copy permanently with `mw checkpoint delete before-import --yes`.
 Omitting `--yes` leaves the file intact. The live store is unchanged.

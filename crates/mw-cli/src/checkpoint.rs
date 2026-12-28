@@ -11,7 +11,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "mw checkpoint create NAME | list [--json] | compare NAME | inspect NAME | restore NAME --yes | delete NAME --yes";
+    "mw checkpoint create NAME | list [--json] | compare NAME | inspect NAME [--json] | restore NAME --yes | delete NAME --yes";
 
 fn path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if name.is_empty()
@@ -250,13 +250,20 @@ pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
                 lines.join("\n")
             );
         }
-        ["inspect", name] => {
+        ["inspect", name] | ["inspect", name, "--json"] => {
             let file = path(&dir, name)?;
             let _verified = verified(&file)?;
-            println!(
-                "{name}: schema {LATEST_SCHEMA_VERSION}, {} bytes, integrity ok",
-                file.metadata().map_err(|e| e.to_string())?.len()
-            );
+            let bytes = file.metadata().map_err(|e| e.to_string())?.len();
+            if args.len() == 3 {
+                println!(
+                    "{}",
+                    serde_json::json!({
+                        "name": name, "schema": LATEST_SCHEMA_VERSION, "bytes": bytes, "integrity": "ok"
+                    })
+                );
+            } else {
+                println!("{name}: schema {LATEST_SCHEMA_VERSION}, {bytes} bytes, integrity ok");
+            }
         }
         ["delete", name, "--yes"] => {
             let file = path(&dir, name)?;
