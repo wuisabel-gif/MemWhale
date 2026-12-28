@@ -199,6 +199,8 @@ def main():
                 except subprocess.TimeoutExpired:
                     server.kill()
                     server.wait(timeout=5)
+        check("mw search cargo" in run("mw", "demo"), "demo search tip missing")
+        check("project:demo" in run("mw", "search", "cargo"), "demo search missed its sample command")
     print(f"release {version} smoke passed: binaries, schema, capture, CLI, MCP, API, dashboard")
 
 

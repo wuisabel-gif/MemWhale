@@ -2252,7 +2252,7 @@ fn seed_demo() -> Result<(), String> {
         ],
     )
     .map_err(|err| format!("failed to insert demo bookmark: {err}"))?;
-    println!("mw: demo memory inserted. Run `mw-serve` and search for project:demo.");
+    println!("mw: demo memory inserted. Run `mw search cargo` to find the sample command.");
     Ok(())
 }
 
