@@ -25,3 +25,22 @@ fn duplicate_mode_flags_are_rejected() {
     assert!(!out.status.success(), "{out:?}");
     assert!(String::from_utf8_lossy(&out.stderr).contains("more than once"));
 }
+
+#[test]
+fn unresolved_mode_explains_resolution_is_not_stored() {
+    let out = mw_search(&["linker", "--mode", "unresolved"], "unresolved");
+    assert!(!out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr)
+        .contains("search mode `unresolved` is not available: resolution is not stored reliably"));
+}
+
+#[test]
+fn unknown_mode_lists_supported_choices() {
+    let out = mw_search(&["linker", "--mode=typo"], "typo");
+    assert!(!out.status.success(), "{out:?}");
+    assert!(out.stdout.is_empty(), "{out:?}");
+    assert!(String::from_utf8_lossy(&out.stderr).contains(
+        "unknown search mode \"typo\"; choose evidence, lessons, recipes, failures"
+    ));
+}
