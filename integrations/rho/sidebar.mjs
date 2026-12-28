@@ -16,7 +16,11 @@ export function createSidebar(callTool) {
       })
       if (request !== generation) return
       const result = readSidebarResponse(response)
-      if (result.page !== page || !Array.isArray(result.items)) throw new Error('Unexpected page')
+      if (result?.page !== page || !Array.isArray(result.items) || result.items.length > 10 ||
+          typeof result.has_more !== 'boolean' ||
+          result.items.some(item => typeof item?.id !== 'string' || !item.id.trim())) {
+        throw new Error('Unexpected page')
+      }
       state = { ...state, items: result.items, hasMore: result.has_more, status: result.items.length ? 'ready' : 'empty' }
     } catch {
       if (request === generation) state = { ...state, status: 'unavailable' }
