@@ -1,13 +1,13 @@
 {
-    "version": "0.44.0",
+    "version": "0.45.0",
     "description": "Local-first terminal memory: record commands, output and sessions into local SQLite and recall them. Nothing is uploaded.",
     "homepage": "https://github.com/wuisabel-gif/MemWhale",
     "license": "MIT",
     "architecture": {
         "64bit": {
-            "url": "https://github.com/wuisabel-gif/MemWhale/releases/download/v0.44.0/memorywhale-0.44.0-x86_64-pc-windows-msvc.zip",
-            "hash": "540be5c85f82061f958cfe74f7a83ceb653e7ad1716fe37b4aaddf6680605f4a",
-            "extract_dir": "memorywhale-0.44.0-x86_64-pc-windows-msvc"
+            "url": "https://github.com/wuisabel-gif/MemWhale/releases/download/v0.45.0/memorywhale-0.45.0-x86_64-pc-windows-msvc.zip",
+            "hash": "4a72efcc5bc11d565a885afa5d695373a15d6808439a123a21c7e4e426cc7a65",
+            "extract_dir": "memorywhale-0.45.0-x86_64-pc-windows-msvc"
         }
     },
     "bin": [
