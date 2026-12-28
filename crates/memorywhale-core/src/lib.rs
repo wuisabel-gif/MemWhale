@@ -61,6 +61,7 @@
 //!   is purely lexical/BM25 and pulls in no network dependency.
 //! - `mempalace` (off by default) — the MemPalace MCP backend above.
 
+mod context;
 pub mod contradiction;
 pub mod embed;
 pub mod engine;
@@ -91,7 +92,7 @@ pub struct Memory {
     /// Links / entities / repo associations (used for task relevance and graph).
     pub tags: Vec<String>,
     /// Optional precomputed embedding. When present (and the query is embedded),
-    /// similarity is semantic (cosine); otherwise it falls back to lexical.
+    /// the engine combines cosine and lexical evidence.
     #[serde(default)]
     pub embedding: Option<Vec<f32>>,
     /// Producing agent for structured command captures. `None` represents a

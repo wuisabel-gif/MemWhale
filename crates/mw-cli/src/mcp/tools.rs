@@ -586,7 +586,7 @@ fn search_memory(
     } else {
         mems
     };
-    let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
+    let engine = memorywhale_core::engine::BuiltinEngine::new(mems).with_store_context(&conn);
     let mut q = memorywhale_core::Query::new(query, now);
     q = q.with_ranking(ranking);
     let tags = task_tags(&[project, machine]);
@@ -740,7 +740,7 @@ fn get_context(
         ..Default::default()
     };
     let mems = crate::filter_memories(mems, &filters);
-    let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
+    let engine = memorywhale_core::engine::BuiltinEngine::new(mems).with_store_context(&conn);
     // Scope by project tag when given: it's both the query text and a task tag
     // so the task-relevance signal can fire when a memory carries the tag.
     let query = project.unwrap_or("");
