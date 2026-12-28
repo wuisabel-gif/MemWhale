@@ -35,6 +35,40 @@ test('collapse equal excerpts across pages and export only checked rows', async 
   assert.deepEqual(picker.selected('/demo'), [])
 })
 
+test('keep the first result when a handoff ID repeats across pages', async () => {
+  const pages = []
+  const picker = createHandoff(async ({ arguments: args }) => {
+    pages.push(args.page)
+    return args.page === 0
+      ? reply([row('dup', 'first snippet', 'claude')], 0, true)
+      : reply([row('dup', 'later snippet', 'cursor'), row('other', 'distinct snippet', 'codex')], 1, false)
+  })
+  await picker.search('/demo', 'repeat')
+  assert.deepEqual(pages, [0, 1])
+  assert.equal(picker.items.length, 2)
+  assert.ok(!JSON.stringify(picker.items).includes('later snippet'))
+  assert.equal(picker.items[0].id, 'dup')
+  assert.equal(picker.items[0].snippet, 'first snippet')
+  assert.deepEqual(picker.items[0].origins.map(o => o.agent), ['claude'])
+  assert.equal(picker.items[1].id, 'other')
+  assert.equal(picker.items[1].snippet, 'distinct snippet')
+  assert.deepEqual(picker.items[1].origins.map(o => o.agent), ['codex'])
+  picker.select('dup', true)
+  const onlyDup = picker.selected('/demo')
+  assert.equal(onlyDup.length, 1)
+  assert.equal(onlyDup[0].id, 'dup')
+  assert.equal(onlyDup[0].snippet, 'first snippet')
+  assert.deepEqual(onlyDup[0].origins.map(o => o.agent), ['claude'])
+  assert.ok(!JSON.stringify(onlyDup).includes('later snippet'))
+  picker.select('other', true)
+  const both = picker.selected('/demo')
+  assert.deepEqual(both.map(item => [item.id, item.snippet]), [
+    ['dup', 'first snippet'],
+    ['other', 'distinct snippet']
+  ])
+  assert.ok(!JSON.stringify(both).includes('later snippet'))
+})
+
 test('changing project invalidates the selection and late results', async () => {
   let finish
   const picker = createHandoff(({ arguments: args }) => args.query === 'slow'
@@ -100,6 +134,23 @@ test('do not expose a partial page or reuse a selection on refresh', async () =>
   await assert.rejects(picker.search('/one'))
   assert.deepEqual(picker.items, [])
   assert.throws(() => picker.selected('/one'))
+})
+
+test('stop after pages 0 through 9 when every page advertises more results', async () => {
+  const pages = []
+  const picker = createHandoff(async ({ arguments: { page } }) => {
+    if (pages.length >= 10) throw new Error(`Unexpected search call for page ${page}`)
+    pages.push(page)
+    return reply([row(`p${page}`, `page ${page}`)], page, true)
+  })
+  await picker.search('/demo')
+  assert.deepEqual(pages, [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])
+  assert.equal(picker.items.length, 10)
+  picker.select('p9', true)
+  const selected = picker.selected('/demo')
+  assert.equal(selected.length, 1)
+  assert.equal(selected[0].id, 'p9')
+  assert.equal(selected[0].snippet, 'page 9')
 })
 
 test('keep selections independent of edits to returned data', async () => {
@@ -184,4 +235,16 @@ test('local MCP filters two projects and three agents before selection', {
   await picker.search(project, 'quasar')
   assert.equal(picker.items.length, 2)
   assert.equal(picker.items.find(item => item.snippet.includes('shared')).origins.length, 3)
+})
+
+test('reject a non-text second page even when it carries valid JSON', async () => {
+  const picker = createHandoff(({ arguments: { page } }) => {
+    if (!page) return reply([row('a', 'first')], 0, true)
+    const response = reply([row('b', 'second')], 1)
+    response.content[0].type = 'resource'
+    return response
+  })
+  await assert.rejects(picker.search('/demo'), /Memory search unavailable/)
+  assert.deepEqual(picker.items, [])
+  assert.throws(() => picker.selected('/demo'))
 })
