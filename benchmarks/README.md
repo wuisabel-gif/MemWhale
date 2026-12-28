@@ -1,8 +1,7 @@
 # MemoryWhale benchmarks
 
 Evidence that the memory is worth having: it finds the right past memory, and
-that memory changes whether a coding agent solves the failure. Four evals, from
-most rigorous (deterministic, reproducible) to most illustrative (LLM-driven):
+that memory changes whether a coding agent solves the failure. The table covers offline checks and model experiments.
 
 | Eval | Question | Deterministic? | Headline |
 |---|---|---|---|
@@ -50,7 +49,15 @@ proposed fix against the gold resolution.
 The contrast is the point: memory is negligible on errors a model already knows,
 and decisive on the project-specific gotchas that dominate real debugging.
 
-## Reading the three together
+### Carry a project convention between clients
+
+The [transfer experiment](agent_eval/transfer/README.md) starts two separate
+MCP sessions and tests a small local model on eight synthetic project
+conventions. Compare answers with no notes, approved notes and notes after
+retiring an outdated value. The test uses actual retrieval and never runs
+a model-generated command.
+
+## Reading the results together
 
 Evals 2 and 3 compose into the end-to-end story: the fix is *retrievable* ~95% of
 the time, and once retrieved the agent *applies* it (96% vs 25% cold on

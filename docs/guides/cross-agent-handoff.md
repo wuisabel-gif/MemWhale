@@ -29,6 +29,28 @@ MCP access alone does not capture commands. Here, invoking
 `mw-remember --from-hook claude` records the fixture event; no live client hook
 is installed or triggered. The source remains `command` in both cases.
 
+## What travels between clients
+
+A second client can retrieve saved evidence when its MCP server reads the
+same store and its workspace scope includes the record. Switching models
+leaves the store intact. The receiving model still needs the retrieved text
+in its context. See the [small-model transfer benchmark](../../benchmarks/agent_eval/transfer/README.md)
+to compare answers with and without retrieved snippets.
+
+- **Check visibility.** Agent-written lessons start pending by default. Run
+  `mw memory pending`, inspect the lesson, then use `mw memory approve <id>`
+  if it is correct. Retire obsolete advice with `mw memory stale <id>` to
+  keep its evidence and exclude it from future searches.
+- **Preview before sharing.** From the receiving workspace, run
+  `mw preview search_memory '{"query":"cargo build"}'` to inspect one local
+  tool response for private paths or output before passing it to a model.
+  Use the same store and query as the receiving client.
+- **Check the store.** Different `MEMORYWHALE_DATA_DIR` directories keep
+  separate histories. Machines do not sync automatically. Before an explicit
+  transfer, `mw push teammate project:atlas --dry-run` lists the outgoing
+  inventory without contacting the host. Inspect the actual tagged records
+  for sensitive content too. See [transferring one project](multi-machine.md#transfer-one-project).
+
 ## Run the offline demo
 
 Build the CLI helpers from the repository root:
