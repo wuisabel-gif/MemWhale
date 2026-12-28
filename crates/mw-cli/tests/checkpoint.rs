@@ -28,6 +28,8 @@ fn checkpoint_round_trip_and_failed_restores() {
     let live = memorywhale_cli::storage::open_path(&db).unwrap();
     live.execute_batch("PRAGMA journal_mode=WAL; CREATE TABLE marker(value); INSERT INTO marker VALUES ('before');").unwrap();
     assert_eq!(run(&["list", "--json"], true).trim(), "[]");
+    run(&["verify"], false);
+    run(&["verify", "extra"], false);
     run(&["create", "../escape"], false);
     run(&["create", "start"], true);
     run(&["create", "start"], false);
@@ -36,6 +38,10 @@ fn checkpoint_round_trip_and_failed_restores() {
     assert_eq!(
         run(&["list", "--json"], true).trim(),
         r#"["alpha","start"]"#
+    );
+    assert_eq!(
+        run(&["verify"], true).lines().collect::<Vec<_>>(),
+        ["alpha: ok", "start: ok"]
     );
     assert!(run(&["inspect", "start"], true).contains("schema"));
     live.execute_batch(
@@ -72,6 +78,17 @@ fn checkpoint_round_trip_and_failed_restores() {
         .unwrap()
         .execute_batch("ALTER TABLE bookmarks RENAME COLUMN label TO obsolete_label")
         .unwrap();
+    assert_eq!(
+        run(&["verify"], false).lines().collect::<Vec<_>>(),
+        [
+            "alpha: ok",
+            "broken: failed",
+            "edited: ok",
+            "future: failed",
+            "malformed: failed",
+            "start: ok"
+        ]
+    );
     run(&["inspect", "malformed"], false);
     run(&["restore", "malformed", "--yes"], false);
     assert_eq!(value(&Connection::open(&db).unwrap()), "after");
