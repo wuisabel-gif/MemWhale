@@ -255,7 +255,7 @@ _mw() {
       fi
       ;;
     checkpoint)
-      (( CURRENT == 3 )) && _values 'action' create list inspect compare restore delete
+      (( CURRENT == 3 )) && _values 'action' create list inspect verify compare restore delete
       ;;
     github)
       (( CURRENT == 3 )) && _values 'action' context import-pr search compare delete

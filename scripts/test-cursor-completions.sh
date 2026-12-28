@@ -184,7 +184,7 @@ complete_words _mw_complete mw recall ''
 has --limit
 
 complete_words _mw_complete mw checkpoint ''
-for action in create list inspect compare restore delete; do has "$action"; done
+for action in create list inspect verify compare restore delete; do has "$action"; done
 
 # `mw --shell` (Windows) completes its name and offers the three shells.
 complete_words _mw_complete mw --sh || true # no match must reach `has`, not abort under set -e
