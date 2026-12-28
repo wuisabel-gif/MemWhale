@@ -152,6 +152,23 @@ text without the protocol envelope or warning. A later request can return
 different data if the arguments, store or ranking change. Preview does
 not restrict future tool calls or show what a client adds to its own prompt.
 
+#### Review a search before a handoff
+
+From the workspace you plan to share, run the following against an existing store.
+
+```sh
+mw preview --review search_memory '{"query":"cargo build"}'
+```
+
+The search response stays on stdout. Local warnings on stderr point out
+common home directory paths and pairs of displayed notes that share terms
+but differ on an English negation such as `never`. For a sidebar request,
+only the requested page is checked. An explicit `project_path` must be
+inside the current workspace. Review opens the database read-only and
+sends nothing to a model. It does not redact the response. These checks
+can miss sensitive details and can mistake different advice for a conflict.
+Read the text before sharing it.
+
 #### Choosing between `mw preview` and `mw ask --preview`
 
 Use `mw preview` to inspect a single local MCP tool response before enabling an agent integration. Use `mw ask --preview` (see [`mw ask`](#mw-ask) below) to inspect the complete Markdown debugging prompt before sharing it with a web chat.

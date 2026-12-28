@@ -7,13 +7,34 @@ use std::collections::{BTreeMap, HashSet};
 pub(super) fn run(args: &[String]) -> Result<(), String> {
     let cmd = args[0].as_str();
     if cmd == "preview" {
-        if args.len() > 3 {
+        let args = &args[1..];
+        let (review, args) = match args {
+            [flag, rest @ ..] if flag == "--review" => (true, rest),
+            [rest @ .., flag] if flag == "--review" => (true, rest),
+            _ => (false, args),
+        };
+        if review && (args.len() != 2 || args[0] != "search_memory") {
+            return Err("usage: mw preview --review search_memory JSON".into());
+        }
+        if args.len() > 2 {
             return Err("usage: mw preview [tool [JSON]]".into());
         }
-        let tool = args.get(1).map(String::as_str).unwrap_or("get_context");
-        let params = serde_json::from_str(args.get(2).map(String::as_str).unwrap_or("{}"))
+        let tool = args.first().map(String::as_str).unwrap_or("get_context");
+        let params = serde_json::from_str(args.get(1).map(String::as_str).unwrap_or("{}"))
             .map_err(|e| format!("invalid tool arguments: {e}"))?;
-        let text = memorywhale_cli::mcp::preview(tool, &params)?;
+        let text = if review {
+            let (text, checks) = memorywhale_cli::mcp::review_search(&params)?;
+            if checks.possible_home_path {
+                eprintln!("Warning: possible private home path in this response.");
+            }
+            if checks.possible_conflict {
+                eprintln!("Warning: possible conflicting advice in the displayed notes.");
+            }
+            eprintln!("Heuristic checks can miss private data and conflicts. Review the text before sharing.");
+            text
+        } else {
+            memorywhale_cli::mcp::preview(tool, &params)?
+        };
         eprintln!("Local preview of {tool} · may contain private data · nothing sent");
         return super::print_preview(&text);
     }

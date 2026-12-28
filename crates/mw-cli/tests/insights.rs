@@ -326,6 +326,94 @@ fn preview_matches_stdio_and_cannot_write() {
 }
 
 #[test]
+fn preview_review_keeps_stdout_and_checks_only_visible_snippets() {
+    let store = Store::new("preview-review");
+    let project = store.0.join("project");
+    std::fs::create_dir(&project).unwrap();
+    let run = |args: &[&str]| {
+        store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .current_dir(&project)
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let query = r#"{"query":"cargo"}"#;
+    let review = ["preview", "--review", "search_memory", query];
+    // No store exists, and review must not bootstrap one.
+    assert!(!run(&review).status.success());
+    assert!(
+        !run(&["preview", "--review", "remember", r#"{"text":"private"}"#])
+            .status
+            .success()
+    );
+    assert!(!store.0.join("data").exists());
+    store.run(&["preview"]);
+    let project_path = project.to_str().unwrap();
+    let add = |text: &str, cwd: &str, approved: i64| {
+        store.db().execute(
+            "INSERT INTO bookmarks(label,cwd,approved,created_at) VALUES (?1,?2,?3,'2025-01-01T00:00:00Z')",
+            rusqlite::params![text,cwd,approved],
+        ).unwrap();
+    };
+    add(
+        "use cargo build release\nnever use /home/hidden",
+        project_path,
+        1,
+    );
+    add(
+        "never use cargo build release /Users/pending",
+        project_path,
+        0,
+    );
+    add(
+        "never use cargo build release /home/outside",
+        store.0.to_str().unwrap(),
+        1,
+    );
+    let clean = run(&review);
+    assert!(clean.status.success(), "{clean:?}");
+    assert!(!String::from_utf8_lossy(&clean.stderr).contains("Warning:"));
+    let text = String::from_utf8(clean.stdout).unwrap();
+    assert!(text.contains("use cargo build release"));
+    assert!(!text.contains("never"));
+    add(
+        r"never use cargo build release C:\Users\private",
+        project_path,
+        1,
+    );
+    let normal = run(&["preview", "search_memory", query]);
+    let checked = run(&review);
+    assert!(normal.status.success() && checked.status.success());
+    assert_eq!(normal.stdout, checked.stdout);
+    assert!(!String::from_utf8_lossy(&normal.stderr).contains("Warning:"));
+    let warnings = String::from_utf8(checked.stderr).unwrap();
+    assert!(warnings.contains("private home path"), "{warnings}");
+    assert!(warnings.contains("conflicting advice"), "{warnings}");
+    assert!(!warnings.contains("cargo") && !warnings.contains("Users"));
+    assert_eq!(
+        store
+            .db()
+            .query_row("SELECT COUNT(*) FROM contradiction_flags", [], |r| r
+                .get::<_, i64>(0))
+            .unwrap(),
+        0
+    );
+    let page = |path: &std::path::Path| {
+        json!({"query":"","project_path":path,"view":"sidebar","page":1}).to_string()
+    };
+    let empty = run(&["preview", "search_memory", &page(&project), "--review"]);
+    assert!(empty.status.success(), "{empty:?}");
+    assert!(!String::from_utf8_lossy(&empty.stderr).contains("Warning:"));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&empty.stdout).unwrap()["items"],
+        json!([])
+    );
+    let outside = run(&["preview", "--review", "search_memory", &page(&store.0)]);
+    assert!(!outside.status.success() && outside.stdout.is_empty());
+}
+
+#[test]
 fn recap_recognizes_windows_executable_names() {
     let store = Store::new("recap-windows");
     assert!(store.run(&["recap"]).contains("No activity"));
