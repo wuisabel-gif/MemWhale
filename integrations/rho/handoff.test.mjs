@@ -153,6 +153,37 @@ test('stop after pages 0 through 9 when every page advertises more results', asy
   assert.equal(selected[0].snippet, 'page 9')
 })
 
+test('keep selections independent of edits to returned data', async () => {
+  const picker = createHandoff(() => reply([row('a', 'visible')]))
+  const expected = [{
+    id: 'a',
+    snippet: 'visible',
+    origins: [{ agent: 'claude', date: '2026-11-15T00:00:00Z', source: 'note' }]
+  }]
+  await picker.search('/demo')
+  picker.select('a', true)
+  const items = picker.items
+  items[0].id = 'other'
+  items[0].snippet = 'edited'
+  items[0].origins[0].agent = 'codex'
+  items[0].origins[0].date = '2026-12-01T00:00:00Z'
+  items[0].origins[0].source = 'edited-source'
+  items[0].origins.push({ agent: 'cursor', date: '2026-12-02T00:00:00Z', source: 'extra' })
+  items.push({ id: 'b', snippet: 'extra', origins: [] })
+  const selected = picker.selected('/demo')
+  assert.deepEqual(selected, expected)
+  assert.deepEqual(picker.items, expected)
+  selected[0].id = 'changed'
+  selected[0].snippet = 'changed-snippet'
+  selected[0].origins[0].agent = 'cursor'
+  selected[0].origins[0].date = '2026-12-03T00:00:00Z'
+  selected[0].origins[0].source = 'changed-source'
+  selected[0].origins.push({ agent: 'codex', date: '2026-12-04T00:00:00Z', source: 'extra' })
+  selected.pop()
+  assert.deepEqual(picker.selected('/demo'), expected)
+  assert.deepEqual(picker.items, expected)
+})
+
 test('local MCP filters two projects and three agents before selection', {
   skip: !process.env.MW_MCP_BIN
 }, async t => {
