@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 5f1fcd0765411be6a6703fc6b05fe3e45ca13af519c4ee7a07ac71fabfe394a5 -->
+<!-- README-SOURCE-SHA256: 98e52698398637a64e1ff4e0f75a2c14573e687eb9fd8d2b2cb9b8c8204c2781 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 로고" width="160" />
@@ -34,10 +34,10 @@ MCP를 통해 19개 코딩 에이전트와 함께 사용할 수 있으며, 계�
 > 프로젝트 고유 버그를 대상으로 한 통제된 평가에서 에이전트는 메모리 없이는 과제의 **25%**, 메모리가 있을 때는 **96%** 해결했습니다.
 > 이는 동작 원리를 보여 주기 위한 합성 과제이며 현장 연구가 아닙니다. 자세한 내용은 [측정 방법](../../benchmarks/README.md)을 참고하세요.
 
-**MemoryWhale 0.44.0: Safe to Undo · 2026년 12월 25일**
-CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.44.0을 함께 사용하며, 재사용 가능한 Rust 코어는 0.14.2입니다.
-업그레이드 방법은 [릴리스 노트](https://github.com/wuisabel-gif/MemWhale/blob/v0.44.0/docs/releases/0.44.0.md)를 참고하세요.
-스토어를 열면 스키마가 10에서 18로 마이그레이션됩니다.
+**MemoryWhale 0.45.0: Find the Right Fix · 2026년 12월 28일**
+CLI, 웹 UI, 데스크톱 앱은 제품 버전 0.45.0을 함께 사용하며, 재사용 가능한 Rust 코어는 0.15.0입니다.
+업그레이드 방법은 [릴리스 노트](https://github.com/wuisabel-gif/MemWhale/blob/v0.45.0/docs/releases/0.45.0.md)를 참고하세요.
+0.44.0과 동일하게 SQLite 스키마 버전 18을 사용합니다.
 
 **지식 메모리(선택 사항).** `mw knowledge import`는 Claude Code, Codex, ChatGPT, Claude에 이미 말한 내용을 가져와 승인할 문장을 제안합니다. [지식 메모리](../../docs/reference/knowledge.md)를 참고하세요.
 

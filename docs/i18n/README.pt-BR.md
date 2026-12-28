@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 5f1fcd0765411be6a6703fc6b05fe3e45ca13af519c4ee7a07ac71fabfe394a5 -->
+<!-- README-SOURCE-SHA256: 98e52698398637a64e1ff4e0f75a2c14573e687eb9fd8d2b2cb9b8c8204c2781 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo do MemoryWhale" width="160" />
@@ -39,10 +39,10 @@ Funciona com 19 agentes de programação via MCP, sem conta e sem enviar nada.
 > mecanismo, não um estudo de campo. Veja
 > [como foi medido](../../benchmarks/README.md).
 
-**MemoryWhale 0.44.0: Safe to Undo · 25 de dezembro de 2026.**
-A CLI, a interface web e o app desktop compartilham a versão de produto 0.44.0;
-o núcleo Rust reutilizável está na versão 0.14.2. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.44.0/docs/releases/0.44.0.md)
-para o guia de atualização. Ao abrir uma base, ela é migrada do schema 10 para o 18.
+**MemoryWhale 0.45.0: Find the Right Fix · 28 de dezembro de 2026.**
+A CLI, a interface web e o app desktop compartilham a versão de produto 0.45.0;
+o núcleo Rust reutilizável está na versão 0.15.0. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.45.0/docs/releases/0.45.0.md)
+para o guia de atualização. Assim como a versão 0.44.0, esta versão usa o esquema 18 do SQLite.
 
 **Memória de conhecimento, opcional.** `mw knowledge import` traz o que você já disse ao Claude Code, Codex, ChatGPT e Claude, e propõe afirmações para você aprovar. Consulte [memória de conhecimento](../../docs/reference/knowledge.md).
 

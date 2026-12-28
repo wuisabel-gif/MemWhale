@@ -1,0 +1,30 @@
+# Can a small local model use another client's memory?
+
+Run from the repository root with Python 3.10+ and matching `mw` and `mw-mcp` binaries on PATH. Override the binaries with `--mw PATH --mcp PATH` if needed.
+
+```sh
+python3 -m unittest discover -s benchmarks/agent_eval/transfer
+python3 benchmarks/agent_eval/transfer/transfer.py
+```
+
+The second command checks retrieval offline. For each of eight synthetic projects a simulated Claude client writes three notes through the actual MCP server. A simulated Rho client searches the same workspace. The script checks that pending notes stay hidden, approves the synthetic records with the CLI, then asks for the first sidebar page again. It uses the saved outdated note's ID with `mw memory stale` and checks that it disappears on the next search. Each task has its own temporary home, working directory and data store.
+
+For inference, start a local Ollama server with `qwen2.5:0.5b` already installed. The runner contacts loopback only. Use `--port` for another local port or `--model` with an exact installed local tag for a separate comparison run. The runner checks the local model list and never downloads models.
+
+```sh
+python3 benchmarks/agent_eval/transfer/transfer.py --ollama
+```
+
+The model answers each four-choice question in three conditions.
+
+| Condition | Context |
+|---|---|
+| Cold | No project notes |
+| Memory | Snippets from the first approved search, including a current convention, a retired value and an unrelated note |
+| Curated | Snippets from the search after retiring the outdated note in the store |
+
+The script rotates the condition order across tasks. Each answer letter is correct twice. The prompt format, seed, temperature and generation limit stay fixed. Missing answers stay missing. Unknown snippets stop the run. Only the exact uppercase letter scores after trimming whitespace. Generated text is never executed.
+
+Each JSON line records one task, followed by a summary of counts out of eight. Offline results track current-note retrieval before and after curation and how often the retired value appeared before curation. Inference adds raw answers, correctness, prompt characters, wall seconds per model call and Ollama's token counts when available. Time can include model startup. Retrieval, approval and retirement are outside that timer. The summary gives correct answers, invalid replies and choices matching the retired value for each condition. Matching that value can happen by chance, including in the cold condition.
+
+This is a small synthetic test of carrying a project convention across simulated client identities. It cannot establish performance on real debugging tasks or satisfy the separate [release evidence gate](../../release_gate/README.md).

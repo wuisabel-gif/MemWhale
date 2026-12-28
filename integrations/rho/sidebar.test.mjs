@@ -79,3 +79,26 @@ test('reject malformed MCP content before showing sidebar rows', async () => {
     assert.deepEqual(panel.state.items, [])
   }
 })
+
+test('reject malformed pages before expanding rows or requesting the next page', async () => {
+  for (const response of [
+    reply([{ id: 'valid' }, null]),
+    reply([{ id: 1 }]),
+    reply([{ id: '  ' }]),
+    reply([{ id: 'a' }], 0, 'false'),
+    reply(Array.from({ length: 11 }, (_, i) => ({ id: String(i) })))
+  ]) {
+    let calls = 0
+    const panel = createSidebar(() => {
+      calls++
+      return response
+    })
+    await panel.setProject('/demo')
+    assert.equal(panel.state.status, 'unavailable')
+    assert.deepEqual(panel.state.items, [])
+    panel.toggle('valid')
+    await panel.next()
+    assert.equal(panel.state.expanded, undefined)
+    assert.equal(calls, 1)
+  }
+})
