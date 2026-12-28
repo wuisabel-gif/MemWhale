@@ -9,7 +9,7 @@ python3 benchmarks/agent_eval/transfer/transfer.py
 
 The second command checks retrieval offline. For each of eight synthetic projects a simulated Claude client writes three notes through the actual MCP server. A simulated Rho client searches the same workspace. The script checks that pending notes stay hidden, approves the synthetic records with the CLI, then asks for the first sidebar page again. It uses the saved outdated note's ID with `mw memory stale` and checks that it disappears on the next search. Each task has its own temporary home, working directory and data store.
 
-For inference, start a local Ollama server with `qwen2.5:0.5b` already installed. The runner contacts loopback only. Use `--port` for another local port or `--model` with an exact installed local tag for a separate comparison run. The runner checks the local model list and never downloads models.
+For inference, start a local Ollama server with `qwen2.5:0.5b` already installed. The runner contacts loopback only. Use `--port` for another local port or `--model` to select a different installed local tag. The runner checks the local model list and never downloads models.
 
 ```sh
 python3 benchmarks/agent_eval/transfer/transfer.py --ollama
@@ -26,5 +26,20 @@ The model answers each four-choice question in three conditions.
 The script rotates the condition order across tasks. Each answer letter is correct twice. The prompt format, seed, temperature and generation limit stay fixed. Missing answers stay missing. Unknown snippets stop the run. Only the exact uppercase letter scores after trimming whitespace. Generated text is never executed.
 
 Each JSON line records one task, followed by a summary of counts out of eight. Offline results track current-note retrieval before and after curation and how often the retired value appeared before curation. Inference adds raw answers, correctness, prompt characters, wall seconds per model call and Ollama's token counts when available. Time can include model startup. Retrieval, approval and retirement are outside that timer. The summary gives correct answers, invalid replies and choices matching the retired value for each condition. Matching that value can happen by chance, including in the cold condition.
+
+## Compare against another local model
+
+For a paired comparison, specify two distinct tags already installed on your local Ollama server. Replace the example tags with yours.
+
+```sh
+python3 benchmarks/agent_eval/transfer/transfer.py --ollama \
+  --model qwen2.5:0.5b --compare-model qwen2.5:7b
+```
+
+The reference model receives the same cold prompt as the first model on every task. It never receives memory snippets. The runner groups the eight reference calls first to avoid repeated model loads. The three conditions for the first model rotate as usual, for 32 calls in total. The runner checks both tags before starting. An unavailable model stops the run.
+
+Read `reference` as the number of correct cold answers from the reference model. Each entry in `vs_reference` compares one condition of the first model against that same reference on the same eight questions. A win means only the first model answered correctly, a loss means only the reference did, and a tie means both were correct or both were wrong. An invalid answer counts as wrong.
+
+The `costs` entry sums input tokens, output tokens and wall seconds separately for each condition. A missing counter makes that total `null`. Different tokenizers can count the same text differently, and switching models can add load time. These measurements describe local inference work and do not estimate a bill.
 
 This is a small synthetic test of carrying a project convention across simulated client identities. It cannot establish performance on real debugging tasks or satisfy the separate [release evidence gate](../../release_gate/README.md).

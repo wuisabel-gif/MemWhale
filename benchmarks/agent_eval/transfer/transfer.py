@@ -1,5 +1,6 @@
 """Matched project-convention questions across two synthetic MCP clients."""
 import argparse
+from functools import partial
 from http.client import HTTPConnection
 import json
 import re
@@ -108,7 +109,7 @@ def verify_local_model(model, port):
         conn.close()
     for item in entries:
         if (model == item.get("name") and not item.get("remote_host")
-                and not item.get("remote_model") and not model.endswith((":cloud", "-cloud"))):
+                and not item.get("remote_model") and not model.lower().endswith((":cloud", "-cloud"))):
             return
     raise RuntimeError("Specify the exact tag of an installed local model")
 
@@ -131,11 +132,32 @@ def generate(text, port, model):
                 input_tokens=data.get("prompt_eval_count"), output_tokens=data.get("eval_count"))
 
 
-def run(binary, cli, inference=None, model=MODEL):
+def total_cost(rows, mode):
+    # A missing counter makes the total unknown, even if some calls reported it.
+    totals = {}
+    for metric in ("seconds", "input_tokens", "output_tokens"):
+        values = [row[mode].get(metric) for row in rows]
+        total = None if None in values else sum(values)
+        totals[metric] = round(total, 3) if metric == "seconds" and total is not None else total
+    return totals
+
+
+def compare(rows, mode):
+    counts = dict(wins=0, ties=0, losses=0)
+    for row in rows:
+        candidate, reference = row[mode]["correct"], row["reference"]["correct"]
+        outcome = "ties" if candidate == reference else "wins" if candidate else "losses"
+        counts[outcome] += 1
+    return counts
+
+
+def run(binary, cli, inference=None, model=MODEL, *, reference=None, compare_model=None):
     summary = dict(tasks=len(TASKS), retrieved=0, retired_visible=0, curated_retrieved=0)
-    scores = dict.fromkeys(MODES, 0)
-    invalid = dict.fromkeys(MODES, 0)
-    retired_choices = dict.fromkeys(MODES, 0)
+    modes = MODES + ("reference",) if reference else MODES
+    # Keep the second model in a separate pass. Reloading both on every
+    # question can exhaust memory on small machines and distort timings.
+    baseline = [reference(prompt(task, [])) for task in TASKS] if reference else []
+    rows = []
     with tempfile.TemporaryDirectory() as temp:
         for index, task in enumerate(TASKS):
             root = Path(temp).resolve() / task[0]
@@ -144,40 +166,63 @@ def run(binary, cli, inference=None, model=MODEL):
             for key in ("retrieved", "curated_retrieved", "retired_visible"):
                 summary[key] += row[key]
             if inference:
-                notes = dict(cold=[], memory=row["snippets"], curated=row["curated_snippets"])
+                notes = dict(cold=[], memory=row["snippets"], curated=row["curated_snippets"],
+                             reference=[])
                 start = index % len(MODES)
-                for mode in MODES[start:] + MODES[:start]:
+                for mode in MODES[start:] + MODES[:start] + modes[len(MODES):]:
                     text = prompt(task, notes[mode])
-                    result = inference(text)
+                    result = baseline[index] if mode == "reference" else inference(text)
                     answer = result["answer"]
                     correct = answer == LETTERS[task[3]]
                     retired = answer == LETTERS[(task[3] + 1) % 4]
                     valid = len(answer) == 1 and answer in LETTERS
                     row[mode] = dict(result, chars=len(text), correct=correct,
                                      retired_choice=retired, invalid=not valid)
-                    scores[mode] += correct
-                    retired_choices[mode] += retired
-                    invalid[mode] += not valid
+                rows.append(row)
             print(json.dumps(row), flush=True)
     if inference:
-        summary.update(model=model, retired_choices=retired_choices, invalid=invalid, **scores)
+        def counts(key):
+            return {mode: sum(row[mode][key] for row in rows) for mode in modes}
+
+        summary.update(model=model, retired_choices=counts("retired_choice"),
+                       invalid=counts("invalid"), **counts("correct"))
+        summary["costs"] = {mode: total_cost(rows, mode) for mode in modes}
+        if reference:
+            summary["compare_model"] = compare_model
+            summary["vs_reference"] = {mode: compare(rows, mode) for mode in MODES}
     print(json.dumps(summary))
     return summary
 
 
-if __name__ == "__main__":
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--mw", default="mw")
     parser.add_argument("--mcp", default="mw-mcp")
     parser.add_argument("--ollama", action="store_true", help="run inference on local synthetic prompts")
-    parser.add_argument("--model", default=MODEL, help="exact local Ollama model tag")
+    parser.add_argument("--model", help=f"exact local Ollama model tag (default {MODEL})")
+    parser.add_argument("--compare-model", help="second local model to answer without memory")
     parser.add_argument("--port", type=int, default=11434)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
+    if args.compare_model is not None:
+        if not args.ollama or not args.model or not args.compare_model:
+            parser.error("--compare-model requires --ollama and explicit tags for both models")
+        if args.compare_model == args.model:
+            parser.error("Specify two different model tags")
     path = shutil.which(args.mcp)
     cli = shutil.which(args.mw)
     if not path or not cli:
         parser.error("Supply --mw and --mcp with the paths to mw and mw-mcp")
+    model = args.model or MODEL
+    inference = reference = None
     if args.ollama:
-        verify_local_model(args.model, args.port)
-    run(str(Path(path).absolute()), str(Path(cli).absolute()),
-        (lambda text: generate(text, args.port, args.model)) if args.ollama else None, args.model)
+        verify_local_model(model, args.port)
+        inference = partial(generate, port=args.port, model=model)
+        if args.compare_model:
+            verify_local_model(args.compare_model, args.port)
+            reference = partial(generate, port=args.port, model=args.compare_model)
+    return run(str(Path(path).absolute()), str(Path(cli).absolute()), inference, model,
+               reference=reference, compare_model=args.compare_model)
+
+
+if __name__ == "__main__":
+    main()
