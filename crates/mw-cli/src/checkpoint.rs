@@ -11,7 +11,7 @@ use std::{
 };
 
 const USAGE: &str =
-    "mw checkpoint create NAME | list [--json] | compare NAME | inspect NAME | restore NAME --yes | delete NAME --yes";
+    "mw checkpoint create NAME | list [--json] | verify | compare NAME | inspect NAME | restore NAME --yes | delete NAME --yes";
 
 fn path(dir: &Path, name: &str) -> Result<PathBuf, String> {
     if name.is_empty()
@@ -189,6 +189,32 @@ fn changes(live: &Connection, saved: &Connection, table: &str) -> rusqlite::Resu
     ))
 }
 
+fn checkpoint_names(dir: &Path) -> Result<Vec<String>, String> {
+    if !dir.try_exists().map_err(|e| e.to_string())? {
+        return Ok(Vec::new());
+    }
+    let mut names = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|e| e.to_string())? {
+        let file = entry.map_err(|e| e.to_string())?.path();
+        if let Some(name) = file
+            .file_name()
+            .and_then(|n| n.to_str())
+            .and_then(|n| n.strip_suffix(".sqlite3"))
+        {
+            if path(dir, name).is_ok()
+                && file
+                    .symlink_metadata()
+                    .map_err(|e| e.to_string())?
+                    .is_file()
+            {
+                names.push(name.to_owned());
+            }
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
 pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
     let dir = db.with_file_name("checkpoints");
     let args: Vec<_> = args.iter().map(String::as_str).collect();
@@ -208,32 +234,31 @@ pub fn run(db: &Path, args: &[String]) -> Result<(), String> {
         }
         ["list"] | ["list", "--json"] => {
             let json = args.len() == 2;
-            if !dir.try_exists().map_err(|e| e.to_string())? {
-                if json {
-                    println!("[]");
-                }
-                return Ok(());
-            }
-            let mut names = Vec::new();
-            for entry in fs::read_dir(&dir).map_err(|e| e.to_string())? {
-                let file = entry.map_err(|e| e.to_string())?.path();
-                if let Some(name) = file
-                    .file_name()
-                    .and_then(|n| n.to_str())
-                    .and_then(|n| n.strip_suffix(".sqlite3"))
-                {
-                    if file.is_file() && !file.is_symlink() && path(&dir, name).is_ok() {
-                        names.push(name.to_owned());
-                    }
-                }
-            }
-            names.sort();
+            let names = checkpoint_names(&dir)?;
             if json {
                 println!("{}", serde_json::json!(names));
                 return Ok(());
             }
             for name in names {
                 println!("{name}");
+            }
+        }
+        ["verify"] => {
+            let names = checkpoint_names(&dir)?;
+            if names.is_empty() {
+                return Err("no checkpoints to verify".into());
+            }
+            let mut failed = 0;
+            for name in &names {
+                if verified(&path(&dir, name)?).is_ok() {
+                    println!("{name}: ok");
+                } else {
+                    failed += 1;
+                    println!("{name}: failed");
+                }
+            }
+            if failed > 0 {
+                return Err(format!("{failed} of {} checkpoints failed verification. Run mw checkpoint inspect NAME for details.", names.len()));
             }
         }
         ["compare", name] => {
