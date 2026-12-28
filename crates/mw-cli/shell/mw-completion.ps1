@@ -61,7 +61,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
         }
     } elseif ($before.Count -eq 2) {
         $choices = switch ($before[1].Extent.Text) {
-            'checkpoint' { 'create', 'list', 'inspect', 'compare', 'restore', 'delete' }
+            'checkpoint' { 'create', 'list', 'inspect', 'verify', 'compare', 'restore', 'delete' }
             'health'    { '--json' }
             'onboard'   { '--json' }
             'preview'   { 'get_context', 'recent_errors', 'search_memory', 'similar_failures', 'stats' }
