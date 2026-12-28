@@ -253,7 +253,7 @@ mw import <bundle|sqlite>             # merge another machine's export
 mw import --shell-history [FILE]      # add your shell history, so a new store has something to search
 mw push <ssh-host>                    # send this machine's memory to another (scp + remote import)
 mw pull <ssh-host> [path]             # the reverse: copy another machine's memory here and merge it
-mw checkpoint create NAME | list | inspect NAME | restore NAME --yes
+mw checkpoint create NAME | list [--json] | inspect NAME | verify | compare NAME | restore NAME --yes | delete NAME --yes
 mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
 mw global on|off|status               # auto-record every new terminal (Windows: every PowerShell command)
 ```
@@ -854,6 +854,7 @@ Before a large import, save the current database and check the copy.
 mw checkpoint create before-import
 mw checkpoint list
 mw checkpoint list --json  # sorted array of names, [] for an empty store
+mw checkpoint verify  # check every listed copy
 mw checkpoint inspect before-import
 mw checkpoint inspect before-import --json  # name, schema, bytes and integrity on success
 mw checkpoint compare before-import  # read-only restore impact
@@ -863,6 +864,12 @@ mw checkpoint restore before-import --yes
 
 If inspection fails, the command exits nonzero and writes the error to stderr.
 The JSON output omits paths and stored rows.
+
+Run `mw checkpoint verify` to check the schema and SQLite integrity of each
+listed checkpoint in name order. It prints only names and pass/fail results,
+continues after a failed check, and exits nonzero if any copy fails or none
+are available. Use `mw checkpoint inspect NAME` to diagnose a failure.
+Verification does not restore data or establish who created a file.
 
 Delete one named copy permanently with `mw checkpoint delete before-import --yes`.
 Omitting `--yes` leaves the file intact. The live store is unchanged.
