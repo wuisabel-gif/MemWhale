@@ -253,7 +253,7 @@ mw import <bundle|sqlite>             # merge another machine's export
 mw import --shell-history [FILE]      # add your shell history, so a new store has something to search
 mw push <ssh-host>                    # send this machine's memory to another (scp + remote import)
 mw pull <ssh-host> [path]             # the reverse: copy another machine's memory here and merge it
-mw checkpoint create NAME | list [--json] | inspect NAME | verify | compare NAME | restore NAME --yes | delete NAME --yes
+mw checkpoint create NAME | list [--json] | inspect NAME [--json] | verify | compare NAME | restore NAME --yes | delete NAME --yes
 mw snapshot <file>                    # write a clean copy of this store, safe to take while it is in use
 mw global on|off|status               # auto-record every new terminal (Windows: every PowerShell command)
 ```
