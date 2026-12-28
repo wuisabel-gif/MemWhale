@@ -549,7 +549,7 @@ fn print_help() {
          mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
          mw push <ssh-host> [project:NAME] [--dry-run]  send this machine's memory to a teammate (scp + remote mw import)\n\
          mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
-         mw checkpoint <action>   create, list, inspect or restore named local database copies\n\
+         mw checkpoint <action>   create, list, inspect, verify, compare, restore or delete local database copies\n\
          mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
          mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
          mw search --on <ssh-host> <text>  run the search on another machine over SSH and show its results; nothing is copied\n\

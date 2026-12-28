@@ -153,7 +153,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       ;;
     checkpoint)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "create list inspect compare restore delete" -- "$cur") )
+        COMPREPLY=( $(compgen -W "create list inspect verify compare restore delete" -- "$cur") )
       fi
       ;;
     github)
