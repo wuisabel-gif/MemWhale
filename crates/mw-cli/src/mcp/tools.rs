@@ -145,28 +145,7 @@ pub(super) fn call_tool_scoped(
             let limit = recent_errors_limit(args)?;
             recent_errors(limit, project_path.as_deref())
         }
-        "search_memory" => {
-            let q = args
-                .get("query")
-                .and_then(Value::as_str)
-                .ok_or_else(|| "search_memory needs a 'query'".to_string())?;
-            search_memory(
-                q,
-                scope_arg(args, "project"),
-                project_path.as_deref(),
-                scope_arg(args, "machine"),
-                agent_arg(args)?,
-                args.get("explain")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-                mode_arg(args)?,
-                ranking_arg(args)?,
-                sidebar_page(args)?,
-                args.get("use_feedback")
-                    .and_then(Value::as_bool)
-                    .unwrap_or(false),
-            )
-        }
+        "search_memory" => search_memory(args, project_path.as_deref(), None),
         "get_context" => match args.get("view") {
             None | Some(Value::Null) => {
                 let project = args.get("project").and_then(Value::as_str);
@@ -548,23 +527,91 @@ fn note_provenance(conn: &Connection, id: i64) -> Option<String> {
     .ok()
 }
 
-/// Rank all memories (commands, sessions, notes, …) for the query via the
-/// explainable engine — the same loader + scorer the CLI and desktop use.
-/// "now" is supplied by this caller so ranking is deterministic in tests.
-#[allow(clippy::too_many_arguments)] // distinct, flat search parameters
+/// Local diagnostics only. Neither the payload nor the MCP schema includes these.
+#[derive(Default)]
+pub struct SearchReview {
+    pub possible_home_path: bool,
+    pub possible_conflict: bool,
+}
+
+/// Inspect one existing store without initializing or migrating it. The active
+/// workspace is mandatory even if a sidebar request specifies a project path.
+pub fn review_search(args: &Value) -> Result<(String, SearchReview), String> {
+    if !args.is_object() {
+        return Err("tool arguments must be a JSON object".into());
+    }
+    for field in ["project", "machine"] {
+        if args.get(field).is_some() && scope_arg(args, field).is_none() {
+            return Err(format!("{field} must be a non-empty string"));
+        }
+    }
+    let here = std::env::current_dir().map_err(|e| format!("workspace unavailable: {e}"))?;
+    let workspace = super::scope::ScopeContext::resolved(here);
+    let path = resolved_project_path(args, &workspace)?.ok_or("workspace unavailable")?;
+    let mut review = SearchReview::default();
+    let text = search_memory(args, Some(&path), Some(&mut review))?;
+    // Check the exact rendered output, including JSON-escaped backslashes.
+    review.possible_home_path = regex::Regex::new(r"(?i)(/users/|/home/|~/|[a-z]:\\+users\\+)")
+        .expect("valid home directory pattern")
+        .is_match(&text);
+    Ok((text, review))
+}
+
+/// Reuse the contradiction heuristic on only the displayed note excerpts.
+/// Another page, hidden details and truncated lines cannot influence a warning.
+fn conflicting_snippets(hits: &[memorywhale_core::ScoredMemory], page: Option<usize>) -> bool {
+    let (start, limit) = page.map_or((0, hits.len()), |n| (n * PAGE_SIZE, PAGE_SIZE));
+    let mut notes = Vec::new();
+    for hit in hits.iter().skip(start).take(limit) {
+        if memorywhale_core::sqlite::decode_id(hit.memory.id).0
+            != memorywhale_core::sqlite::Source::Note
+        {
+            continue;
+        }
+        let note = memorywhale_core::Memory {
+            text: hit_snippet(&hit.memory.text),
+            ..hit.memory.clone()
+        };
+        if notes
+            .iter()
+            .any(|prev| memorywhale_core::contradiction::inspect(prev, &note).is_some())
+        {
+            return true;
+        }
+        notes.push(note);
+    }
+    false
+}
+
+/// One request parser, ranker and renderer for real MCP calls and local review.
 fn search_memory(
-    query: &str,
-    project: Option<&str>,
+    args: &Value,
     project_path: Option<&std::path::Path>,
-    machine: Option<&str>,
-    agent: Option<String>,
-    explain: bool,
-    mode: Option<crate::SearchMode>,
-    ranking: memorywhale_core::Ranking,
-    sidebar_page: Option<usize>,
-    use_feedback: bool,
+    review: Option<&mut SearchReview>,
 ) -> Result<String, String> {
-    let conn = open()?;
+    let query = args
+        .get("query")
+        .and_then(Value::as_str)
+        .ok_or_else(|| "search_memory needs a 'query'".to_string())?;
+    let project = scope_arg(args, "project");
+    let machine = scope_arg(args, "machine");
+    let agent = agent_arg(args)?;
+    let explain = args
+        .get("explain")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let mode = mode_arg(args)?;
+    let ranking = ranking_arg(args)?;
+    let sidebar_page = sidebar_page(args)?;
+    let use_feedback = args
+        .get("use_feedback")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+    let conn = if review.is_some() {
+        crate::storage::open_read_only_snapshot(&crate::database_path()?)?
+    } else {
+        open()?
+    };
     let now = Utc::now();
     // Unscoped (no project/machine) leaves the memory set untouched.
     let mems = crate::scope_memories(
@@ -605,6 +652,9 @@ fn search_memory(
     } else {
         std::collections::HashMap::new()
     };
+    if let Some(review) = review {
+        review.possible_conflict = conflicting_snippets(&hits, sidebar_page);
+    }
     if let Some(page) = sidebar_page {
         return Ok(render_sidebar(&hits, page));
     }

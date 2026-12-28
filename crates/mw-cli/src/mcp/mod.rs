@@ -10,6 +10,8 @@ mod prompts;
 pub mod scope;
 mod tools;
 
+pub use tools::{review_search, SearchReview};
+
 use serde_json::{json, Value};
 use std::io::{BufRead, Write};
 use tools::{call_tool, call_tool_scoped, is_known_tool, tool_defs, Caller, TOOL_NAMES};

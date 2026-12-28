@@ -1338,6 +1338,47 @@ pre {
   font-size: 15px;
 }
 
+.lesson-inbox {
+  justify-content: space-between;
+  margin-top: 24px;
+}
+
+.lesson-inbox h2 { margin: 0; }
+
+.lesson-title {
+  display: flex;
+  gap: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 8px;
+}
+
+.lesson-foot,
+.lesson-actions {
+  flex-wrap: wrap;
+}
+
+.lesson-confirm {
+  padding-top: 14px;
+  margin-top: 14px;
+  border-top: 1px solid var(--line-2);
+}
+
+.lesson-evidence {
+  margin-top: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+
+.lesson-evidence summary {
+  color: var(--teal);
+  cursor: pointer;
+  font-weight: 700;
+}
+
+.lesson-evidence p { margin: 6px 0; }
+.lesson { min-width: 0; overflow-wrap: anywhere; }
+
 .lesson-actions {
   display: flex;
   align-items: center;
