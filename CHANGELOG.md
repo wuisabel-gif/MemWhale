@@ -3,6 +3,11 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## 0.45.0 (unreleased)
+
+- Search can use project, session and command outcome hints to rank matching memories. These hints stay local and respect the existing search scope.
+- With embeddings enabled, search combines BM25 and cosine similarity so exact identifiers still count. See the [hybrid retrieval benchmark](benchmarks/HYBRID.md).
+
 ## [0.44.0] — Safe to Undo — December 25, 2026
 
 Product `0.44.0`; `memorywhale-core` `0.14.2`; SQLite schema `18`.

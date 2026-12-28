@@ -15,7 +15,7 @@ use rusqlite::Connection;
 
 #[cfg(feature = "embeddings")]
 use crate::embed::Embedder;
-use crate::scorer::score_with_lexical;
+use crate::scorer::score_with_context;
 use crate::{Memory, Query, ScoredMemory, Weights};
 
 /// Query an in-memory SQLite FTS5 index and return a per-id keyword relevance
@@ -263,11 +263,12 @@ pub const SEMANTIC_MATCH_FLOOR: f32 = 0.5;
 ///
 /// Without the `embeddings` feature this is the lexical/BM25 engine, end of
 /// story. With the feature, an `Embedder` can be attached via `with_embedder`
-/// and similarity becomes semantic (cosine over embeddings), falling back to
+/// to combine cosine similarity with BM25, falling back to
 /// lexical when a memory or query isn't embedded.
 pub struct BuiltinEngine {
     pub memories: Vec<Memory>,
     pub weights: Weights,
+    context: crate::context::ContextIndex,
     #[cfg(feature = "embeddings")]
     embedder: Option<Arc<dyn Embedder>>,
 }
@@ -277,9 +278,17 @@ impl BuiltinEngine {
         Self {
             memories,
             weights: Weights::default(),
+            context: Default::default(),
             #[cfg(feature = "embeddings")]
             embedder: None,
         }
+    }
+
+    /// Index local metadata after applying the caller's scope and filters.
+    /// Rebuild the engine when switching stores or replacing the corpus.
+    pub fn with_store_context(mut self, db: &Connection) -> Self {
+        self.context = crate::context::ContextIndex::build(db, &self.memories);
+        self
     }
 
     pub fn with_weights(mut self, weights: Weights) -> Self {
@@ -319,23 +328,47 @@ impl BuiltinEngine {
 
     /// Every memory scored for `query`, best first. `qe` is the query's
     /// embedding when the semantic path is on.
-    fn ranked(&self, query: &Query, qe: Option<&[f32]>) -> Vec<ScoredMemory> {
-        // Keyword relevance from FTS5 BM25 — only when we're not on the semantic
-        // (embedding) path, which supersedes it.
-        let sims = if qe.is_none() {
-            bm25_similarities(&self.memories, &query.text)
-        } else {
-            HashMap::new()
-        };
-        let mut scored: Vec<ScoredMemory> = self
-            .memories
-            .iter()
-            .map(|m| score_with_lexical(m, query, &self.weights, qe, sims.get(&m.id).copied()))
-            .collect();
+    fn ranked(&self, query: &Query, qe: Option<&[f32]>, matches_only: bool) -> Vec<ScoredMemory> {
+        let sims = bm25_similarities(&self.memories, &query.text);
+        let context = self.context.matches(&query.text);
+        let mut scored = Vec::new();
+        for memory in &self.memories {
+            let lexical = sims.get(&memory.id).copied();
+            let hit = score_with_context(
+                memory,
+                query,
+                &self.weights,
+                qe,
+                lexical,
+                context.contains(&memory.id),
+            );
+            // The floor applies only to semantic-only hits. A contextual boost
+            // never changes content eligibility.
+            let semantic_only = qe.is_some() && memory.embedding.is_some() && lexical.is_none();
+            let floor = if semantic_only {
+                SEMANTIC_MATCH_FLOOR
+            } else {
+                0.0
+            };
+            if !matches_only || content_match(&hit, floor) {
+                scored.push(hit);
+            }
+        }
         scored.sort_by(|a, b| {
             b.score
                 .partial_cmp(&a.score)
                 .unwrap_or(std::cmp::Ordering::Equal)
+                // Identical vectors can saturate similarity even when just
+                // one command contains the requested error code.
+                .then_with(|| {
+                    if qe.is_some() {
+                        sims.get(&b.memory.id)
+                            .partial_cmp(&sims.get(&a.memory.id))
+                            .unwrap_or(std::cmp::Ordering::Equal)
+                    } else {
+                        std::cmp::Ordering::Equal
+                    }
+                })
         });
         scored
     }
@@ -352,43 +385,35 @@ impl MemoryEngine for BuiltinEngine {
 
     fn retrieve(&self, query: &Query, k: usize) -> Vec<ScoredMemory> {
         let qe = self.query_embedding(query);
-        let mut scored = self.ranked(query, qe.as_deref());
+        let mut scored = self.ranked(query, qe.as_deref(), false);
         scored.truncate(k);
         scored
     }
 
-    /// As the default, but a row scored by embeddings needs a cosine above
+    /// As the default, but a semantic-only match needs a cosine above
     /// [`SEMANTIC_MATCH_FLOOR`]; keyword-scored rows still need any match.
     fn retrieve_matches(&self, query: &Query, k: usize) -> Vec<ScoredMemory> {
         if query.text.trim().is_empty() {
             return self.retrieve(query, k);
         }
         let qe = self.query_embedding(query);
-        let mut hits = self.ranked(query, qe.as_deref());
-        hits.retain(|hit| {
-            let semantic = qe.is_some() && hit.memory.embedding.is_some();
-            content_match(hit, if semantic { SEMANTIC_MATCH_FLOOR } else { 0.0 })
-        });
+        let mut hits = self.ranked(query, qe.as_deref(), true);
         hits.truncate(k);
         hits
     }
 
     fn explain(&self, id: i64, query: &Query) -> Option<ScoredMemory> {
         let qe = self.query_embedding(query);
-        let sims = if qe.is_none() {
-            bm25_similarities(&self.memories, &query.text)
-        } else {
-            HashMap::new()
-        };
-        self.memories.iter().find(|m| m.id == id).map(|m| {
-            score_with_lexical(
-                m,
-                query,
-                &self.weights,
-                qe.as_deref(),
-                sims.get(&m.id).copied(),
-            )
-        })
+        let memory = self.memories.iter().find(|m| m.id == id)?;
+        let sims = bm25_similarities(&self.memories, &query.text);
+        Some(score_with_context(
+            memory,
+            query,
+            &self.weights,
+            qe.as_deref(),
+            sims.get(&id).copied(),
+            self.context.matches(&query.text).contains(&id),
+        ))
     }
 }
 

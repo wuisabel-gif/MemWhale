@@ -182,6 +182,11 @@ mw list                               # list recorded sessions
 mw timeline --project demo             # read-only chronological project events
 mw timeline --project demo --after 2026-01-01 --before 2026-02-01 --type command --limit 50
 mw show 1                             # print the full transcript of a session
+# Ranking hints favor matching projects, sessions or outcomes without filtering.
+# Hints alone cannot qualify a result. Embeddings, when enabled, complement BM25.
+mw search "fetch project:atlas"
+mw search "deploy exit:28"            # also accepts failed, passed or exit:0
+mw search "compile session:42"
 mw search "linker error"              # search commands, output, notes, transcripts
 mw search docker after:2026-01-01 tag:infra   # filter results: tag:X, source:command|session|note|document|conversation, agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal, before:/after:YYYY-MM-DD, limit:N
 mw search "build" --mode lessons       # explicit view: evidence, lessons, recipes, or failures

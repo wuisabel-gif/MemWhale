@@ -148,7 +148,7 @@ impl App {
         // cannot be hidden behind MAX_RESULTS higher-ranked other agents.
         let filtered = crate::filter_memories(self.engine.memories.clone(), &filters);
         let q = Query::new(&search_text, self.now);
-        let engine = BuiltinEngine::new(filtered);
+        let engine = BuiltinEngine::new(filtered).with_store_context(&self.conn);
         let mut hits = engine.retrieve_matches(&q, MAX_RESULTS);
         let terms: Vec<String> = search_text
             .to_lowercase()

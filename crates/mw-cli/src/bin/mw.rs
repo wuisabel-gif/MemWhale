@@ -5187,7 +5187,7 @@ fn search_memory(args: &[String]) -> Result<(), String> {
     };
     // Inline tag:/source:/before:/after: filters narrow the set before ranking.
     let mems = memorywhale_cli::filter_memories(mems, &filters);
-    let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
+    let engine = memorywhale_core::engine::BuiltinEngine::new(mems).with_store_context(&conn);
     let mut q = memorywhale_core::Query::new(&query, now);
     if let Some(ranking) = ranking {
         q = q.with_ranking(ranking);
@@ -6120,7 +6120,7 @@ fn explain_cmd(args: &[String]) -> Result<(), String> {
         scope.cutoff(now),
     )
     .map_err(|e| format!("failed to apply memory scope: {e}"))?;
-    let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
+    let engine = memorywhale_core::engine::BuiltinEngine::new(mems).with_store_context(&conn);
     let mut q = memorywhale_core::Query::new(&query_text, now);
     let tags = scope.task_tags();
     if !tags.is_empty() {
