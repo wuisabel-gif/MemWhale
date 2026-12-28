@@ -110,9 +110,17 @@ fn main() -> anyhow::Result<()> {
             inputs.insert(text.to_owned(), source.embed(text)?);
         }
     }
-    let vectors = Arc::new(Frozen(inputs));
     let lexical = BuiltinEngine::new(memories.clone());
     let context = BuiltinEngine::new(memories.clone()).with_store_context(&db);
+    // Context-aware engines embed only content, never explicit local hints.
+    for (text, _) in cases {
+        let query = Query::new(text, now);
+        let content = context.content_query(&query);
+        if !content.text.is_empty() && !inputs.contains_key(&content.text) {
+            inputs.insert(content.text.clone(), source.embed(&content.text)?);
+        }
+    }
+    let vectors = Arc::new(Frozen(inputs));
     let hybrid = BuiltinEngine::new(memories.clone()).with_embedder(vectors.clone())?;
     let combined = BuiltinEngine::new(memories)
         .with_store_context(&db)

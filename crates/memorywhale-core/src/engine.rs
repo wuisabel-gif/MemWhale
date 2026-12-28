@@ -7,6 +7,7 @@
 //! an optional, swappable backend rather than a hard dependency. Callers never
 //! change.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
 use std::sync::{Arc, Condvar, Mutex, OnceLock};
@@ -265,10 +266,11 @@ pub const SEMANTIC_MATCH_FLOOR: f32 = 0.5;
 /// story. With the feature, an `Embedder` can be attached via `with_embedder`
 /// to combine cosine similarity with BM25, falling back to
 /// lexical when a memory or query isn't embedded.
+#[derive(Clone)]
 pub struct BuiltinEngine {
     pub memories: Vec<Memory>,
     pub weights: Weights,
-    context: crate::context::ContextIndex,
+    context: Option<Arc<crate::context::ContextIndex>>,
     #[cfg(feature = "embeddings")]
     embedder: Option<Arc<dyn Embedder>>,
 }
@@ -278,7 +280,7 @@ impl BuiltinEngine {
         Self {
             memories,
             weights: Weights::default(),
-            context: Default::default(),
+            context: None,
             #[cfg(feature = "embeddings")]
             embedder: None,
         }
@@ -287,8 +289,30 @@ impl BuiltinEngine {
     /// Index local metadata after applying the caller's scope and filters.
     /// Rebuild the engine when switching stores or replacing the corpus.
     pub fn with_store_context(mut self, db: &Connection) -> Self {
-        self.context = crate::context::ContextIndex::build(db, &self.memories);
+        self.context = Some(Arc::new(crate::context::ContextIndex::build(
+            db,
+            &self.memories,
+        )));
         self
+    }
+
+    /// Text and settings used for content matching and query embeddings.
+    /// Engines with store context reserve explicit project, session and exit
+    /// hints for local ranking, even if no record matches the specified hint.
+    pub fn content_query<'q>(&self, query: &'q Query) -> Cow<'q, Query> {
+        if self.context.is_none() || !query.text.split_whitespace().any(crate::context::is_hint) {
+            return Cow::Borrowed(query);
+        }
+        let text = query
+            .text
+            .split_whitespace()
+            .filter(|word| !crate::context::is_hint(word))
+            .collect::<Vec<_>>()
+            .join(" ");
+        Cow::Owned(Query {
+            text,
+            ..query.clone()
+        })
     }
 
     pub fn with_weights(mut self, weights: Weights) -> Self {
@@ -315,6 +339,9 @@ impl BuiltinEngine {
     /// Embed the query text if an embedder is attached (best-effort).
     #[cfg(feature = "embeddings")]
     fn query_embedding(&self, query: &Query) -> Option<Vec<f32>> {
+        if self.context.is_some() && query.text.trim().is_empty() {
+            return None;
+        }
         self.embedder
             .as_ref()
             .and_then(|e| e.embed(&query.text).ok())
@@ -326,19 +353,28 @@ impl BuiltinEngine {
         None
     }
 
-    /// Every memory scored for `query`, best first. `qe` is the query's
-    /// embedding when the semantic path is on.
-    fn ranked(&self, query: &Query, qe: Option<&[f32]>, matches_only: bool) -> Vec<ScoredMemory> {
+    /// Every memory scored for `query`, best first.
+    fn ranked(&self, original: &Query, matches_only: bool) -> Vec<ScoredMemory> {
+        let query = self.content_query(original);
+        // A hint-only search is distinct from a deliberately empty browse.
+        if matches_only && query.text.is_empty() {
+            return Vec::new();
+        }
+        let qe = self.query_embedding(&query);
         let sims = bm25_similarities(&self.memories, &query.text);
-        let context = self.context.matches(&query.text);
+        let context = self
+            .context
+            .as_ref()
+            .map(|index| index.matches(&original.text))
+            .unwrap_or_default();
         let mut scored = Vec::new();
         for memory in &self.memories {
             let lexical = sims.get(&memory.id).copied();
             let hit = score_with_context(
                 memory,
-                query,
+                &query,
                 &self.weights,
-                qe,
+                qe.as_deref(),
                 lexical,
                 context.contains(&memory.id),
             );
@@ -384,8 +420,7 @@ impl MemoryEngine for BuiltinEngine {
     }
 
     fn retrieve(&self, query: &Query, k: usize) -> Vec<ScoredMemory> {
-        let qe = self.query_embedding(query);
-        let mut scored = self.ranked(query, qe.as_deref(), false);
+        let mut scored = self.ranked(query, false);
         scored.truncate(k);
         scored
     }
@@ -396,23 +431,25 @@ impl MemoryEngine for BuiltinEngine {
         if query.text.trim().is_empty() {
             return self.retrieve(query, k);
         }
-        let qe = self.query_embedding(query);
-        let mut hits = self.ranked(query, qe.as_deref(), true);
+        let mut hits = self.ranked(query, true);
         hits.truncate(k);
         hits
     }
 
-    fn explain(&self, id: i64, query: &Query) -> Option<ScoredMemory> {
-        let qe = self.query_embedding(query);
+    fn explain(&self, id: i64, original: &Query) -> Option<ScoredMemory> {
         let memory = self.memories.iter().find(|m| m.id == id)?;
+        let query = self.content_query(original);
+        let qe = self.query_embedding(&query);
         let sims = bm25_similarities(&self.memories, &query.text);
         Some(score_with_context(
             memory,
-            query,
+            &query,
             &self.weights,
             qe.as_deref(),
             sims.get(&id).copied(),
-            self.context.matches(&query.text).contains(&id),
+            self.context
+                .as_ref()
+                .is_some_and(|index| index.matches(&original.text).contains(&id)),
         ))
     }
 }

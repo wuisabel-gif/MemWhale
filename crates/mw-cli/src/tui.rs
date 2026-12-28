@@ -56,7 +56,7 @@ struct App {
 impl App {
     fn new(engine: BuiltinEngine, conn: Connection, pick: bool) -> Self {
         let mut app = App {
-            engine,
+            engine: engine.with_store_context(&conn),
             conn,
             now: Utc::now(),
             query: String::new(),
@@ -146,9 +146,11 @@ impl App {
         };
         // Apply metadata filters before ranking/truncating so an agent match
         // cannot be hidden behind MAX_RESULTS higher-ranked other agents.
-        let filtered = crate::filter_memories(self.engine.memories.clone(), &filters);
+        // Reuse the immutable context index across keystrokes. Only the
+        // filtered rows below are candidates for scoring.
+        let mut engine = self.engine.clone();
+        engine.memories = crate::filter_memories(engine.memories, &filters);
         let q = Query::new(&search_text, self.now);
-        let engine = BuiltinEngine::new(filtered).with_store_context(&self.conn);
         let mut hits = engine.retrieve_matches(&q, MAX_RESULTS);
         let terms: Vec<String> = search_text
             .to_lowercase()

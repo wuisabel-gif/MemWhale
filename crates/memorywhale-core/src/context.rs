@@ -1,11 +1,22 @@
 //! Local search hints for records already admitted by the caller's filters.
-//! Never modify the text, embedding input, tags or returned memory.
+//! Keep metadata out of memory text, embeddings, tags and returned records.
 use crate::{
     sqlite::{decode_id, Source},
     Memory,
 };
 use rusqlite::Connection;
 use std::collections::{HashMap, HashSet};
+
+/// Only explicit hints are removed. Bare project names and outcome words
+/// such as "failed" can be ordinary search terms in their own right.
+pub(crate) fn is_hint(word: &str) -> bool {
+    let Some((name, value)) = word.trim_matches(['.', ',', '?', '!']).split_once(':') else {
+        return false;
+    };
+    (name.eq_ignore_ascii_case("project") && !value.is_empty())
+        || ((name.eq_ignore_ascii_case("exit") || name.eq_ignore_ascii_case("session"))
+            && value.parse::<i64>().is_ok())
+}
 
 #[derive(Default)]
 pub(crate) struct ContextIndex(HashMap<String, Vec<i64>>);

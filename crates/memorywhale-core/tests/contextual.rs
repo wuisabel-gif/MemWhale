@@ -65,6 +65,32 @@ fn project_session_and_failure_break_ties_without_changing_the_record() {
 }
 
 #[test]
+fn hints_never_match_tags_or_body_words_on_their_own() {
+    let db = store();
+    let engine = BuiltinEngine::new(load_memories(&db).unwrap());
+    // Without store context, session:20 retains the original lexical behavior.
+    assert!(!engine.retrieve_matches(&query("session:20"), 10).is_empty());
+    let engine = engine.with_store_context(&db);
+    assert!(!engine.retrieve_matches(&query("  "), 10).is_empty());
+    for text in [
+        "volcano session:20",
+        "session:20",
+        "session:999 volcano",
+        "project:migration volcano",
+        "project:south exit:28 SESSION:20!",
+    ] {
+        assert!(
+            engine.retrieve_matches(&query(text), 10).is_empty(),
+            "{text}"
+        );
+    }
+    let hits = engine.retrieve_matches(&query("rollout session:20"), 10);
+    assert_eq!(hits.len(), 2);
+    assert!(hits.iter().all(|hit| hit.memory.text.contains("rollout")));
+    assert_eq!(decode_id(hits[0].memory.id).1, 5);
+}
+
+#[test]
 fn context_cannot_restore_filtered_rows_or_follow_a_bookmark_into_another_session() {
     let db = store();
     let mut memories = load_memories(&db).unwrap();
@@ -89,6 +115,8 @@ fn exact_keywords_survive_weak_vectors_and_the_floor_still_applies_to_other_rows
         }
         fn embed(&self, text: &str) -> anyhow::Result<Vec<f32>> {
             assert!(!text.contains("/private/secret"));
+            assert!(!text.is_empty());
+            assert!(!text.contains(':'), "hint reached embedding input: {text}");
             if text == "offline" {
                 anyhow::bail!("offline")
             }
@@ -104,7 +132,8 @@ fn exact_keywords_survive_weak_vectors_and_the_floor_still_applies_to_other_rows
         .with_store_context(&db)
         .with_embedder(std::sync::Arc::new(Weak))
         .unwrap();
-    let q = query("compile");
+    assert!(engine.retrieve_matches(&query("exit:28"), 10).is_empty());
+    let q = query("compile project:south exit:28 session:20");
     let hits = engine.retrieve_matches(&q, 10);
     assert_eq!(hits.len(), 3);
     assert!(hits[0]
