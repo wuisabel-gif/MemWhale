@@ -1,6 +1,6 @@
 # memorywhale-cli
 
-**MemoryWhale 0.44.0: Safe to Undo · December 25, 2026.**
+**MemoryWhale 0.45.0: Find the Right Fix · December 28, 2026.**
 
 Local-first terminal memory. Records commands, arguments, output, errors, and
 whole sessions into local SQLite, so what already failed stays searchable —

@@ -3,10 +3,18 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
-## 0.45.0 (unreleased)
+## [0.45.0] — Find the Right Fix — December 28, 2026
 
-- Search can use project, session and command outcome hints to rank matching memories. These hints stay local and respect the existing search scope.
-- With embeddings enabled, search combines BM25 and cosine similarity so exact identifiers still count. See the [hybrid retrieval benchmark](benchmarks/HYBRID.md).
+Product `0.45.0`; `memorywhale-core` `0.15.0`; SQLite schema `18`.
+
+See [release notes](docs/releases/0.45.0.md).
+
+- Rank matching memories with local project, session and command outcome hints. Explicit hints stay out of keyword matching and query embeddings.
+- Combine keyword and semantic evidence in desktop search. Reject malformed local vectors and limit each Ollama embedding request to ten seconds.
+- Check every saved copy with `mw checkpoint verify` and read one checkpoint’s metadata with `mw checkpoint inspect NAME --json`.
+- Validate Rho sidebar pages, preview IDs and save receipts. Test pagination limits and repeated IDs across pages.
+- Add a [retrieval comparison](benchmarks/HYBRID.md) and a [local model handoff experiment](benchmarks/agent_eval/transfer/README.md).
+- Update the desktop lockfile to zbus 5.19.1. The SQLite schema stays at 18.
 
 ## [0.44.0] — Safe to Undo — December 25, 2026
 

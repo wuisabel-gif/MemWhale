@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 5f1fcd0765411be6a6703fc6b05fe3e45ca13af519c4ee7a07ac71fabfe394a5 -->
+<!-- README-SOURCE-SHA256: 98e52698398637a64e1ff4e0f75a2c14573e687eb9fd8d2b2cb9b8c8204c2781 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 標誌" width="160" />
@@ -34,10 +34,10 @@ MemoryWhale 會記下你除錯時實際發生的事：執行過的指令、輸�
 > 在一項針對專案特定 bug 的對照評估中，代理在沒有記憶時解決了 **25%** 的問題，有記憶時則解決了 **96%**。
 > 這些是用來展示運作機制的合成任務，並非實地研究；詳見[評測方式](../../benchmarks/README.md)。
 
-**MemoryWhale 0.44.0: Safe to Undo · 2026 年 12 月 25 日。**
-CLI、Web 介面與桌面應用程式共用同一個產品版本 0.44.0；可重複使用的 Rust 核心則是 0.14.2。
-升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.44.0/docs/releases/0.44.0.md)。
-開啟資料儲存區時，其 schema 會從 10 遷移到 18。
+**MemoryWhale 0.45.0: Find the Right Fix · 2026 年 12 月 28 日。**
+CLI、Web 介面與桌面應用程式共用同一個產品版本 0.45.0；可重複使用的 Rust 核心則是 0.15.0。
+升級指南請見[版本說明](https://github.com/wuisabel-gif/MemWhale/blob/v0.45.0/docs/releases/0.45.0.md)。
+SQLite 資料庫結構版本與 0.44.0 相同，仍為 18。
 
 **知識記憶（選用）。** `mw knowledge import` 會帶入你已經告訴過 Claude Code、Codex、ChatGPT 和 Claude 的內容，並提出語句供你核准。詳見[知識記憶](../../docs/reference/knowledge.md)。
 
