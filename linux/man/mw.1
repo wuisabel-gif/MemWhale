@@ -142,8 +142,10 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ --preview ]
 .br
 .B mw recap
-.RB [ --json ]
+.RB [ --json | --markdown ]
 .RB [ --yesterday | --week ]
+.RB [ --project
+.IR NAME ]
 .br
 .B mw health
 .RB [ --json ]
@@ -698,7 +700,7 @@ prints the prompt without copying it or opening a browser.
 skips launching the browser. Prints the payload instead if no clipboard tool
 (pbcopy/xclip/wl-copy) is available.
 .TP
-.B mw recap [--json] [--yesterday | --week]
+.BI "mw recap [--json | --markdown] [--yesterday | --week] [--project " NAME ]
 Group local terminal and agent activity by working directory for the current
 local calendar day by default.
 .B --yesterday
@@ -713,12 +715,23 @@ total). Counts sessions started, recorded agent turns, commands and nonzero
 exits (broken down by agent and common task categories), while omitting
 command arguments, conversation text and terminal output. Add
 .B --json
-(alone or with one date flag, in either order) to print a JSON object with
-counts only. Example:
+to print a JSON object with counts only, or
+.B --markdown
+to print a Markdown report; the two are mutually exclusive. The report
+includes folder paths; review the paths before sharing.
+.B --project
+limits any format or period to one exact project name (an optional
+.B project:
+prefix is accepted):
+.B demo
+does not match
+.BR demo-old .
+With this option, activity without a clear project is left out. Examples:
 .RS
 .PP
 .EX
 mw recap --week
+mw recap --week --markdown --project demo > recap.md
 .EE
 .RE
 .TP

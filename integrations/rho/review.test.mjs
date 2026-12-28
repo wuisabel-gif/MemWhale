@@ -80,6 +80,22 @@ test('private failures and malformed previews are not forwarded', async () => {
   assert.equal(await review.confirm(), false)
 })
 
+test('reordering while rechecking discards the review without sending', async () => {
+  let calls = 0
+  let delivered = 0
+  const review = await reviewMemory(current, () => { delivered++ }, {
+    read: async () => ({ page: 0, items: ++calls === 1 ? rows : [...rows].reverse() })
+  })
+  assert.equal(await review.confirm(), false)
+  assert.equal(delivered, 0)
+  assert.equal(review.text, '')
+  assert.deepEqual(review.items, [])
+  assert.equal(await review.confirm(), false)
+  assert.equal(calls, 2)
+  assert.equal(delivered, 0)
+  assert.deepEqual(rows.map(row => row.id), ['note:1', 'note:2'])
+})
+
 test('real mw preview excludes hidden notes and refuses edited or retired selections', {
   skip: !process.env.MW_BIN
 }, async t => {
