@@ -30,6 +30,8 @@ use std::time::Duration;
 
 #[path = "mw/insights.rs"]
 mod insights;
+#[path = "mw/prompt.rs"]
+mod prompt;
 #[path = "mw/transfer.rs"]
 mod transfer;
 
@@ -83,6 +85,7 @@ fn run() -> Result<(), String> {
         Some("recall") => return recall_cmd(&raw_args[1..]),
         Some("turns") => return turns_cmd(&raw_args[1..]),
         Some("agent") => return agent_cmd(&raw_args[1..]),
+        Some("prompt") => return prompt::run(&raw_args[1..]),
         Some("ask") => return ask_cmd(&raw_args[1..]),
         Some("search") => return search_memory(&raw_args[1..]),
         Some("feedback") => return feedback_cmd(&raw_args[1..]),
@@ -511,6 +514,7 @@ fn print_help() {
          mw recap [--json|--markdown] [--yesterday|--week] [--project NAME]  summarize terminal and agent activity (default today)\n\
          mw health [--json]       review aging, duplicate and conflicting memories\n\
          mw onboard [--json]      detect agent clients and suggest setup commands\n\
+         mw prompt [--memory] <request... | ->  polish a prompt locally, optionally with matching repository lessons\n\
          mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\
          mw show <id>             print the full faithful transcript of a session\n\

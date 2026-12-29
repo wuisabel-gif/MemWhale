@@ -250,6 +250,7 @@ mw context [project:name] [--last-error] [--limit N]   # compact failures digest
 mw hint <error line>                  # one line: seen before? what fixed it (Delphin live hints)
 mw turns --session ID [--cwd DIR]     # record JSON-line conversation turns from stdin (Delphin)
 mw agent [session-id]                 # export a full session as text to paste into an agent
+mw prompt [--memory] "request"        # polish a prompt locally and print it for review
 mw ask [question] [--chat gemini]     # package the last failure for your chat AI → clipboard
 mw pet [--watch]                      # show the whale whose mood reflects the memory store
 mw doctor [--json]                    # check the install, shell hooks, MCP server, and Claude/Rho integrations
@@ -465,6 +466,37 @@ a fix worked, `mw remember` saves that conclusion so `mw search`/`mw context`
 surface it later instead of re-deriving it. For live agent access, register the
 MCP server instead (see `mw-mcp` below — it also exposes a `remember` tool, so
 the agent can write lessons itself).
+
+### `mw prompt`
+
+Turn a rough request into a prompt you can review before pasting it into an
+assistant. This works offline without a model or a configured agent.
+
+```sh
+mw prompt "hey, can u pls figure out why the tests keep failing"
+# Investigate why the tests keep failing.
+
+mw prompt 'pls take a look at src/main.rs without changing `--dry-run`'
+# Review src/main.rs without changing `--dry-run`
+```
+
+The formatter uses local rules for common English openings. It keeps the rest of the
+request, including code and quoted text. Unrecognized openings pass through.
+Use `mw prompt - < request.txt` for multiline input or `mw prompt -- '--literal'`
+for text that starts with a dash. Standard input accepts up to 64 KiB.
+
+Run `mw prompt --memory "review the parser"` inside a Git repository to add
+context. The command reads the current repository's [playbook](playbook.md)
+and quotes up to three approved lessons with their IDs. It ranks them by
+shared words and keeps playbook order for ties. When nothing matches, only
+the request goes to standard output. No transcript or terminal output is
+attached.
+
+Only `--memory` opens the store. It requires redaction to be enabled for
+retrieved lessons. Your own request can still contain secrets. Review the
+draft before you share it. Shell history can retain command arguments, so
+prefer standard input for sensitive requests. Neither mode saves the draft,
+sends it to an agent, or touches the clipboard.
 
 ### `mw ask`
 

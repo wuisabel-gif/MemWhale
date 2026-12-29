@@ -985,3 +985,124 @@ fn recap_project_rejects_missing_empty_duplicate_values_and_escapes_markdown() {
     let md = store.run(&["recap", "--markdown", "--project", "demo*[1]"]);
     assert!(md.contains(r"project demo\*\[1\]"), "{md}");
 }
+
+#[test]
+fn prompt_polishes_text_and_piped_code_without_accessing_a_store() {
+    let store = Store::new("prompt");
+    assert_eq!(
+        store.run(&[
+            "prompt",
+            "hey, can u pls figure out why the tests keep failing"
+        ]),
+        "Investigate why the tests keep failing.\n"
+    );
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(["prompt", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let code = "src/main.rs without changing `--dry-run`\n```sh\nmake test\n```";
+    writeln!(child.stdin.take().unwrap(), "pls take a look at {code}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("Review {code}\n")
+    );
+    assert_eq!(store.run(&["prompt", "--", "--memory"]), "--memory\n");
+    for bad in ["  ", "--unknown"] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(["prompt", bad])
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("usage: mw prompt"));
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_memory_only_adds_matching_approved_repository_lessons() {
+    let store = Store::new("prompt-scope");
+    let repo = store.0.join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status()
+        .unwrap()
+        .success());
+    let prompt = |args: &[&str]| {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .current_dir(&repo)
+            .env_remove("MEMORYWHALE_NO_REDACT")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let plain = "Review the parser.\n";
+    assert_eq!(prompt(&["prompt", "--memory", "review the parser"]), plain);
+    assert!(!store.0.join("data").exists());
+    store.run(&["health"]);
+    let db = store.db();
+    for (label, path, approved) in [
+        ("Parser expects UTF-8 token=notarealtoken", &repo, 1),
+        ("Parser in another repo", &store.0, 1),
+        ("Parser pending approval", &repo, 0),
+        ("Rebuild the dashboard", &repo, 1),
+        ("Compile Rust with stable", &repo, 1),
+        ("Compile release builds", &repo, 1),
+        ("Compile dependencies first", &repo, 1),
+        ("Compile from the project root", &repo, 1),
+    ] {
+        db.execute(
+            "INSERT INTO bookmarks(label,cwd,approved,created_at) VALUES (?1,?2,?3,datetime('now'))",
+            rusqlite::params![label, path.to_string_lossy(), approved],
+        ).unwrap();
+    }
+    let version = || {
+        db.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let before = version();
+    assert_eq!(prompt(&["prompt", "review the parser"]), plain);
+    let draft = prompt(&["prompt", "--memory", "review the parser"]);
+    assert!(draft.starts_with(plain));
+    assert!(draft.contains("Parser expects UTF-8"), "{draft}");
+    assert!(!draft.contains("notarealtoken"));
+    let raw = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .current_dir(&repo)
+        .env("MEMORYWHALE_NO_REDACT", "1")
+        .args(["prompt", "--memory", "parser"])
+        .output()
+        .unwrap();
+    assert!(!raw.status.success());
+    assert!(raw.stdout.is_empty());
+    assert!(
+        !draft.contains("another repo")
+            && !draft.contains("pending")
+            && !draft.contains("dashboard")
+    );
+    assert_eq!(
+        prompt(&["prompt", "--memory", "check networking"]),
+        "Check networking.\n"
+    );
+    let ranked = prompt(&["prompt", "--memory", "compile Rust"]);
+    let labels = ranked
+        .lines()
+        .filter(|line| line.starts_with("- #"))
+        .collect::<Vec<_>>();
+    assert_eq!(labels.len(), 3, "{ranked}");
+    assert!(labels[0].contains("Compile Rust with stable"));
+    assert!(labels[1].contains("Compile from the project root"));
+    assert!(labels[2].contains("Compile dependencies first"));
+    assert_eq!(version(), before);
+}

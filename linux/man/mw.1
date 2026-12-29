@@ -133,6 +133,10 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .B mw agent
 .RI [ session-id ]
 .br
+.B mw prompt
+.RB [ \-\-memory ]
+.I request
+.br
 .B mw ask
 .RI [ question ]
 .RB [ --chat
@@ -693,6 +697,16 @@ suitable for pasting into an AI agent.
 Export a full session transcript (plus recent failures) as Markdown on stdout,
 to hand to an AI agent later. Defaults to the most recent session. Redirect or
 pipe it, e.g.\& \fBmw agent > session.md\fR or \fBmw agent | pbcopy\fR.
+.TP
+.BI "mw prompt " "[\-\-memory] request"
+Polish a request locally and print it for review.
+Use a single dash to read standard input.
+The command recognizes common English openings and leaves unfamiliar wording
+alone. It does not contact a model, save a prompt, or copy it to the clipboard.
+With
+.BR \-\-memory ,
+append up to three matching lessons from the current Git repository's
+playbook as quoted observations. Review the result before sharing.
 .TP
 .BI "mw ask " "[question] " "[--chat target] [--session] [--no-open] [--preview]"
 Package the most recent failure \(em exact error, similar past failures,
