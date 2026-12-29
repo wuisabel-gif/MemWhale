@@ -130,3 +130,42 @@ fn undoing_the_same_feedback_twice_fails_and_preserves_undone_record() {
         "expected undone timestamp: {show_stdout}"
     );
 }
+
+#[test]
+fn list_with_a_memory_id_shows_only_that_memory() {
+    let store = dir("list-filter-store");
+    let work = dir("list-filter-work");
+    let helpful =
+        3_000_000_000_i64 + remember_lesson(&store, &work, "Always validate database connections");
+    let outdated =
+        3_000_000_000_i64 + remember_lesson(&store, &work, "Check migration rollback steps");
+    assert_ne!(helpful, outdated);
+
+    let entries = [(helpful, "helpful"), (outdated, "outdated")];
+    for (memory_id, verdict) in entries {
+        let add = run(
+            &store,
+            &work,
+            &["feedback", "add", &memory_id.to_string(), verdict],
+        );
+        assert!(add.status.success(), "{add:?}");
+    }
+
+    let list = run(&store, &work, &["feedback", "list"]);
+    assert!(list.status.success(), "{list:?}");
+    let stdout = String::from_utf8_lossy(&list.stdout);
+    assert_eq!(stdout.lines().count(), 2, "{stdout}");
+    for (memory_id, verdict) in entries {
+        let entry = format!("memory={memory_id} {verdict} ");
+        assert!(stdout.contains(&entry), "{stdout}");
+    }
+
+    for (memory_id, verdict) in entries {
+        let list = run(&store, &work, &["feedback", "list", &memory_id.to_string()]);
+        assert!(list.status.success(), "{list:?}");
+        let stdout = String::from_utf8_lossy(&list.stdout);
+        assert_eq!(stdout.lines().count(), 1, "{stdout}");
+        let entry = format!("memory={memory_id} {verdict} ");
+        assert!(stdout.contains(&entry), "{stdout}");
+    }
+}
