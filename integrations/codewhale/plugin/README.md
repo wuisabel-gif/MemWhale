@@ -40,16 +40,16 @@ requires another host review; do not reuse an old receipt.
 `search_memory` returns one text content block to preserve clients that read
 `content[0].text`, including Rho's project sidebar. Each hit starts with its
 source ID, recorded client, repository label, captured command outcome,
-verification state, score, and an `evidence` snippet. Missing metadata and
-verification are shown as `unknown`; a passing command is not by itself proof
-that a fix worked. Captured terminal controls are escaped before the result is
-returned.
+verification state, and score. A passing command alone does not verify a fix.
+The `client` field shows `unknown` when the record has no client. The separate
+`agent` label follows MemWhale's usual convention and shows `terminal` for
+manual or unattributed records.
 
-Codewhale's live MCP tool card previews at most 200 display columns from each
-text block, so the compact first hit is visible there while later hit details
-may require opening the expanded tool result. Returning one block is retained
-for compatibility; this display behavior is based on source inspection and is
-not a claim of native TUI verification.
+Codewhale's live MCP tool card previews up to 200 display columns per text
+block. When command evidence is too long to fit beside the header, expand the
+result to see the snippet on the next line (up to 172 columns). Captured
+terminal controls are escaped. These display limits come from source
+inspection. The offline checks below exercise the MCP response.
 
 ## Verification
 

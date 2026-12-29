@@ -713,7 +713,6 @@ fn render_hit(
             .unwrap_or_else(|| ("\n  provenance: unknown".to_string(), false)),
         _ => (String::new(), true),
     };
-    // The renderer intentionally keeps only the first non-empty line.
     let reasons = sm.reasons();
     let reasons = if reasons.is_empty() {
         "(low-signal match)".to_string()
@@ -721,7 +720,7 @@ fn render_hit(
         reasons.join("; ")
     };
     let header = format!(
-        "[{} #{}] client={} repo={} outcome={} verification=unknown score={}{}% | evidence: ",
+        "[{} #{}] client={} repo={} outcome={} verification=unknown score={}{}%",
         source.tag(),
         real_id,
         details.client,
@@ -737,11 +736,26 @@ fn render_hit(
     // Keep the whole first line inside the Codewhale card's 200-column cap,
     // including its `- text: ` prefix, even when stored metadata is long.
     let (source_snippet, source_truncated) = hit_snippet(&sm.memory.text);
-    let final_width_budget = 184usize.saturating_sub(UnicodeWidthStr::width(header.as_str()));
-    let (snippet, line_truncated) =
-        escape_display_text(source_snippet, 160.min(final_width_budget));
+    const LINE_WIDTH: usize = 184;
+    const INLINE_EVIDENCE: &str = " | evidence: ";
+    const WRAPPED_EVIDENCE: &str = "\n  evidence: ";
+    let inline_width = LINE_WIDTH.saturating_sub(header.width() + INLINE_EVIDENCE.width());
+    // Command diagnostics often follow the arguments and project tags.
+    let limit = if source == memorywhale_core::sqlite::Source::Command {
+        LINE_WIDTH - WRAPPED_EVIDENCE.trim_start_matches('\n').width()
+    } else {
+        160.min(inline_width)
+    };
+    let (snippet, line_truncated) = escape_display_text(source_snippet, limit);
+    let prefix = if snippet.width() > inline_width {
+        WRAPPED_EVIDENCE
+    } else {
+        INLINE_EVIDENCE
+    };
     let snippet_truncated = source_truncated || line_truncated;
-    let mut out = format!("{header}{snippet}\n  reasons: {reasons}{prov}\n");
+    let agent = memorywhale_core::provenance::label(sm.memory.agent.as_deref());
+    let mut out =
+        format!("{header}{prefix}{snippet}\n  agent: {agent}\n  reasons: {reasons}{prov}\n");
     if explain {
         out.push_str(&format!(
             "  explanation: snippet_truncated={}, provenance_known={}\n",
