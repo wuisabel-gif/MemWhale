@@ -10,17 +10,6 @@ ROOT = Path(__file__).resolve().parents[1]
 BUNDLE = ROOT / "integrations/codewhale/plugin"
 
 
-def compare_synthetic_preview_layouts():
-    """Mirror Codewhale's source-inspected 200-column preview for ASCII hits."""
-    first = "[command #1] client=codewhale repo=api outcome=failed verification=unknown " + "x" * 180
-    second = "[command #2] client=claude repo=api outcome=passed verification=unknown"
-    single_block_preview = (first + "\n" + second)[:200]
-    multi_block_previews = [first[:200], second[:200]]
-    assert "[command #1]" in single_block_preview
-    assert "[command #2]" not in single_block_preview
-    assert "[command #1]" in multi_block_previews[0]
-    assert "[command #2]" in multi_block_previews[1]
-
 def unique(pairs):
     obj = {}
     for key, value in pairs:
@@ -34,7 +23,6 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bin-dir", default=str(ROOT / "target/debug"))
     args = parser.parse_args()
-    compare_synthetic_preview_layouts()
     bins = Path(args.bin_dir).resolve()
     manifest = json.loads((BUNDLE / "plugin.json").read_text(), object_pairs_hook=unique)
     mcp = json.loads((BUNDLE / "mcp.json").read_text(), object_pairs_hook=unique)
@@ -70,7 +58,7 @@ def main():
             assert not (root / "data").exists(), "missing selection must not open a default store"
         env["MEMORYWHALE_DATA_DIR"] = str(root / "synthetic-store")
         marker = "CODEWHALE_PLUGIN_SYNTHETIC"
-        subprocess.run([str(bins / "mw"), "remember", marker], env=env, cwd=root,
+        subprocess.run([str(bins / "mw"), "remember", marker + " " + "x" * 240], env=env, cwd=root,
                        capture_output=True, check=True, timeout=10)
         meta = {"io.modelcontextprotocol/protocolVersion": "2026-07-28",
                 "io.modelcontextprotocol/clientInfo": {"name": "bundle-contract-check", "version": "1"},
@@ -93,10 +81,13 @@ def main():
         assert len(reply["result"]["content"]) == 1, reply
         assert reply["result"]["content"][0]["type"] == "text", reply
         rendered = reply["result"]["content"][0]["text"]
-        assert "[note #" in rendered and "client=unknown" in rendered, rendered
-        assert "repo=unknown" in rendered and "outcome=n/a" in rendered, rendered
-        assert "verification=unknown" in rendered and "evidence:" in rendered, rendered
-        assert marker in json.dumps(reply)
+        # Use the real first line. The ASCII fixture and ellipsis each use one column per character.
+        first = rendered.splitlines()[0]
+        assert len("- text: " + first) <= 200 and first.endswith("…"), first
+        assert "[note #" in first and "client=unknown" in first, first
+        assert "repo=unknown" in first and "outcome=n/a" in first, first
+        assert "verification=unknown" in first and "evidence:" in first, first
+        assert marker in first, first
         sidebar_reply = next(r for r in replies if r.get("id") == 3)
         assert len(sidebar_reply["result"]["content"]) == 1, sidebar_reply
         sidebar_text = sidebar_reply["result"]["content"][0]["text"]

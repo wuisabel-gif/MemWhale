@@ -53,10 +53,9 @@ not a claim of native TUI verification.
 
 ## Verification
 
-The current working-tree changes have not been exercised in a native
-Codewhale TUI session. The [historical verification record](../VERIFICATION.md)
-documents a real TUI run for an earlier base-bundle revision; its receipt does
-not cover these changes. Run the offline checks with:
+The [historical verification record](../VERIFICATION.md) covers an earlier
+revision of the bundle. To check the current revision offline, run these
+commands from the repository root.
 
 ```bash
 cargo build --locked -p memorywhale-cli --bins
@@ -64,5 +63,5 @@ python3 scripts/test-codewhale-plugin.py --bin-dir target/debug
 ```
 
 These offline checks validate bundle assets, shell parsing, explicit store
-selection, a synthetic preview comparison, and a real local MCP round-trip.
+selection, and the preview and sidebar text returned by a local MCP server.
 They do not verify the current bundle in Codewhale's native UI.

@@ -5,6 +5,7 @@ use memorywhale_core::engine::MemoryEngine;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::path::Path;
+use unicode_segmentation::UnicodeSegmentation;
 use unicode_width::UnicodeWidthStr;
 
 const MAX_ESCAPED_TEXT_BYTES: usize = 4096;
@@ -421,47 +422,35 @@ fn hit_snippet(text: &str) -> (&str, bool) {
 /// escape representation is never cut in half. The flag reports omitted input
 /// text only; representing a control visibly does not count as truncation.
 fn escape_display_text(text: &str, max_width: usize) -> (String, bool) {
-    let mut truncated = false;
-    let mut pieces = Vec::new();
-    let mut used_width = 0;
-    let mut used_bytes = 0;
-    let mut chars = text.chars().peekable();
-    for ch in chars.by_ref() {
-        let piece = if ch.is_control() {
-            ch.escape_default().to_string()
+    let mut output = String::new();
+    let mut width = 0;
+    // Keep the last complete grapheme or escape that leaves room for an ellipsis.
+    let mut ellipsis_at = 0;
+    for grapheme in text.graphemes(true) {
+        let escaped;
+        let piece = if grapheme.chars().any(char::is_control) {
+            escaped = grapheme
+                .chars()
+                .flat_map(char::escape_default)
+                .collect::<String>();
+            escaped.as_str()
         } else {
-            ch.to_string()
+            grapheme
         };
-        let piece_width = UnicodeWidthStr::width(piece.as_str());
-        if used_width + piece_width > max_width || used_bytes + piece.len() > MAX_ESCAPED_TEXT_BYTES
-        {
-            truncated = true;
-            break;
+        width += piece.width();
+        if width > max_width || output.len() + piece.len() > MAX_ESCAPED_TEXT_BYTES {
+            output.truncate(ellipsis_at);
+            if max_width > 0 {
+                output.push('…');
+            }
+            return (output, true);
         }
-        used_width += piece_width;
-        used_bytes += piece.len();
-        pieces.push(piece);
-    }
-    if chars.peek().is_some() {
-        truncated = true;
-    }
-    if truncated {
-        let ellipsis_width = UnicodeWidthStr::width("…");
-        while used_width + ellipsis_width > max_width
-            || used_bytes + "…".len() > MAX_ESCAPED_TEXT_BYTES
-        {
-            let Some(last) = pieces.pop() else { break };
-            used_width -= UnicodeWidthStr::width(last.as_str());
-            used_bytes -= last.len();
+        output.push_str(piece);
+        if width < max_width && output.len() + '…'.len_utf8() <= MAX_ESCAPED_TEXT_BYTES {
+            ellipsis_at = output.len();
         }
-        let mut output = pieces.concat();
-        if ellipsis_width <= max_width {
-            output.push('…');
-        }
-        (output, true)
-    } else {
-        (pieces.concat(), false)
     }
+    (output, false)
 }
 
 const PAGE_SIZE: usize = 10;
@@ -631,20 +620,13 @@ fn hit_details(
             }),
         Source::Session => conn
             .query_row(
-                "SELECT project, repository_name, repository_id
-                 FROM sessions WHERE id = ?1",
+                "SELECT repository_name, repository_id FROM sessions WHERE id = ?1",
                 [id],
-                |row| {
-                    Ok((
-                        row.get::<_, Option<String>>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, Option<String>>(2)?,
-                    ))
-                },
+                |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .ok()
-            .map(|(project, repository_name, repository_id)| HitDetails {
-                repository: stored_repository(repository_name.or(project), repository_id),
+            .map(|(name, id)| HitDetails {
+                repository: stored_repository(name, id),
                 ..HitDetails::default()
             })
             .unwrap_or_default(),
