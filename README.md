@@ -37,10 +37,12 @@ account and nothing uploaded.
 > demonstrate the mechanism, not a field study; see
 > [how it was measured](benchmarks/README.md).
 
-**MemoryWhale 0.45.0: Find the Right Fix · December 28, 2026.**
-The CLI, web UI, and desktop app share product version 0.45.0; the reusable
-Rust core is version 0.15.0. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.45.0/docs/releases/0.45.0.md)
-for the upgrade guide. Like 0.44.0, this release uses SQLite schema 18.
+**MemoryWhale 0.46.0: Words in Context · December 29, 2026.**
+The CLI, web UI, and desktop app share product version 0.46.0; the reusable
+Rust core is version 0.15.0. See the [release notes](https://github.com/wuisabel-gif/MemWhale/blob/v0.46.0/docs/releases/0.46.0.md)
+for the upgrade guide. Like 0.45.0, this release uses SQLite schema 18.
+
+Try `mw prompt --examples` to polish a draft and see new terms in context. Choose which phrases to save with `--learn`, then review them offline with `mw prompt --practice`.
 
 **Knowledge memory, opt-in.** `mw knowledge import` brings in what you have already told Claude Code, Codex, ChatGPT, and Claude, and proposes statements for you to approve. See [knowledge memory](docs/reference/knowledge.md).
 

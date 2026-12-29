@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 98e52698398637a64e1ff4e0f75a2c14573e687eb9fd8d2b2cb9b8c8204c2781 -->
+<!-- README-SOURCE-SHA256: 12698f4cbdb818f560cdae49d1b0faf89bc634a5b6b1065be598625c8da0d519 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale 标志" width="160" />
@@ -34,9 +34,11 @@ MemoryWhale 记录调试时真正发生过的事情：命令、输出、失败�
 > 在一项针对项目特定 bug 的对照评测中，智能体在没有记忆时解决了 **25%** 的问题，有记忆时解决了 **96%**。
 > 这些是用于演示其机制的合成任务，并非实地研究；详见[测评方法](../../benchmarks/README.md)。
 
-**MemoryWhale 0.45.0: Find the Right Fix · 2026 年 12 月 28 日。**
-CLI、Web 界面和桌面应用共用产品版本号 0.45.0；可复用的 Rust 核心版本为 0.15.0。
-升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.45.0/docs/releases/0.45.0.md)。SQLite 数据库架构版本与 0.44.0 相同，仍为 18。
+**MemoryWhale 0.46.0: Words in Context · 2026 年 12 月 29 日。**
+CLI、Web 界面和桌面应用共用产品版本号 0.46.0；可复用的 Rust 核心版本为 0.15.0。
+升级指南见[发布说明](https://github.com/wuisabel-gif/MemWhale/blob/v0.46.0/docs/releases/0.46.0.md)。SQLite 数据库架构版本与 0.45.0 相同，仍为 18。
+
+用 `mw prompt --examples` 润色草稿，通过例句学习新词。用 `--learn` 选择要保存的表达，再用 `mw prompt --practice` 离线复习。
 
 **知识记忆（可选）。** `mw knowledge import` 会带入你已经告诉过 Claude Code、Codex、ChatGPT 和 Claude 的内容，并提出语句供你批准。详见[知识记忆](../../docs/reference/knowledge.md)。
 
