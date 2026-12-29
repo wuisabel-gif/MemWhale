@@ -662,12 +662,15 @@ fn hit_details(
                         super::scope::path_is_within_normalized(root, Path::new(candidate))
                     })
                 });
-                let own_repository = bookmark_in_requested_workspace
+                let repository_scope_confirmed = scope.machine.is_none()
+                    && (scope.project.is_none() || scope.project_path.is_some());
+                let own_repository = (bookmark_in_requested_workspace
+                    && repository_scope_confirmed)
                     .then(|| cwd.as_deref().and_then(crate::repository::discover))
                     .flatten()
                     .map(|repository| repository.name);
                 let linked_repository = command_run_id
-                    .filter(|_| bookmark_in_requested_workspace)
+                    .filter(|_| bookmark_in_requested_workspace && repository_scope_confirmed)
                     .filter(|command_id| {
                         linked_command_in_requested_scope(conn, *command_id, scope)
                     })
@@ -1791,6 +1794,32 @@ mod tests {
             },
         );
         assert_eq!(details.repository, "own-repo");
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                1,
+                HitRenderScope {
+                    machine: Some("machine-a"),
+                    ..Default::default()
+                }
+            )
+            .repository,
+            "unknown"
+        );
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                1,
+                HitRenderScope {
+                    project: Some("api"),
+                    ..Default::default()
+                }
+            )
+            .repository,
+            "unknown"
+        );
         std::fs::remove_dir_all(workspace).unwrap();
     }
 
