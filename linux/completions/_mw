@@ -156,7 +156,10 @@ _mw() {
       _arguments '--json[emit machine-readable results]'
       ;;
     prompt)
-      if [[ ${words[3]} = --lookup || ${words[3]} = --practice ]]; then
+      # _arguments expects the subcommand to be the first word.
+      shift words
+      (( CURRENT-- ))
+      if (( CURRENT > 2 )) && [[ ${words[2]} = --lookup || ${words[2]} = --practice ]]; then
         _arguments '--language[choose a starter language]:language:(en es fr de pt zh ja)'
         return
       fi
