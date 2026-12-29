@@ -4,6 +4,8 @@ use chrono::Utc;
 use memorywhale_core::engine::MemoryEngine;
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
+use std::path::Path;
+use unicode_width::UnicodeWidthStr;
 
 /// Default `recent_errors` page size, matching `mw context`.
 const RECENT_ERRORS_DEFAULT_LIMIT: i64 = 8;
@@ -404,14 +406,55 @@ fn recent_errors(limit: i64, root: Option<&std::path::Path>) -> Result<String, S
     })
 }
 
-fn hit_snippet(text: &str) -> String {
-    text.lines()
+fn hit_snippet(text: &str) -> (&str, bool) {
+    let line = text
+        .lines()
         .find(|l| !l.trim().is_empty())
         .unwrap_or("")
-        .trim()
-        .chars()
-        .take(160)
-        .collect()
+        .trim();
+    (line, text.trim() != line)
+}
+
+/// Return untrusted stored text as visible text, never as terminal controls.
+/// The bound is applied after escaping using terminal display width, and an
+/// escape representation is never cut in half. The flag reports omitted input
+/// text only; representing a control visibly does not count as truncation.
+fn escape_display_text(text: &str, max_width: usize) -> (String, bool) {
+    let mut truncated = false;
+    let mut pieces = Vec::new();
+    let mut used_width = 0;
+    let mut chars = text.chars().peekable();
+    for ch in chars.by_ref() {
+        let piece = if ch.is_control() {
+            ch.escape_default().to_string()
+        } else {
+            ch.to_string()
+        };
+        let piece_width = UnicodeWidthStr::width(piece.as_str());
+        if used_width + piece_width > max_width {
+            truncated = true;
+            break;
+        }
+        used_width += piece_width;
+        pieces.push(piece);
+    }
+    if chars.peek().is_some() {
+        truncated = true;
+    }
+    if truncated {
+        let ellipsis_width = UnicodeWidthStr::width("…");
+        while used_width + ellipsis_width > max_width {
+            let Some(last) = pieces.pop() else { break };
+            used_width -= UnicodeWidthStr::width(last.as_str());
+        }
+        let mut output = pieces.concat();
+        if ellipsis_width <= max_width {
+            output.push('…');
+        }
+        (output, true)
+    } else {
+        (pieces.concat(), false)
+    }
 }
 
 const PAGE_SIZE: usize = 10;
@@ -453,7 +496,7 @@ fn render_sidebar(hits: &[memorywhale_core::ScoredMemory], page: usize) -> Strin
                 "id": format!("{}:{id}", source.tag()),
                 "source": source.tag(),
                 "date": sm.memory.created_at.to_rfc3339(),
-                "snippet": hit_snippet(&sm.memory.text),
+                "snippet": escape_display_text(hit_snippet(&sm.memory.text).0, 160).0,
                 "detail": {
                     "agent": memorywhale_core::provenance::label(sm.memory.agent.as_deref()),
                     "reasons": sm.reasons()
@@ -464,46 +507,249 @@ fn render_sidebar(hits: &[memorywhale_core::ScoredMemory], page: usize) -> Strin
     json!({"page":page,"items":items,"has_more":hits.len() > start + PAGE_SIZE}).to_string()
 }
 
-/// One ranked hit rendered for an agent: score, source, a snippet, the
-/// `reasons` the engine ranked it where it did, and — for remembered notes —
-/// who wrote it, so an agent can weigh a peer's lesson differently from a
-/// human's (additive; the tool's input schema is unchanged).
-fn render_hit(conn: &Connection, sm: &memorywhale_core::ScoredMemory, explain: bool) -> String {
+#[derive(Clone, Copy, Default)]
+struct HitRenderScope<'a> {
+    project: Option<&'a str>,
+    project_path: Option<&'a Path>,
+    machine: Option<&'a str>,
+}
+
+struct HitDetails {
+    client: String,
+    repository: String,
+    outcome: String,
+}
+
+impl Default for HitDetails {
+    fn default() -> Self {
+        Self {
+            client: "unknown".into(),
+            repository: "unknown".into(),
+            outcome: "n/a".into(),
+        }
+    }
+}
+
+fn stored_label(value: Option<String>) -> String {
+    value
+        .filter(|value| !value.trim().is_empty())
+        .map(|value| escape_display_text(value.trim(), 16).0)
+        .filter(|value| !value.is_empty())
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn stored_repository(name: Option<String>, id: Option<String>) -> String {
+    name.filter(|value| !value.trim().is_empty())
+        .or(id)
+        .map(|value| stored_label(Some(value)))
+        .unwrap_or_else(|| "unknown".into())
+}
+
+fn command_outcome(exit_code: Option<i64>) -> String {
+    match exit_code {
+        Some(0) => "passed".into(),
+        Some(code) => format!("failed (exit {code})"),
+        None => "unknown".into(),
+    }
+}
+
+/// A bookmark may borrow a linked command's repository label only when the
+/// caller supplied a project/workspace boundary and that command independently
+/// satisfies the same scope predicates used by `scope_memories`.
+fn linked_command_in_requested_scope(
+    conn: &Connection,
+    command_id: i64,
+    scope: HitRenderScope<'_>,
+) -> bool {
+    if scope.machine.is_some() || (scope.project.is_none() && scope.project_path.is_none()) {
+        return false;
+    }
+    let row = conn.query_row(
+        "SELECT notes, cwd, worktree_root FROM command_runs WHERE id = ?1",
+        [command_id],
+        |row| {
+            Ok((
+                row.get::<_, String>(0)?,
+                row.get::<_, Option<String>>(1)?,
+                row.get::<_, Option<String>>(2)?,
+            ))
+        },
+    );
+    let Ok((notes, cwd, worktree_root)) = row else {
+        return false;
+    };
+    crate::command_matches_scope(
+        &notes,
+        cwd.as_deref(),
+        worktree_root.as_deref(),
+        scope.project,
+        scope.project_path,
+    )
+}
+
+fn hit_details(
+    conn: &Connection,
+    source: memorywhale_core::sqlite::Source,
+    id: i64,
+    scope: HitRenderScope<'_>,
+) -> HitDetails {
+    use memorywhale_core::sqlite::Source;
+
+    match source {
+        Source::Command => conn
+            .query_row(
+                "SELECT agent, repository_name, repository_id, exit_code
+                 FROM command_runs WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                        row.get::<_, Option<i64>>(3)?,
+                    ))
+                },
+            )
+            .ok()
+            .map(
+                |(client, repository_name, repository_id, exit_code)| HitDetails {
+                    client: stored_label(client),
+                    repository: stored_repository(repository_name, repository_id),
+                    outcome: command_outcome(exit_code),
+                },
+            )
+            .unwrap_or_else(|| HitDetails {
+                outcome: "unknown".into(),
+                ..HitDetails::default()
+            }),
+        Source::Session => conn
+            .query_row(
+                "SELECT project, repository_name, repository_id
+                 FROM sessions WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<String>>(1)?,
+                        row.get::<_, Option<String>>(2)?,
+                    ))
+                },
+            )
+            .ok()
+            .map(|(project, repository_name, repository_id)| HitDetails {
+                repository: stored_repository(repository_name.or(project), repository_id),
+                ..HitDetails::default()
+            })
+            .unwrap_or_default(),
+        Source::Note => conn
+            .query_row(
+                "SELECT cwd, command_run_id, author_kind, author_name
+                 FROM bookmarks WHERE id = ?1",
+                [id],
+                |row| {
+                    Ok((
+                        row.get::<_, Option<String>>(0)?,
+                        row.get::<_, Option<i64>>(1)?,
+                        row.get::<_, String>(2)?,
+                        row.get::<_, Option<String>>(3)?,
+                    ))
+                },
+            )
+            .ok()
+            .map(|(cwd, command_run_id, author_kind, author_name)| {
+                let bookmark_in_requested_workspace = scope.project_path.is_none_or(|root| {
+                    cwd.as_deref().is_some_and(|candidate| {
+                        super::scope::path_is_within_normalized(root, Path::new(candidate))
+                    })
+                });
+                let own_repository = bookmark_in_requested_workspace
+                    .then(|| cwd.as_deref().and_then(crate::repository::discover))
+                    .flatten()
+                    .map(|repository| repository.name);
+                let linked_repository = command_run_id
+                    .filter(|_| bookmark_in_requested_workspace)
+                    .filter(|command_id| {
+                        linked_command_in_requested_scope(conn, *command_id, scope)
+                    })
+                    .and_then(|command_id| {
+                        conn.query_row(
+                            "SELECT repository_name, repository_id
+                             FROM command_runs WHERE id = ?1",
+                            [command_id],
+                            |row| {
+                                Ok((
+                                    row.get::<_, Option<String>>(0)?,
+                                    row.get::<_, Option<String>>(1)?,
+                                ))
+                            },
+                        )
+                        .ok()
+                    })
+                    .and_then(|(name, id)| name.or(id));
+                // `remember_tool` stores MCP clientInfo.name in author_name
+                // for agent-written bookmarks, so this identifies the
+                // producing MCP client rather than an agent/model identity.
+                let client = if author_kind == "agent" {
+                    stored_label(author_name)
+                } else {
+                    "unknown".into()
+                };
+                HitDetails {
+                    client,
+                    repository: stored_repository(own_repository.or(linked_repository), None),
+                    ..HitDetails::default()
+                }
+            })
+            .unwrap_or_default(),
+        Source::Document | Source::Conversation => HitDetails::default(),
+    }
+}
+
+/// One ranked hit rendered for an agent. Keep the source facts in the first
+/// line because Codewhale's live MCP preview truncates each text block early.
+fn render_hit(
+    conn: &Connection,
+    sm: &memorywhale_core::ScoredMemory,
+    explain: bool,
+    scope: HitRenderScope<'_>,
+) -> String {
     let (source, real_id) = memorywhale_core::sqlite::decode_id(sm.memory.id);
+    let details = hit_details(conn, source, real_id, scope);
     let (prov, provenance_known) = match source {
         memorywhale_core::sqlite::Source::Note => note_provenance(conn, real_id)
-            .map(|p| (format!("\n  {p}"), true))
+            .map(|p| (format!("\n  {}", escape_display_text(&p, 120).0), true))
             .unwrap_or_else(|| ("\n  provenance: unknown".to_string(), false)),
         _ => (String::new(), true),
     };
-    let rendered_source = sm.memory.text.trim();
-    let snippet = hit_snippet(&sm.memory.text);
-    // The renderer intentionally keeps only the first non-empty line. Compare
-    // against the rendered source, rather than only that line, so multiline
-    // memories report the omission accurately too.
-    let snippet_truncated =
-        rendered_source != snippet || rendered_source.chars().count() > snippet.chars().count();
+    // The renderer intentionally keeps only the first non-empty line.
     let reasons = sm.reasons();
     let reasons = if reasons.is_empty() {
         "(low-signal match)".to_string()
     } else {
         reasons.join("; ")
     };
-    let mut out = format!(
-        "- [{} #{}] {}{}% — {}\n  agent: {}\n  reasons: {}{}\n",
+    let header = format!(
+        "[{} #{}] client={} repo={} outcome={} verification=unknown score={}{}% | evidence: ",
         source.tag(),
         real_id,
+        details.client,
+        details.repository,
+        details.outcome,
         if sm.ranking == memorywhale_core::Ranking::Bayesian {
             "posterior_proxy "
         } else {
             ""
         },
         sm.percent(),
-        snippet,
-        memorywhale_core::provenance::label(sm.memory.agent.as_deref()),
-        reasons,
-        prov
     );
+    // Keep the whole first line inside the Codewhale card's 200-column cap,
+    // including its `- text: ` prefix, even when stored metadata is long.
+    let (source_snippet, source_truncated) = hit_snippet(&sm.memory.text);
+    let final_width_budget = 184usize.saturating_sub(UnicodeWidthStr::width(header.as_str()));
+    let (snippet, line_truncated) =
+        escape_display_text(source_snippet, 160.min(final_width_budget));
+    let snippet_truncated = source_truncated || line_truncated;
+    let mut out = format!("{header}{snippet}\n  reasons: {reasons}{prov}\n");
     if explain {
         out.push_str(&format!(
             "  explanation: snippet_truncated={}, provenance_known={}\n",
@@ -612,8 +858,13 @@ fn search_memory(
         return Ok(format!("(insufficient evidence: no content matches for {query:?}; try a more specific error or command)"));
     }
     let mut out = String::new();
+    let hit_scope = HitRenderScope {
+        project,
+        project_path,
+        machine,
+    };
     for sm in &hits {
-        out.push_str(&render_hit(&conn, sm, explain));
+        out.push_str(&render_hit(&conn, sm, explain, hit_scope));
         if use_feedback && explain {
             let net = feedback_net.get(&sm.memory.id).copied().unwrap_or(0);
             out.push_str(&format!("  feedback: {}\n", crate::feedback_explain(net)));
@@ -755,8 +1006,13 @@ fn get_context(
         out.push_str("(none)\n");
         return Ok(out);
     }
+    let hit_scope = HitRenderScope {
+        project: scope,
+        project_path,
+        machine,
+    };
     for sm in &hits {
-        out.push_str(&render_hit(&conn, sm, false));
+        out.push_str(&render_hit(&conn, sm, false, hit_scope));
     }
     Ok(out)
 }
@@ -1056,6 +1312,59 @@ mod tests {
     use super::*;
     use rusqlite::{Connection, OptionalExtension};
 
+    fn scored(
+        source: memorywhale_core::sqlite::Source,
+        id: i64,
+        text: &str,
+    ) -> memorywhale_core::ScoredMemory {
+        memorywhale_core::ScoredMemory {
+            memory: memorywhale_core::Memory {
+                id: memorywhale_core::sqlite::encode_id(source, id),
+                text: text.into(),
+                created_at: Utc::now(),
+                last_used: Utc::now(),
+                mentions: 1,
+                importance: 0.5,
+                tags: vec![],
+                embedding: None,
+                agent: None,
+            },
+            score: 0.82,
+            signals: vec![],
+            ranking: Default::default(),
+        }
+    }
+
+    fn initialized_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        crate::storage::initialize(&conn).unwrap();
+        conn
+    }
+
+    fn temp_workspace(label: &str) -> std::path::PathBuf {
+        let nonce = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let path =
+            std::env::temp_dir().join(format!("mw-mcp-hit-{label}-{}-{nonce}", std::process::id()));
+        std::fs::create_dir_all(&path).unwrap();
+        path
+    }
+
+    fn fake_repository(path: &Path, name: &str) {
+        let git = path.join(".git");
+        std::fs::create_dir_all(&git).unwrap();
+        std::fs::write(git.join("HEAD"), "ref: refs/heads/main\n").unwrap();
+        std::fs::write(
+            git.join("config"),
+            format!(
+                "[core]\n\tbare = false\n[remote \"origin\"]\n\turl = git@github.com:fixture/{name}.git\n"
+            ),
+        )
+        .unwrap();
+    }
+
     #[test]
     fn stale_explicit_path_cannot_override_pending_roots() {
         let args = json!({"project_path": std::env::current_dir().unwrap()});
@@ -1286,7 +1595,12 @@ mod tests {
             signals: vec![],
             ranking: Default::default(),
         };
-        let out = render_hit(&Connection::open_in_memory().unwrap(), &sm, true);
+        let out = render_hit(
+            &Connection::open_in_memory().unwrap(),
+            &sm,
+            true,
+            HitRenderScope::default(),
+        );
         assert!(out.contains("explanation: snippet_truncated=true"), "{out}");
         assert!(out.contains("first line"));
         assert!(!out.contains("second line"));
@@ -1318,10 +1632,13 @@ mod tests {
             ranking: memorywhale_core::Ranking::Default,
         };
         let conn = Connection::open_in_memory().unwrap();
-        let default = render_hit(&conn, &sm, false);
+        let default = render_hit(&conn, &sm, false, HitRenderScope::default());
         assert!(!default.contains("explanation:"));
-        assert_eq!(default, render_hit(&conn, &sm, false));
-        let explained = render_hit(&conn, &sm, true);
+        assert_eq!(
+            default,
+            render_hit(&conn, &sm, false, HitRenderScope::default())
+        );
+        let explained = render_hit(&conn, &sm, true, HitRenderScope::default());
         assert!(explained.contains("explanation: snippet_truncated=false"));
         assert!(explained.contains("provenance_known=false"));
         assert!(explained.contains("signal similarity: applicable=true"));
@@ -1333,11 +1650,449 @@ mod tests {
             ranking: memorywhale_core::Ranking::Bayesian,
             ..sm
         };
-        let explained = render_hit(&conn, &bayesian, true);
+        let explained = render_hit(&conn, &bayesian, true, HitRenderScope::default());
         assert!(explained.contains("posterior_proxy 50%"), "{explained}");
         // 0.4 · logit(0.5) = 0: the log-odds term, not the weighted-mean share.
         assert!(explained.contains("log_odds=0.000"), "{explained}");
         assert!(!explained.contains("contribution="), "{explained}");
+    }
+
+    #[test]
+    fn command_hit_reports_recorded_client_outcome_and_unknown_verification() {
+        let conn = initialized_db();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, exit_code, agent, repository_name, created_at)
+             VALUES ('cargo build', '[]', '/fixture/repo', ?1, 'codewhale', 'fixture-api', 'now')",
+            [0],
+        )
+        .unwrap();
+        let passed = render_hit(
+            &conn,
+            &scored(
+                memorywhale_core::sqlite::Source::Command,
+                1,
+                "cargo build passed",
+            ),
+            false,
+            HitRenderScope::default(),
+        );
+        assert!(passed.starts_with("[command #1] client=codewhale repo=fixture-api outcome=passed verification=unknown score="), "{passed}");
+        assert!(passed.contains("cargo build passed"));
+
+        for (id, exit, expected) in [(2, 101, "failed (exit 101)"), (3, 0, "passed")] {
+            conn.execute(
+                "INSERT INTO command_runs
+                    (command, argv_json, cwd, exit_code, created_at)
+                 VALUES ('cargo test', '[]', '/fixture/repo', ?1, 'now')",
+                [exit],
+            )
+            .unwrap();
+            let output = render_hit(
+                &conn,
+                &scored(memorywhale_core::sqlite::Source::Command, id, "cargo test"),
+                false,
+                HitRenderScope::default(),
+            );
+            assert!(output.contains(&format!("outcome={expected}")), "{output}");
+            assert!(output.contains("client=unknown"), "{output}");
+            assert!(output.contains("verification=unknown"), "{output}");
+        }
+
+        conn.execute(
+            "INSERT INTO command_runs (command, argv_json, created_at)
+             VALUES ('cargo check', '[]', 'now')",
+            [],
+        )
+        .unwrap();
+        let unknown = render_hit(
+            &conn,
+            &scored(memorywhale_core::sqlite::Source::Command, 4, "cargo check"),
+            false,
+            HitRenderScope::default(),
+        );
+        assert!(unknown.contains("outcome=unknown"), "{unknown}");
+
+        let missing = render_hit(
+            &conn,
+            &scored(
+                memorywhale_core::sqlite::Source::Command,
+                99,
+                "command record was unavailable",
+            ),
+            false,
+            HitRenderScope::default(),
+        );
+        assert!(missing.contains("outcome=unknown"), "{missing}");
+    }
+
+    #[test]
+    fn non_command_hit_has_unknown_client_and_na_outcome() {
+        let conn = initialized_db();
+        conn.execute(
+            "INSERT INTO bookmarks (label, created_at, author_kind, author_name)
+             VALUES ('saved lesson', 'now', 'human', NULL)",
+            [],
+        )
+        .unwrap();
+        let output = render_hit(
+            &conn,
+            &scored(memorywhale_core::sqlite::Source::Note, 1, "saved lesson"),
+            false,
+            HitRenderScope::default(),
+        );
+        assert!(
+            output.starts_with(
+                "[note #1] client=unknown repo=unknown outcome=n/a verification=unknown"
+            ),
+            "{output}"
+        );
+        conn.execute(
+            "INSERT INTO bookmarks (label, created_at, author_kind, author_name)
+             VALUES ('agent lesson', 'now', 'agent', 'Rho')",
+            [],
+        )
+        .unwrap();
+        let agent_output = render_hit(
+            &conn,
+            &scored(memorywhale_core::sqlite::Source::Note, 2, "agent lesson"),
+            false,
+            HitRenderScope::default(),
+        );
+        assert!(agent_output.contains("client=Rho"), "{agent_output}");
+        assert!(agent_output.contains("outcome=n/a"), "{agent_output}");
+    }
+
+    #[test]
+    fn bookmark_uses_its_own_repository_scope() {
+        let conn = initialized_db();
+        let workspace = temp_workspace("own-scope");
+        fake_repository(&workspace, "own-repo");
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, repository_name, created_at)
+             VALUES ('outside', '[]', '/outside', 'other-repo', 'now')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, command_run_id, created_at)
+             VALUES ('own scope note', ?1, 1, 'now')",
+            [workspace.to_string_lossy().as_ref()],
+        )
+        .unwrap();
+        let details = hit_details(
+            &conn,
+            memorywhale_core::sqlite::Source::Note,
+            1,
+            HitRenderScope {
+                project_path: Some(&workspace),
+                ..Default::default()
+            },
+        );
+        assert_eq!(details.repository, "own-repo");
+        std::fs::remove_dir_all(workspace).unwrap();
+    }
+
+    #[test]
+    fn bookmark_outside_workspace_does_not_disclose_own_or_linked_repository() {
+        let conn = initialized_db();
+        let workspace = temp_workspace("bookmark-workspace");
+        let outside = temp_workspace("bookmark-outside");
+        fake_repository(&outside, "outside-bookmark-repo");
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, worktree_root, notes, repository_name, created_at)
+             VALUES ('inside', '[]', ?1, ?1, 'project:api', 'inside-command-repo', 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, command_run_id, created_at)
+             VALUES ('outside bookmark', ?1, 1, 'now')",
+            [outside.to_string_lossy()],
+        )
+        .unwrap();
+
+        let scope = HitRenderScope {
+            project_path: Some(&workspace),
+            ..Default::default()
+        };
+        assert_eq!(
+            hit_details(&conn, memorywhale_core::sqlite::Source::Note, 1, scope).repository,
+            "unknown"
+        );
+        let in_scope = crate::scope_memories(
+            &conn,
+            memorywhale_core::sqlite::load_memories(&conn).unwrap(),
+            None,
+            Some(&workspace),
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(in_scope.iter().all(|memory| {
+            memorywhale_core::sqlite::decode_id(memory.id)
+                != (memorywhale_core::sqlite::Source::Note, 1)
+        }));
+
+        std::fs::remove_dir_all(workspace).unwrap();
+        std::fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn bookmark_inherits_only_a_linked_command_confirmed_in_workspace() {
+        let conn = initialized_db();
+        let workspace = temp_workspace("linked-scope");
+        let outside = temp_workspace("outside-scope");
+        std::fs::create_dir_all(workspace.join("src")).unwrap();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, worktree_root, notes, repository_name, created_at)
+             VALUES ('inside', '[]', ?1, ?2, 'project:api', 'inside-repo', 'now')",
+            params![
+                workspace.join("src").to_string_lossy(),
+                workspace.to_string_lossy()
+            ],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, worktree_root, notes, repository_name, created_at)
+             VALUES ('outside', '[]', ?1, ?2, 'project:api', 'outside-repo', 'now')",
+            params![outside.to_string_lossy(), outside.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, worktree_root, notes, repository_name, created_at)
+             VALUES ('similar project', '[]', ?1, ?1, 'project:api-server', 'similar-repo', 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, cwd, worktree_root, notes, repository_name, created_at)
+             VALUES ('different project', '[]', ?1, ?1, 'project:other', 'other-repo', 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, command_run_id, created_at)
+             VALUES ('linked lesson', ?1, 1, 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, command_run_id, created_at)
+             VALUES ('outside linked lesson', ?1, 2, 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, command_run_id, created_at)
+             VALUES ('similar project lesson', ?1, 3, 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO bookmarks (label, cwd, command_run_id, created_at)
+             VALUES ('different project lesson', ?1, 4, 'now')",
+            [workspace.to_string_lossy()],
+        )
+        .unwrap();
+
+        let scoped = HitRenderScope {
+            project_path: Some(&workspace),
+            ..Default::default()
+        };
+        assert_eq!(
+            hit_details(&conn, memorywhale_core::sqlite::Source::Note, 1, scoped).repository,
+            "inside-repo"
+        );
+        assert_eq!(
+            hit_details(&conn, memorywhale_core::sqlite::Source::Note, 2, scoped).repository,
+            "unknown"
+        );
+        let exact_project_and_path = HitRenderScope {
+            project: Some("api"),
+            ..scoped
+        };
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                1,
+                exact_project_and_path
+            )
+            .repository,
+            "inside-repo"
+        );
+        for id in [2, 3] {
+            assert_eq!(
+                hit_details(
+                    &conn,
+                    memorywhale_core::sqlite::Source::Note,
+                    id,
+                    exact_project_and_path
+                )
+                .repository,
+                "unknown",
+                "id={id} must not pass the exact project + path predicates"
+            );
+        }
+        let different_project = HitRenderScope {
+            project: Some("other"),
+            project_path: Some(&workspace),
+            ..Default::default()
+        };
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                4,
+                different_project
+            )
+            .repository,
+            "other-repo"
+        );
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                1,
+                different_project
+            )
+            .repository,
+            "unknown"
+        );
+        let machine_scoped = HitRenderScope {
+            project: Some("api"),
+            project_path: Some(&workspace),
+            machine: Some("machine-a"),
+        };
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                1,
+                machine_scoped
+            )
+            .repository,
+            "unknown"
+        );
+        assert_eq!(
+            hit_details(
+                &conn,
+                memorywhale_core::sqlite::Source::Note,
+                1,
+                HitRenderScope::default()
+            )
+            .repository,
+            "unknown"
+        );
+        std::fs::remove_dir_all(workspace).unwrap();
+        std::fs::remove_dir_all(outside).unwrap();
+    }
+
+    #[test]
+    fn terminal_controls_are_escaped_and_snippet_remains_bounded() {
+        let unsafe_text = "\u{1b}[31mred\u{1b}[0m\u{1b}]8;;https://bad.example\u{7}link\u{1b}]8;;\u{1b}\\\u{0}\r\u{009b}31mend";
+        let (escaped, truncated) = escape_display_text(unsafe_text, 160);
+        assert!(!truncated, "visible escapes are not text truncation");
+        assert!(escaped.contains("\\u{1b}[31mred\\u{1b}[0m"), "{escaped}");
+        assert!(
+            escaped.contains("\\u{1b}]8;;https://bad.example\\u{7}"),
+            "{escaped}"
+        );
+        assert!(escaped.contains("\\u{0}"), "{escaped}");
+        assert!(escaped.contains("\\r\\u{9b}31m"), "{escaped}");
+        assert!(
+            !escaped.contains('\u{1b}')
+                && !escaped.contains('\u{7}')
+                && !escaped.contains('\u{0}')
+                && !escaped.contains('\r')
+                && !escaped.contains('\u{009b}')
+        );
+        let (bounded, was_truncated) = escape_display_text(&"\u{1b}".repeat(100), 20);
+        assert!(was_truncated);
+        assert!(UnicodeWidthStr::width(bounded.as_str()) <= 20);
+
+        let conn = initialized_db();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, stderr, created_at, agent)
+             VALUES ('cargo test', '[]', ?1, 'now', 'codewhale')",
+            [unsafe_text],
+        )
+        .unwrap();
+        let mut hit = scored(memorywhale_core::sqlite::Source::Command, 1, unsafe_text);
+        hit.signals.push(memorywhale_core::Signal {
+            name: "similarity".into(),
+            weight: 0.4,
+            score: 0.5,
+            applicable: true,
+            detail: "matched".into(),
+        });
+        let output = render_hit(&conn, &hit, true, HitRenderScope::default());
+        assert!(output.contains("[command #1]"), "{output}");
+        assert!(output.contains("reasons:"), "{output}");
+        assert!(
+            output.contains("signal similarity: applicable=true"),
+            "{output}"
+        );
+        assert!(output.contains("score=82%"), "{output}");
+        assert!(output.lines().next().unwrap().chars().count() <= 184);
+        assert!(
+            !output.contains('\u{1b}')
+                && !output.contains('\u{7}')
+                && !output.contains('\u{0}')
+                && !output.contains('\r')
+                && !output.contains('\u{009b}')
+        );
+    }
+
+    #[test]
+    fn unicode_width_is_bounded_and_escaping_alone_is_not_truncation() {
+        let conn = initialized_db();
+        conn.execute(
+            "INSERT INTO command_runs
+                (command, argv_json, created_at, agent, repository_name, exit_code)
+             VALUES ('cargo test', '[]', 'now', '界界界界界界界界界界界界界界界界界界界界',
+                     'repo🙂repo🙂repo🙂repo🙂repo🙂repo🙂', 0)",
+            [],
+        )
+        .unwrap();
+        let output = render_hit(
+            &conn,
+            &scored(
+                memorywhale_core::sqlite::Source::Command,
+                1,
+                "界🙂 visible control \u{1b}[31m red",
+            ),
+            true,
+            HitRenderScope::default(),
+        );
+        assert!(output.contains("client=界界界"), "{output}");
+        assert!(output.contains("repo=repo🙂"), "{output}");
+        assert!(output.contains("\\u{1b}[31m"), "{output}");
+        assert!(output.contains("snippet_truncated=false"), "{output}");
+        assert!(
+            UnicodeWidthStr::width(output.lines().next().unwrap()) <= 184,
+            "{}",
+            output.lines().next().unwrap()
+        );
+    }
+
+    #[test]
+    fn sidebar_snippet_keeps_its_160_column_limit_without_partial_escapes() {
+        let source = format!("\u{1b}[31m{}", "界🙂".repeat(100));
+        let hit = scored(memorywhale_core::sqlite::Source::Note, 1, &source);
+        let rendered: Value = serde_json::from_str(&render_sidebar(&[hit], 0)).unwrap();
+        let snippet = rendered["items"][0]["snippet"].as_str().unwrap();
+        assert!(UnicodeWidthStr::width(snippet) <= 160, "{snippet}");
+        assert!(snippet.starts_with("\\u{1b}[31m"), "{snippet}");
+        assert!(!snippet.contains('\u{1b}'), "{snippet}");
     }
 
     #[test]
@@ -1524,6 +2279,16 @@ mod tests {
                     .optional()
                     .unwrap()
             };
+            let saved_author = |text: &str| -> (String, Option<String>) {
+                open()
+                    .unwrap()
+                    .query_row(
+                        "SELECT author_kind, author_name FROM bookmarks WHERE label = ?1",
+                        [text],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .unwrap()
+            };
             let stdio = Caller {
                 name: Some("Claude Code"),
                 dir: Some(&project),
@@ -1539,6 +2304,10 @@ mod tests {
             )
             .unwrap();
             assert_eq!(saved_in("from the server"), Some(project.clone()));
+            assert_eq!(
+                saved_author("from the server"),
+                ("agent".into(), Some("Claude Code".into()))
+            );
             // A directory the client names wins, on either transport.
             let named = json!({
                 "text": "named over stdio",

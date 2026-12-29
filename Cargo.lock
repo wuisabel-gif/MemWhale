@@ -2500,6 +2500,7 @@ dependencies = [
  "serde_json",
  "serde_yaml",
  "toml_edit",
+ "unicode-width",
  "windows-sys 0.101.0",
  "zip",
  "zstd",

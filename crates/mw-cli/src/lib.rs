@@ -2854,6 +2854,27 @@ pub fn project_of(notes: &str) -> Option<String> {
         .map(|c| c[1].to_string())
 }
 
+/// Whether a command row satisfies the project and workspace predicates used
+/// by retrieval. Project tags are parsed as exact names so `api` cannot match
+/// `api-server`; when both filters are supplied, both must match.
+pub fn command_matches_scope(
+    notes: &str,
+    cwd: Option<&str>,
+    worktree_root: Option<&str>,
+    project: Option<&str>,
+    project_path: Option<&std::path::Path>,
+) -> bool {
+    if project.is_some_and(|expected| project_of(notes).as_deref() != Some(expected)) {
+        return false;
+    }
+    if let Some(root) = project_path {
+        return [cwd, worktree_root].into_iter().flatten().any(|candidate| {
+            crate::mcp::scope::path_is_within_normalized(root, std::path::Path::new(candidate))
+        });
+    }
+    true
+}
+
 /// This machine's name, recorded on every captured session so memory synced
 /// from a teammate (or your other box) stays distinguishable. `MW_MACHINE`
 /// wins, then `machine = "..."` in `<data dir>/config.toml`, then the hostname.
@@ -3449,24 +3470,14 @@ pub fn scope_memories(
         for row in rows {
             let row = row.map_err(|e| format!("failed to read command scope row: {e}"))?;
             let (id, notes, cwd, worktree) = row;
-            if let Some(p) = project {
-                if !notes.contains(&format!("project:{p}")) {
-                    continue;
-                }
-            }
-            if let Some(root) = normalized_project_path.as_deref() {
-                let matches = [cwd.as_deref(), worktree.as_deref()]
-                    .into_iter()
-                    .flatten()
-                    .any(|candidate| {
-                        crate::mcp::scope::path_is_within_normalized(
-                            root,
-                            std::path::Path::new(candidate),
-                        )
-                    });
-                if !matches {
-                    continue;
-                }
+            if !command_matches_scope(
+                &notes,
+                cwd.as_deref(),
+                worktree.as_deref(),
+                project,
+                normalized_project_path.as_deref(),
+            ) {
+                continue;
             }
             commands.insert(id);
         }
@@ -6492,6 +6503,92 @@ mod tests {
         .unwrap();
         assert_eq!(scoped.len(), 1);
         assert!(scoped[0].text.contains("matching session"));
+    }
+
+    #[test]
+    fn command_scope_requires_exact_project_and_workspace_matches() {
+        let conn = Connection::open_in_memory().unwrap();
+        storage::initialize(&conn).unwrap();
+        let app = if cfg!(windows) {
+            "C:/work/app"
+        } else {
+            "/work/app"
+        };
+        for (command, notes, cwd) in [
+            ("matching command", "project:demo", app),
+            ("similar project command", "project:demonstration", app),
+            ("different project command", "project:other", app),
+            (
+                "outside path command",
+                "project:demo",
+                if cfg!(windows) {
+                    "C:/work/app-backup"
+                } else {
+                    "/work/app-backup"
+                },
+            ),
+        ] {
+            conn.execute(
+                "INSERT INTO command_runs
+                 (command, argv_json, notes, stderr, created_at, cwd)
+                 VALUES (?1, '[]', ?2, '', '2026-01-01', ?3)",
+                rusqlite::params![command, notes, cwd],
+            )
+            .unwrap();
+        }
+        let mems = memorywhale_core::sqlite::load_memories(&conn).unwrap();
+        let path_only = scope_memories(
+            &conn,
+            mems.clone(),
+            None,
+            Some(std::path::Path::new(app)),
+            None,
+            None,
+        )
+        .unwrap();
+        assert!(path_only
+            .iter()
+            .any(|memory| memory.text.contains("matching command")));
+        assert!(path_only
+            .iter()
+            .all(|memory| !memory.text.contains("outside path command")));
+
+        let exact_project_and_path = scope_memories(
+            &conn,
+            mems.clone(),
+            Some("demo"),
+            Some(std::path::Path::new(app)),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(exact_project_and_path.len(), 1);
+        assert!(exact_project_and_path[0].text.contains("matching command"));
+
+        let other_project_and_path = scope_memories(
+            &conn,
+            mems.clone(),
+            Some("other"),
+            Some(std::path::Path::new(app)),
+            None,
+            None,
+        )
+        .unwrap();
+        assert_eq!(other_project_and_path.len(), 1);
+        assert!(other_project_and_path[0]
+            .text
+            .contains("different project command"));
+
+        let machine_scoped = scope_memories(
+            &conn,
+            mems,
+            None,
+            Some(std::path::Path::new(app)),
+            Some("build-a"),
+            None,
+        )
+        .unwrap();
+        assert!(machine_scoped.is_empty());
     }
 
     // Migration 2 round-trip on a populated pre-scope DB: the legacy
