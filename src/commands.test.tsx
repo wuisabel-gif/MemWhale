@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { act, cleanup, render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import App from "./App";
 import { goTo, noRuns, overview, respond } from "./test/helpers";
@@ -118,6 +118,25 @@ describe("Commands page", () => {
     expect(labels[1]).toMatch(/2018/);
     const groupSizes = Array.from(container.querySelectorAll(".run-list")).map((el) => el.children.length);
     expect(groupSizes).toEqual([2, 1]);
+  });
+
+  it("groups unreadable timestamps under one Undated heading", async () => {
+    const runs = [
+      { ...sampleRuns[0], command: "make first", created_at: "unknown" },
+      { ...sampleRuns[1], command: "make dated" },
+      { ...sampleRuns[0], id: 3, command: "make last", created_at: "not-a-date" },
+    ];
+    respond({ overview, recall_history: [], list_lessons: [], list_runs: runs });
+    render(<App />);
+    goTo("Commands");
+
+    const heading = await screen.findByRole("heading", { name: /^Undated/ });
+    expect(heading.textContent).toMatch(/^Undated\s+2$/);
+    const undated = within(heading.closest("section")!);
+    expect(undated.getByText("make first")).toBeTruthy();
+    expect(undated.getByText("make last")).toBeTruthy();
+    const dated = within(screen.getByText("make dated").closest("section")!);
+    expect(dated.getByRole("heading").textContent).toMatch(/\s1$/);
   });
 
   it("re-requests with the filter text and the failures-only switch", async () => {
