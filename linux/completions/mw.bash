@@ -23,6 +23,15 @@ compare timeline recall recipe retention contradictions recap health preview onb
     return
   fi
 
+  if [ "${COMP_WORDS[1]}" = "prompt" ]; then
+    local i
+    for ((i = 2; i < COMP_CWORD; i++)); do
+      if [ "${COMP_WORDS[i]}" = "--" ]; then
+        return
+      fi
+    done
+  fi
+
   if [ "$prev" = "--shell" ]; then
     COMPREPLY=( $(compgen -W "pwsh powershell cmd" -- "$cur") )
     return
