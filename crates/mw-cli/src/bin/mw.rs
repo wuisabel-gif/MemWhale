@@ -2284,7 +2284,13 @@ fn handoff_cmd(args: &[String]) -> Result<(), String> {
 }
 
 fn export_memory(args: &[String]) -> Result<(), String> {
-    let project = args.first().cloned();
+    let (project, project_name) = match args {
+        [] => (None, None),
+        [selector] => (Some(selector.clone()), Some(transfer::project(selector)?)),
+        _ => return Err("usage: mw export [project:NAME]".to_string()),
+    };
+    // Ensure the store exists and is migrated before snapshotting.
+    drop(open_session_db()?);
     let export_dir = memorywhale_dir()?.join("exports");
     fs::create_dir_all(&export_dir)
         .map_err(|err| format!("failed to create exports dir: {err}"))?;
@@ -2300,8 +2306,18 @@ fn export_memory(args: &[String]) -> Result<(), String> {
     let markdown_path = bundle_dir.join("memory.md");
     let json_path = bundle_dir.join("memory.json");
     let sqlite_path = bundle_dir.join("memorywhale.sqlite3");
-    let conn = open_session_db()?;
-    let like = project.as_ref().map(|p| format!("%{p}%"));
+    let sqlite_str = sqlite_path
+        .to_str()
+        .ok_or_else(|| "export path is not valid UTF-8".to_string())?;
+    if let Some(name) = project_name {
+        transfer::snapshot(sqlite_str, name)?;
+    } else {
+        snapshot_to(sqlite_str)?;
+        memorywhale_cli::restrict_path_permissions(&sqlite_path, false)?;
+    }
+    // Render Markdown, JSON, and transcripts directly from the exported snapshot so
+    // every artifact matches the exact same project boundary and WAL-consistent state.
+    let conn = memorywhale_cli::storage::open_read_only(&sqlite_path)?;
 
     let mut md = String::from("# MemoryWhale Debug Bundle\n\n");
     let mut commands = Vec::new();
@@ -2310,12 +2326,11 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .prepare(
             "SELECT id, command, argv_json, cwd, exit_code, stdout, stderr, notes, created_at, agent
              FROM command_runs
-             WHERE ?1 IS NULL OR notes LIKE ?1
              ORDER BY id",
         )
         .map_err(|err| format!("failed to prepare command export: {err}"))?;
     let rows = stmt
-        .query_map(params![like.as_deref()], |r| {
+        .query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -2362,12 +2377,11 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .prepare(
             "SELECT id, transcript_path, transcript, notes, started_at, ended_at, byte_count, status
              FROM sessions
-             WHERE ?1 IS NULL OR notes LIKE ?1
              ORDER BY id",
         )
         .map_err(|err| format!("failed to prepare session export: {err}"))?;
     let rows = stmt
-        .query_map(params![like.as_deref()], |r| {
+        .query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -2417,11 +2431,6 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .map_err(|err| format!("failed to encode JSON export: {err}"))?,
     )
     .map_err(|err| format!("failed to write JSON export: {err}"))?;
-    let db_path = database_path()?;
-    if db_path.exists() {
-        fs::copy(&db_path, &sqlite_path)
-            .map_err(|err| format!("failed to copy SQLite backup: {err}"))?;
-    }
     println!("mw: exported debug bundle {}", bundle_dir.display());
     Ok(())
 }
