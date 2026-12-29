@@ -1195,3 +1195,108 @@ fn prompt_only_remembers_explicit_vocabulary() {
         "Te llamo pronto.\n"
     );
 }
+
+fn prompt_input(store: &Store, args: &[&str], answers: &str) -> (String, String) {
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .arg("prompt")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(answers.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    (
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn prompt_examples_lookup_and_language_practice_are_read_only() {
+    let store = Store::new("prompt-read-only");
+    let (draft, notes) = prompt_input(
+        &store,
+        &["--examples", "¿Podemos revisar los pasos que siguen?"],
+        "",
+    );
+    assert_eq!(draft, "¿Podemos revisar los próximos pasos?\n");
+    assert!(notes.contains("acordemos los próximos pasos"));
+    assert_eq!(store.run(&["prompt", "--lookup", "PRO\u{301}XIMOS"]), notes);
+    let chinese = store.run(&["prompt", "--lookup", "--language", "zh"]);
+    assert!(chinese.contains("拍人像时"));
+    assert!(!chinese.contains("wireframe"));
+    let (quiz, _) = prompt_input(&store, &["--practice", "--language", "ja"], ":q\n");
+    assert!(quiz.contains("Question 1 of 5"));
+    assert!(quiz.contains("____"));
+    assert!(quiz.ends_with("No answers yet.\n"));
+    let (quiz, _) = prompt_input(&store, &["--practice", "wireframe"], "\nWireframe\n");
+    assert!(quiz.contains("We sketched ____"));
+    assert!(quiz.ends_with("First try 0/1\nRetry 1/1\n"));
+    for args in [
+        &["--lookup", "--language", "xx"][..],
+        &["--lookup", "  "],
+        &["--practice", "no-such-term"],
+        &["--learn", "-"],
+        &["--learn"],
+    ] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .arg("prompt")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        assert!(out.stdout.is_empty());
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_learn_only_saves_selected_terms_and_preserves_personal_choices() {
+    let store = Store::new("prompt-learn");
+    let question = "A rough drawing of the page layout and a view from above for Project Pine.";
+    for input in ["", "\n\n", "q\n"] {
+        prompt_input(&store, &["--learn", question], input);
+        assert!(!store.0.join("data").exists());
+    }
+    let (draft, notes) = prompt_input(&store, &["--learn", question], "y\nn\n");
+    assert_eq!(draft, "A wireframe and a top-down view for Project Pine.\n");
+    assert!(notes.contains("Saved."));
+    let saved = store.run(&["prompt", "--vocabulary"]);
+    assert_eq!(saved.lines().count(), 1);
+    assert!(saved.contains("→ a wireframe"));
+    assert!(!saved.contains("Pine"));
+    let (quiz, _) = prompt_input(&store, &["--practice"], "wireframe\n");
+    assert!(quiz.ends_with("First try 1/1\n"));
+    store.run(&[
+        "prompt",
+        "--teach",
+        "a rough drawing of the page layout",
+        "a layout sketch",
+        "A simple outline.",
+    ]);
+    let (_, notes) = prompt_input(
+        &store,
+        &["--learn", "A rough drawing of the page layout."],
+        "yes\n",
+    );
+    assert!(notes.contains("Already saved"));
+    let hits = store.run(&["prompt", "--lookup", "rough drawing"]);
+    assert!(hits.contains("a layout sketch"));
+    assert!(!hits.contains("wireframe"));
+    assert_eq!(store.run(&["prompt", "--lookup", "simple outline"]), hits);
+    store.run(&["prompt", "--teach", "--fix", "repair", "Correct an error."]);
+    assert!(store
+        .run(&["prompt", "--lookup", "--", "--fix"])
+        .contains("→ repair"));
+    assert!(!store.0.join("data/memorywhale.sqlite3").exists());
+}

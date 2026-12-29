@@ -2,6 +2,8 @@
 mod model;
 #[path = "prompt/personal.rs"]
 mod personal;
+#[path = "prompt/practice.rs"]
+mod practice;
 #[path = "prompt/vocabulary.rs"]
 mod vocabulary;
 
@@ -22,7 +24,9 @@ struct Rewrite {
     vocabulary: Vec<Term>,
 }
 
-const USAGE: &str = "usage: mw prompt [--explain] [--model NAME] [--memory] [--] <text... | ->
+const USAGE: &str = "usage: mw prompt [--explain] [--examples] [--learn] [--model NAME] [--memory] [--] <text... | ->
+       mw prompt --lookup <query | --language CODE>
+       mw prompt --practice [query | --language CODE]
        mw prompt --teach <phrase> <term> <meaning>
        mw prompt --vocabulary | --forget <phrase>";
 
@@ -34,6 +38,11 @@ pub(super) fn run(mut args: &[String]) -> Result<(), String> {
 
 Polish wording in the original language. Use - for stdin or -- before literal text.
   --explain     Show what changed and what the new terms mean on stderr.
+  --examples    Include example sentences for known terms with the explanations.
+  --learn       Confirm which terms to save. Pass the text as an argument.
+  --lookup      Find phrases, terms and definitions in your offline vocabulary.
+  --practice    Quiz yourself on saved terms or choose a topic or language.
+  --language    Select starter examples by language (en, es, fr, de, pt, zh, ja).
   --model NAME  Use an installed local Ollama model for free-form editing.
   --memory      Append up to three matching repository lessons after editing.
   --teach       Save or update an offline vocabulary entry.
@@ -44,6 +53,9 @@ The offline editor uses your vocabulary and a starter glossary. Only --model
 sends the input to local Ollama. Review the draft before sharing it."
             );
             return Ok(());
+        }
+        [flag, rest @ ..] if flag == "--lookup" || flag == "--practice" => {
+            return study(flag, rest);
         }
         [flag, original, term, meaning] if flag == "--teach" => {
             return personal::teach(&Term {
@@ -70,11 +82,15 @@ sends the input to local Ollama. Review the draft before sharing it."
 
     let mut memory = false;
     let mut explain = false;
+    let mut examples = false;
+    let mut learn = false;
     let mut model = None;
     while let [flag, rest @ ..] = args {
         match flag.as_str() {
             "--memory" if !memory => memory = true,
             "--explain" if !explain => explain = true,
+            "--examples" if !examples => examples = true,
+            "--learn" if !learn => learn = true,
             "--model" if model.is_none() => {
                 let Some((name, tail)) = rest.split_first() else {
                     return Err(USAGE.into());
@@ -89,6 +105,9 @@ sends the input to local Ollama. Review the draft before sharing it."
             _ => break,
         }
         args = rest;
+    }
+    if learn && (args.is_empty() || matches!(args, [dash] if dash == "-")) {
+        return Err("--learn uses stdin for confirmations. Pass the text as an argument.".into());
     }
     let input = match args {
         [flag, rest @ ..] if flag == "--" => rest.join(" "),
@@ -133,12 +152,97 @@ sends the input to local Ollama. Review the draft before sharing it."
         }
     }
     println!("{draft}");
-    if explain {
-        for entry in vocabulary {
-            eprintln!("{entry}");
+    if explain || examples || learn {
+        show_notes(&vocabulary, examples || learn, learn)?;
+    }
+    Ok(())
+}
+
+fn study(action: &str, args: &[String]) -> Result<(), String> {
+    let personal;
+    let entries = match args {
+        [] if action == "--practice" => {
+            personal = personal::load()?;
+            if personal.is_empty() {
+                return Err("no saved phrases yet. Try mw prompt --practice --language en or save a term with --learn".into());
+            }
+            personal.iter().collect()
+        }
+        [flag, code] if flag == "--language" => vocabulary::in_language(code)?,
+        _ => {
+            let query = match args {
+                [query] if !query.starts_with('-') => query,
+                [dash, query] if dash == "--" => query,
+                _ => return Err(USAGE.into()),
+            };
+            if query.trim().is_empty() {
+                return Err(USAGE.into());
+            }
+            personal = personal::load()?;
+            vocabulary::lookup(query, &personal)
+        }
+    };
+    if entries.is_empty() {
+        return Err("no matching vocabulary. Try a shorter phrase or --language CODE".into());
+    }
+    if action == "--practice" {
+        return practice::run(entries, io::stdin().lock(), io::stdout().lock());
+    }
+    for entry in entries {
+        println!("{}", entry.note(true));
+    }
+    Ok(())
+}
+
+fn show_notes(entries: &[Term], examples: bool, mut learn: bool) -> Result<(), String> {
+    if learn && entries.is_empty() {
+        eprintln!("mw: no new terms to save. Use --teach to add your own phrase.");
+    }
+    for entry in entries {
+        // Keep sentence-initial capitals out of the glossary. Always show the exact entry being saved.
+        let entry = if learn {
+            vocabulary::starter(entry)
+                .filter(|s| s.entry.meaning == entry.meaning)
+                .map_or(entry, |s| &s.entry)
+        } else {
+            entry
+        };
+        eprintln!("{}", entry.note(examples));
+        if !learn {
+            continue;
+        }
+        eprint!("Save for practice and future offline rewrites? [y/N/q] ");
+        let mut answer = String::new();
+        let len = io::stdin()
+            .read_line(&mut answer)
+            .map_err(|e| e.to_string())?;
+        match answer.trim().to_ascii_lowercase().as_str() {
+            "y" | "yes" => {
+                if personal::learn(entry)? {
+                    eprintln!("Saved.");
+                } else {
+                    eprintln!("Already saved. Use --teach to change it.");
+                }
+            }
+            "q" | "quit" => learn = false,
+            _ if len == 0 => learn = false,
+            _ => {}
         }
     }
     Ok(())
+}
+
+impl Term {
+    fn note(&self, examples: bool) -> String {
+        let mut note = self.to_string();
+        if examples {
+            if let Some(starter) = vocabulary::starter(self) {
+                note.push_str("\n  ");
+                note.push_str(&starter.sentence());
+            }
+        }
+        note
+    }
 }
 
 impl std::fmt::Display for Term {

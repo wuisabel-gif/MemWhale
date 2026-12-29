@@ -492,6 +492,55 @@ examples in English, Spanish, French, German, Portuguese, Chinese and Japanese.
 It covers writing at work, software, design, games, sound and video. Unknown
 phrases pass through. Put code in backticks or fenced blocks to keep it literal.
 
+**See a term in context.** Use `--examples` to include a sample sentence with
+each matching starter definition. The sentence and definition go to stderr.
+Use `--lookup` to search original phrases, professional terms and definitions
+without rewriting anything. Exact matches appear first. A personal entry
+takes precedence over a starter entry for the same original phrase.
+
+```sh
+mw prompt --examples "I need a rough drawing of the page layout."
+# I need a wireframe.
+# a rough drawing of the page layout → a wireframe  A wireframe shows the arrangement of a page before detailed visual design.
+#   We sketched a wireframe to decide where the search bar should go.
+
+mw prompt --lookup wireframe
+mw prompt --lookup "próximos pasos"
+mw prompt --lookup --language zh
+```
+
+**Save selected terms.** With `--learn`, pass the text as an argument.
+Standard input is reserved for confirmations. Review the wording and meaning
+of each suggestion. Type `y` to save it for practice and future offline
+rewrites across projects. Press Enter to skip it or type `q` to stop the
+questions. Existing entries keep their definitions. Review model suggestions
+carefully because the selected phrase may include private text.
+
+```sh
+mw prompt --learn "I need a rough drawing of the page layout."
+mw prompt --vocabulary
+mw prompt --practice
+```
+
+**Practice vocabulary.** With no query, `--practice` quizzes you on saved terms.
+A query selects matching personal and starter entries. Use `--language` with
+`--practice` or `--lookup` to select only the built-in entries for one language.
+Choose English (`en`), Spanish (`es`), French (`fr`), German (`de`), Portuguese
+(`pt`), Chinese (`zh`) or Japanese (`ja`). Prefix a query that starts with a
+dash with `--`, as in `mw prompt --lookup -- '--fix'`.
+
+```sh
+mw prompt --practice wireframe
+# We sketched ____ to decide where the search bar should go.
+# Type "a wireframe" or "wireframe" and press Enter.
+mw prompt --practice --language es
+```
+
+Each round has up to five distinct terms. Enter reveals the answer and
+`:q` ends the quiz. Missed or revealed terms get one retry. Scores separate
+first attempts from retries. Answers ignore case and extra spaces but retain
+accents. The quiz does not save answers or scores.
+
 **Teach a phrase.** Supply the wording you use, your preferred term and a short
 definition in the same language. Each field accepts up to 256 characters on one
 line. Teach the same phrase again to update it.
@@ -504,8 +553,9 @@ mw prompt --forget "the time between orders"
 ```
 
 Personal entries apply across projects. The longest matching phrase wins,
-with personal definitions taking priority on ties. Only `--teach` saves new
-entries in `prompt-vocabulary.sqlite3` in the MemoryWhale data directory.
+with personal definitions taking priority on ties. Only `--teach` and confirmed
+`--learn` selections write new entries to `prompt-vocabulary.sqlite3` in the
+MemoryWhale data directory.
 
 **Edit free-form text.** With Ollama running locally, replace `NAME` with an
 installed multilingual text model that supports structured output.

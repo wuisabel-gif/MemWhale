@@ -2,20 +2,95 @@ use super::{Rewrite, Term};
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
+use unicode_normalization::UnicodeNormalization;
 
-static STARTER: LazyLock<Vec<Term>> = LazyLock::new(|| {
+pub(super) struct Starter {
+    pub(super) entry: Term,
+    pub(super) template: &'static str,
+    language: &'static str,
+}
+
+impl Starter {
+    pub(super) fn sentence(&self) -> String {
+        self.template.replace("{}", &self.entry.term)
+    }
+}
+
+static STARTER: LazyLock<Vec<Starter>> = LazyLock::new(|| {
     include_str!("vocabulary.tsv")
         .lines()
         .map(|line| {
-            let mut fields = line.splitn(3, '\t');
-            Term {
-                original: fields.next().unwrap().into(),
-                term: fields.next().unwrap().into(),
-                meaning: fields.next().unwrap().into(),
+            let mut fields = line.split('\t');
+            Starter {
+                entry: Term {
+                    original: fields.next().unwrap().into(),
+                    term: fields.next().unwrap().into(),
+                    meaning: fields.next().unwrap().into(),
+                },
+                template: fields.next().unwrap(),
+                language: fields.next().unwrap(),
             }
         })
         .collect()
 });
+
+fn entries(personal: &[Term]) -> impl Iterator<Item = &Term> {
+    personal.iter().chain(STARTER.iter().map(|s| &s.entry))
+}
+
+pub(super) fn in_language(language: &str) -> Result<Vec<&'static Term>, String> {
+    let entries: Vec<_> = STARTER
+        .iter()
+        .filter(|s| s.language.eq_ignore_ascii_case(language))
+        .map(|s| &s.entry)
+        .collect();
+    if entries.is_empty() {
+        return Err("choose a starter language from en, es, fr, de, pt, zh, ja".into());
+    }
+    Ok(entries)
+}
+
+pub(super) fn study_key(text: &str) -> String {
+    text.split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_lowercase()
+        .nfc()
+        .collect()
+}
+
+pub(super) fn lookup<'a>(query: &str, personal: &'a [Term]) -> Vec<&'a Term> {
+    let query = study_key(query);
+    let mut seen = HashSet::new();
+    let mut matches = Vec::new();
+    for entry in entries(personal) {
+        let phrase = study_key(&entry.original);
+        if !seen.insert(phrase.clone()) {
+            continue;
+        }
+        let term = study_key(&entry.term);
+        let rank = if phrase == query || term == query {
+            0
+        } else if phrase.contains(&query) || term.contains(&query) {
+            1
+        } else if study_key(&entry.meaning).contains(&query) {
+            2
+        } else {
+            continue;
+        };
+        matches.push((rank, entry));
+    }
+    matches.sort_by_key(|&(rank, _)| rank);
+    matches.into_iter().map(|(_, entry)| entry).collect()
+}
+
+pub(super) fn starter(entry: &Term) -> Option<&'static Starter> {
+    let original = entry.original.to_lowercase();
+    let term = entry.term.to_lowercase();
+    STARTER.iter().find(|s| {
+        s.entry.original.to_lowercase() == original && s.entry.term.to_lowercase() == term
+    })
+}
 
 pub(super) static LITERALS: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(
@@ -79,7 +154,7 @@ fn matches_phrase(text: &str, phrase: &str) -> bool {
 
 pub(super) fn rewrite(text: &str, custom: &[Term]) -> Rewrite {
     let mut phrases: HashMap<char, Vec<&Term>> = HashMap::new();
-    for entry in custom.iter().chain(STARTER.iter()) {
+    for entry in entries(custom) {
         if let Some(key) = entry.original.chars().flat_map(char::to_lowercase).next() {
             phrases.entry(key).or_default().push(entry);
         }
@@ -241,7 +316,13 @@ let foo = "foo";
     #[test]
     fn starter_phrases_have_unique_keys_and_explanations() {
         let mut phrases = HashSet::new();
-        for entry in STARTER.iter() {
+        for starter in STARTER.iter() {
+            let entry = &starter.entry;
+            assert_eq!(starter.template.matches("{}").count(), 1);
+            assert!(matches!(
+                starter.language,
+                "en" | "es" | "fr" | "de" | "pt" | "zh" | "ja"
+            ));
             assert!(phrases.insert(entry.original.to_lowercase()));
             let result = rewrite(&entry.original, &[]);
             assert_eq!(result.prompt, entry.term);

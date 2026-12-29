@@ -135,6 +135,8 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .br
 .B mw prompt
 .RB [ \-\-explain ]
+.RB [ \-\-examples ]
+.RB [ \-\-learn ]
 .RB [ \-\-model " name" ]
 .RB [ \-\-memory ]
 .I text
@@ -700,11 +702,17 @@ Export a full session transcript (plus recent failures) as Markdown on stdout,
 to hand to an AI agent later. Defaults to the most recent session. Redirect or
 pipe it, e.g.\& \fBmw agent > session.md\fR or \fBmw agent | pbcopy\fR.
 .TP
-.BI "mw prompt " "[\-\-explain] [\-\-model name] [\-\-memory] text"
+.BI "mw prompt " "[\-\-explain] [\-\-examples] [\-\-learn] [\-\-model name] [\-\-memory] text"
 Polish text in its original language. Use a single dash for standard input.
 The offline editor replaces known phrases and keeps unfamiliar text.
 .B \-\-explain
 prints vocabulary changes and definitions on standard error.
+.B \-\-examples
+also shows a sentence for each matching starter term.
+.B \-\-learn
+asks which entries to save for practice and future offline rewrites.
+Supply text as an argument and type y to save a suggestion, Enter to skip
+it, or q to stop the questions. Existing entries stay unchanged.
 .B \-\-model
 sends the input text to an installed local Ollama model on 127.0.0.1:11434
 for free-form editing. If the wording stays the same, the offline editor
@@ -713,6 +721,18 @@ tries the glossary. Review the result before sharing.
 appends up to three matching approved lessons from the current repository
 after editing. The model receives no repository lessons or personal vocabulary.
 .TP
+.BI "mw prompt \-\-lookup " "query | \-\-language code"
+Search personal and starter phrases, terms and definitions.
+Show examples where available.
+.TP
+.BI "mw prompt \-\-practice " "[query | \-\-language code]"
+Practice up to five saved terms or search both vocabularies with a query.
+Press Enter to reveal an answer or type :q to stop.
+Missed terms get one retry. Answers and scores are not stored.
+For either command,
+.B \-\-language
+selects starter entries only. Supported codes are en, es, fr, de, pt, zh and ja.
+.TP
 .BI "mw prompt \-\-teach " "phrase term meaning"
 Save or update a personal phrase for offline editing across projects.
 Use
@@ -720,6 +740,7 @@ Use
 to review saved entries and
 .BI "mw prompt \-\-forget " phrase
 to remove one.
+.TP
 .BI "mw ask " "[question] " "[--chat target] [--session] [--no-open] [--preview]"
 Package the most recent failure \(em exact error, similar past failures,
 saved lessons \(em into one debugging prompt, copy it to the clipboard, and

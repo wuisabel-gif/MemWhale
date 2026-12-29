@@ -514,7 +514,8 @@ fn print_help() {
          mw recap [--json|--markdown] [--yesterday|--week] [--project NAME]  summarize terminal and agent activity (default today)\n\
          mw health [--json]       review aging, duplicate and conflicting memories\n\
          mw onboard [--json]      detect agent clients and suggest setup commands\n\
-         mw prompt [--explain] [--model NAME] [--memory] <text... | ->  polish wording and learn the vocabulary\n\
+         mw prompt [--examples] [--learn] <text... | ->  polish text and save terms for practice\n\
+         mw prompt --lookup <query> | --practice [query]  look up or practice vocabulary locally\n\
          mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\
          mw show <id>             print the full faithful transcript of a session\n\

@@ -156,8 +156,16 @@ _mw() {
       _arguments '--json[emit machine-readable results]'
       ;;
     prompt)
+      if [[ ${words[3]} = --lookup || ${words[3]} = --practice ]]; then
+        _arguments '--language[choose a starter language]:language:(en es fr de pt zh ja)'
+        return
+      fi
       _arguments \
         '--explain[explain vocabulary changes]' \
+        '--examples[show a sentence for each known term]' \
+        '--learn[choose terms to save after rewriting]' \
+        '(-)--lookup[find phrases, terms or definitions]' \
+        '(-)--practice[quiz yourself on up to five terms]' \
         '--model[use an installed local Ollama model]:model:' \
         '--memory[include matching repository lessons]' \
         '(-)--teach[save a vocabulary entry]:phrase::term::meaning:' \

@@ -62,6 +62,14 @@ pub(super) fn load() -> Result<Vec<Term>, String> {
 }
 
 pub(super) fn teach(entry: &Term) -> Result<(), String> {
+    store(entry, true).map(|_| ())
+}
+
+pub(super) fn learn(entry: &Term) -> Result<bool, String> {
+    store(entry, false)
+}
+
+fn store(entry: &Term, replace: bool) -> Result<bool, String> {
     if !valid(entry) {
         return Err(error(
             "use 1 to 256 characters per field, without control characters or surrounding whitespace",
@@ -100,16 +108,18 @@ pub(super) fn teach(entry: &Term) -> Result<(), String> {
     db.execute(
         "INSERT INTO vocabulary (key, original, term, meaning) VALUES (?1, ?2, ?3, ?4)
          ON CONFLICT(key) DO UPDATE SET
-             original=excluded.original, term=excluded.term, meaning=excluded.meaning",
+             original=excluded.original, term=excluded.term, meaning=excluded.meaning
+             WHERE ?5",
         params![
             entry.original.to_lowercase(),
             entry.original,
             entry.term,
-            entry.meaning
+            entry.meaning,
+            replace
         ],
     )
-    .map_err(error)?;
-    Ok(())
+    .map(|count| count != 0)
+    .map_err(error)
 }
 
 pub(super) fn forget(original: &str) -> Result<bool, String> {
