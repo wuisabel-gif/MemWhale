@@ -55,9 +55,15 @@ describe("Knowledge page", () => {
       fireEvent.click(copy);
       await screen.findByRole("button", { name: "Copied" });
 
-      writeText.mockRejectedValueOnce(new Error("private context"));
+      let deny!: (reason: Error) => void;
+      writeText.mockImplementationOnce(() => new Promise<void>((_, reject) => { deny = reject; }));
       fireEvent.click(copy);
+      await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+      expect(copy.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(copy);
+      deny(new Error("private context"));
       await screen.findByText(/Could not copy to the clipboard/);
+      expect(writeText).toHaveBeenCalledTimes(2);
       expect(screen.queryByText(/private context/)).toBeNull();
       expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
 

@@ -24,6 +24,7 @@ export function Knowledge({ refreshKey }: PageProps) {
   const [approved, setApproved] = useState<Statement[]>([]);
   const [result, setResult] = useState<KnowledgeImport | null>(null);
   const [busy, setBusy] = useState(false);
+  const [copying, setCopying] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
@@ -60,14 +61,17 @@ export function Knowledge({ refreshKey }: PageProps) {
   }
 
   async function copyPack() {
+    setCopying(true);
     setCopied(false);
-    const pack = (await act("knowledge_pack")) as string | undefined;
-    if (pack === undefined) return;
     try {
+      const pack = (await act("knowledge_pack")) as string | undefined;
+      if (pack === undefined) return;
       await navigator.clipboard.writeText(pack);
       setCopied(true);
     } catch {
       setError("Could not copy to the clipboard. Check clipboard access and try again.");
+    } finally {
+      setCopying(false);
     }
   }
 
@@ -148,7 +152,7 @@ export function Knowledge({ refreshKey }: PageProps) {
       <h2 className="day-label">Approved ({approved.length})</h2>
       {approved.length > 0 && (
         <p>
-          <button className="button small" onClick={() => void copyPack()} type="button">
+          <button className="button small" disabled={copying} onClick={() => void copyPack()} type="button">
             <Copy size={15} aria-hidden="true" /> {copied ? "Copied" : "Copy as context for an assistant"}
           </button>{" "}
           <span className="muted">Paste it into ChatGPT, Claude, or an AGENTS.md file. Private statements are left out.</span>
