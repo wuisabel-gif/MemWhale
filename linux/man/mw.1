@@ -236,6 +236,17 @@ Agent is separate from source type: a Claude shell capture is still a command.
 .B terminal
 matches NULL provenance (terminal/manual or legacy records), not a stored
 agent string or proof of human authorship.
+Ranking hints are separate from the filters above: they favour matching
+records without removing the rest. A hint names a project, a session, or an
+exit code, as in
+.BR project:NAME ,
+.BR session:ID ,
+or
+.BR exit:CODE .
+For example,
+.B mw search \(dqdeploy\ exit:28\(dq
+moves deploys that exited with code 28 higher, but other matching deploys
+can still appear. A hint on its own cannot make a record match the query.
 .TP
 .BI "mw explain " "id [query]"
 Show the per-signal score breakdown for one namespaced memory ID from search.
