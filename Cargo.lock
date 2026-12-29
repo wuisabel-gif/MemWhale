@@ -2518,6 +2518,8 @@ dependencies = [
  "serde_yaml",
  "toml_edit",
  "unicode-normalization",
+ "unicode-segmentation",
+ "unicode-width",
  "ureq",
  "whatlang",
  "windows-sys 0.101.0",

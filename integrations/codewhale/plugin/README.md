@@ -35,16 +35,27 @@ The commands and skill are guidance, not an approval bypass or a hard policy
 engine. MCP tool approval remains owned by Codewhale. Updating bundle contents
 requires another host review; do not reuse an old receipt.
 
+## Inspecting retrieved evidence
+
+`search_memory` returns one text content block to preserve clients that read
+`content[0].text`, including Rho's project sidebar. Each hit starts with its
+source ID, recorded client, repository label, captured command outcome,
+verification state, and score. A passing command alone does not verify a fix.
+The `client` field shows `unknown` when the record has no client. The separate
+`agent` label follows MemWhale's usual convention and shows `terminal` for
+manual or unattributed records.
+
+Codewhale's live MCP tool card previews up to 200 display columns per text
+block. When command evidence is too long to fit beside the header, expand the
+result to see the snippet on the next line (up to 172 columns). Captured
+terminal controls are escaped. These display limits come from source
+inspection. The offline checks below exercise the MCP response.
+
 ## Verification
 
-The local Codewhale 0.9.12 host at `d5beab040` exercised this bundle through a
-real terminal PTY: validation, hash-bound trust, enablement, skill activation,
-actual MCP retrieval of a synthetic marker, disablement, and normal exit.
-A deterministic loopback model-protocol fixture drove the tool call. This is
-**native-client integration evidence, not a live-LLM usefulness benchmark**.
-No real model key, normal memory store, or desktop access was used.
-
-See [the verification record](../VERIFICATION.md). Offline checks run with:
+The [historical verification record](../VERIFICATION.md) covers an earlier
+revision of the bundle. To check the current revision offline, run these
+commands from the repository root.
 
 ```bash
 cargo build --locked -p memorywhale-cli --bins
@@ -52,5 +63,5 @@ python3 scripts/test-codewhale-plugin.py --bin-dir target/debug
 ```
 
 These offline checks validate bundle assets, shell parsing, explicit store
-selection, and a real local MCP round-trip. They do not substitute for the
-native host's plugin review/activation checks.
+selection, and the preview and sidebar text returned by a local MCP server.
+They do not verify the current bundle in Codewhale's native UI.
