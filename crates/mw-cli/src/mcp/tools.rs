@@ -7,6 +7,7 @@ use serde_json::{json, Value};
 use std::path::Path;
 use unicode_width::UnicodeWidthStr;
 
+const MAX_ESCAPED_TEXT_BYTES: usize = 4096;
 /// Default `recent_errors` page size, matching `mw context`.
 const RECENT_ERRORS_DEFAULT_LIMIT: i64 = 8;
 /// Upper bound so a remote MCP client cannot ask SQLite for every failed run.
@@ -423,6 +424,7 @@ fn escape_display_text(text: &str, max_width: usize) -> (String, bool) {
     let mut truncated = false;
     let mut pieces = Vec::new();
     let mut used_width = 0;
+    let mut used_bytes = 0;
     let mut chars = text.chars().peekable();
     for ch in chars.by_ref() {
         let piece = if ch.is_control() {
@@ -431,11 +433,13 @@ fn escape_display_text(text: &str, max_width: usize) -> (String, bool) {
             ch.to_string()
         };
         let piece_width = UnicodeWidthStr::width(piece.as_str());
-        if used_width + piece_width > max_width {
+        if used_width + piece_width > max_width || used_bytes + piece.len() > MAX_ESCAPED_TEXT_BYTES
+        {
             truncated = true;
             break;
         }
         used_width += piece_width;
+        used_bytes += piece.len();
         pieces.push(piece);
     }
     if chars.peek().is_some() {
@@ -443,9 +447,12 @@ fn escape_display_text(text: &str, max_width: usize) -> (String, bool) {
     }
     if truncated {
         let ellipsis_width = UnicodeWidthStr::width("…");
-        while used_width + ellipsis_width > max_width {
+        while used_width + ellipsis_width > max_width
+            || used_bytes + "…".len() > MAX_ESCAPED_TEXT_BYTES
+        {
             let Some(last) = pieces.pop() else { break };
             used_width -= UnicodeWidthStr::width(last.as_str());
+            used_bytes -= last.len();
         }
         let mut output = pieces.concat();
         if ellipsis_width <= max_width {
@@ -1352,7 +1359,7 @@ mod tests {
         let path =
             std::env::temp_dir().join(format!("mw-mcp-hit-{label}-{}-{nonce}", std::process::id()));
         std::fs::create_dir_all(&path).unwrap();
-        path
+        path.canonicalize().unwrap()
     }
 
     fn fake_repository(path: &Path, name: &str) {
@@ -2122,6 +2129,37 @@ mod tests {
         assert!(UnicodeWidthStr::width(snippet) <= 160, "{snippet}");
         assert!(snippet.starts_with("\\u{1b}[31m"), "{snippet}");
         assert!(!snippet.contains('\u{1b}'), "{snippet}");
+    }
+
+    #[test]
+    fn zero_width_combining_marks_stay_within_byte_limit_in_both_views() {
+        let source = format!("ok{}", "\u{0301}".repeat(10_000));
+        let hit = scored(memorywhale_core::sqlite::Source::Note, 1, &source);
+
+        let rendered = render_hit(&initialized_db(), &hit, true, HitRenderScope::default());
+        assert!(rendered.contains("snippet_truncated=true"), "{rendered}");
+        let evidence = rendered
+            .lines()
+            .next()
+            .unwrap()
+            .split_once(" | evidence: ")
+            .unwrap()
+            .1;
+        assert!(
+            evidence.len() <= MAX_ESCAPED_TEXT_BYTES,
+            "{} bytes",
+            evidence.len()
+        );
+        assert!(evidence.ends_with('…'));
+
+        let sidebar: Value = serde_json::from_str(&render_sidebar(&[hit], 0)).unwrap();
+        let snippet = sidebar["items"][0]["snippet"].as_str().unwrap();
+        assert!(
+            snippet.len() <= MAX_ESCAPED_TEXT_BYTES,
+            "{} bytes",
+            snippet.len()
+        );
+        assert!(snippet.ends_with('…'));
     }
 
     #[test]

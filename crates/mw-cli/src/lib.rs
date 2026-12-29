@@ -2864,7 +2864,7 @@ pub fn command_matches_scope(
     project: Option<&str>,
     project_path: Option<&std::path::Path>,
 ) -> bool {
-    if project.is_some_and(|expected| project_of(notes).as_deref() != Some(expected)) {
+    if project.is_some_and(|expected| !command_has_exact_project_scope(notes, expected)) {
         return false;
     }
     if let Some(root) = project_path {
@@ -2873,6 +2873,25 @@ pub fn command_matches_scope(
         });
     }
     true
+}
+
+fn command_has_exact_project_scope(notes: &str, expected: &str) -> bool {
+    let mut found = false;
+    for token in notes.split(|ch: char| ch.is_whitespace() || matches!(ch, ',' | ';')) {
+        let Some(value) = token.strip_prefix("project:") else {
+            continue;
+        };
+        if value.is_empty()
+            || !value
+                .chars()
+                .all(|ch| ch.is_alphanumeric() || matches!(ch, '_' | '.' | '-'))
+            || value != expected
+        {
+            return false;
+        }
+        found = true;
+    }
+    found
 }
 
 /// This machine's name, recorded on every captured session so memory synced
@@ -6518,6 +6537,13 @@ mod tests {
             ("matching command", "project:demo", app),
             ("similar project command", "project:demonstration", app),
             ("different project command", "project:other", app),
+            ("prefixed project command", "otherproject:demo", app),
+            ("subpath project command", "project:demo/src", app),
+            (
+                "conflicting project command",
+                "project:demo project:other",
+                app,
+            ),
             (
                 "outside path command",
                 "project:demo",
@@ -6564,6 +6590,20 @@ mod tests {
         .unwrap();
         assert_eq!(exact_project_and_path.len(), 1);
         assert!(exact_project_and_path[0].text.contains("matching command"));
+        for excluded in [
+            "similar project command",
+            "different project command",
+            "prefixed project command",
+            "subpath project command",
+            "conflicting project command",
+        ] {
+            assert!(
+                exact_project_and_path
+                    .iter()
+                    .all(|memory| !memory.text.contains(excluded)),
+                "{excluded} unexpectedly passed project scope"
+            );
+        }
 
         let other_project_and_path = scope_memories(
             &conn,
