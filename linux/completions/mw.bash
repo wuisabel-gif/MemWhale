@@ -51,7 +51,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
           options="--yesterday --week"
         fi
         if [ "$format_used" -eq 0 ]; then
-          options="${options:+$options }--json"
+          options="${options:+$options }--json --markdown"
         fi
         if [ -n "$options" ]; then
           COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
