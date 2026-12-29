@@ -519,8 +519,10 @@ that supports local-only model selection. It does not download models or
 include your glossary, terminal history or repository lessons in the request.
 The model edits the entire text and proposes explanations in the same language.
 Language checks are approximate, especially for short or mixed-language text.
-Models can miss nuances, leave text unchanged or return no usable notes.
-Review the meaning and any technical details before sharing.
+If the model repeats the input or changes only capitalization, spacing or
+punctuation, the offline editor gets a chance to teach known terms. Models
+can miss nuances or return no usable notes. Review the meaning and any
+technical details before sharing.
 
 **Add repository context.** Run `mw prompt --memory "review the parser"`
 inside a Git repository. After editing, the command appends up to three approved

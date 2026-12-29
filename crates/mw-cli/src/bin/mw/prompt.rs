@@ -103,13 +103,18 @@ sends the input to local Ollama. Review the draft before sharing it."
     if request.trim().is_empty() {
         return Err(USAGE.into());
     }
+    let generated = model
+        .map(|name| model::rewrite(name, request))
+        .transpose()?;
     let Rewrite {
         prompt: mut draft,
         vocabulary,
-    } = if let Some(name) = model {
-        model::rewrite(name, request)?
-    } else {
-        offline(request, &personal::load()?)
+    } = match generated {
+        Some(edit) if changed_wording(request, &edit.prompt) => edit,
+        edit => {
+            let local = offline(request, &personal::load()?);
+            edit.filter(|_| local.prompt == request).unwrap_or(local)
+        }
     };
 
     if memory {
@@ -170,6 +175,16 @@ fn matching_lessons(request: &str) -> Result<Vec<playbook::Lesson>, String> {
     let snapshot = db.transaction().map_err(|e| e.to_string())?;
     let book = playbook::assemble(&snapshot, &repo, playbook::Limits::default())?;
     Ok(playbook::matching_lessons(book, request, 3))
+}
+
+// Small models sometimes echo the text with only casing or punctuation changes.
+fn changed_wording(request: &str, draft: &str) -> bool {
+    fn words(text: &str) -> impl Iterator<Item = String> + '_ {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+    }
+    words(request).ne(words(draft))
 }
 
 fn offline(request: &str, personal: &[Term]) -> Rewrite {
@@ -316,10 +331,19 @@ fn polish(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::{offline, Term};
+    use super::{changed_wording, offline, Term};
 
     fn polish(input: &str) -> String {
         offline(input, &[]).prompt
+    }
+
+    #[test]
+    fn cosmetic_model_edits_leave_room_for_offline_vocabulary() {
+        let text = "un error que aparece y desaparece";
+        assert!(!changed_wording(text, "Un error que aparece y desaparece."));
+        assert!(!changed_wording("请把背景弄模糊", "请把背景弄模糊。"));
+        assert!(changed_wording(text, "Un error intermitente."));
+        assert!(changed_wording("请把背景弄模糊", "请让背景虚化。"));
     }
 
     #[test]

@@ -707,7 +707,8 @@ The offline editor replaces known phrases and keeps unfamiliar text.
 prints vocabulary changes and definitions on standard error.
 .B \-\-model
 sends the input text to an installed local Ollama model on 127.0.0.1:11434
-for free-form editing. Review the result before sharing.
+for free-form editing. If the wording stays the same, the offline editor
+tries the glossary. Review the result before sharing.
 .B \-\-memory
 appends up to three matching approved lessons from the current repository
 after editing. The model receives no repository lessons or personal vocabulary.
