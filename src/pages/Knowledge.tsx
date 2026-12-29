@@ -60,10 +60,15 @@ export function Knowledge({ refreshKey }: PageProps) {
   }
 
   async function copyPack() {
+    setCopied(false);
     const pack = (await act("knowledge_pack")) as string | undefined;
     if (pack === undefined) return;
-    await navigator.clipboard.writeText(pack);
-    setCopied(true);
+    try {
+      await navigator.clipboard.writeText(pack);
+      setCopied(true);
+    } catch {
+      setError("Could not copy to the clipboard. Check clipboard access and try again.");
+    }
   }
 
   return (
