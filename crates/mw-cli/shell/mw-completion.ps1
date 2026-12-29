@@ -70,7 +70,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
             'integrate' { 'claude', 'claude-code', 'hermes', 'rho', 'codex', 'cursor', 'gemini', 'pi', 'delphin' }
             'github' { 'context', 'import-pr', 'search', 'compare', 'delete' }
             'global'    { 'on', 'off', 'status' }
-            'prompt'    { '--memory', '--help' }
+            'prompt'    { '--explain', '--model', '--memory', '--teach', '--vocabulary', '--forget', '--help' }
             'playbook'  { '--repo', '--limit', '--max-chars', '--explain', '--json', '--into' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }
             'feedback'  { 'add', 'list', 'show', 'undo' }

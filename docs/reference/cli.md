@@ -250,7 +250,7 @@ mw context [project:name] [--last-error] [--limit N]   # compact failures digest
 mw hint <error line>                  # one line: seen before? what fixed it (Delphin live hints)
 mw turns --session ID [--cwd DIR]     # record JSON-line conversation turns from stdin (Delphin)
 mw agent [session-id]                 # export a full session as text to paste into an agent
-mw prompt [--memory] "request"        # polish a prompt locally and print it for review
+mw prompt [--explain] "text"          # polish wording and explain new terms
 mw ask [question] [--chat gemini]     # package the last failure for your chat AI → clipboard
 mw pet [--watch]                      # show the whale whose mood reflects the memory store
 mw doctor [--json]                    # check the install, shell hooks, MCP server, and Claude/Rho integrations
@@ -469,34 +469,69 @@ the agent can write lessons itself).
 
 ### `mw prompt`
 
-Turn a rough request into a prompt you can review before pasting it into an
-assistant. This works offline without a model or a configured agent.
+Rewrite text in its original language. Add `--explain` to learn the terms used
+in the rewrite. The draft goes to stdout and the notes go to stderr, so you
+can redirect the draft to a file and still read the explanations.
 
 ```sh
-mw prompt "hey, can u pls figure out why the tests keep failing"
-# Investigate why the tests keep failing.
+mw prompt --explain "I need a rough drawing of the page layout."
+# I need a wireframe.
 
-mw prompt 'pls take a look at src/main.rs without changing `--dry-run`'
-# Review src/main.rs without changing `--dry-run`
+mw prompt --explain "¿Podemos revisar los pasos que siguen?"
+# ¿Podemos revisar los próximos pasos?
+# los pasos que siguen → los próximos pasos  Los próximos pasos son las acciones previstas después de una conversación o decisión.
+
+mw prompt --explain "请把背景弄模糊，保留原色。"
+# 请让背景虚化，保留原色。
+# 把背景弄模糊 → 让背景虚化  背景虚化是让背景细节变得模糊，使主体更突出。
 ```
 
-The formatter uses local rules for common English openings. It keeps the rest of the
-request, including code and quoted text. Unrecognized openings pass through.
-Use `mw prompt - < request.txt` for multiline input or `mw prompt -- '--literal'`
-for text that starts with a dash. Standard input accepts up to 64 KiB.
+By default, `mw prompt` works offline. It looks for familiar phrases throughout
+the text and tidies common English request openings. The starter glossary has
+examples in English, Spanish, French, German, Portuguese, Chinese and Japanese.
+It covers writing at work, software, design, games, sound and video. Unknown
+phrases pass through. Put code in backticks or fenced blocks to keep it literal.
 
-Run `mw prompt --memory "review the parser"` inside a Git repository to add
-context. The command reads the current repository's [playbook](playbook.md)
-and quotes up to three approved lessons with their IDs. It ranks them by
-shared words and keeps playbook order for ties. When nothing matches, only
-the request goes to standard output. No transcript or terminal output is
-attached.
+**Teach a phrase.** Supply the wording you use, your preferred term and a short
+definition in the same language. Each field accepts up to 256 characters on one
+line. Teach the same phrase again to update it.
 
-Only `--memory` opens the store. It requires redaction to be enabled for
-retrieved lessons. Your own request can still contain secrets. Review the
-draft before you share it. Shell history can retain command arguments, so
-prefer standard input for sensitive requests. Neither mode saves the draft,
-sends it to an agent, or touches the clipboard.
+```sh
+mw prompt --teach "the time between orders" "the order interval" "An order interval measures how long it is from one order to the next."
+mw prompt --explain "Measure the time between orders."
+mw prompt --vocabulary
+mw prompt --forget "the time between orders"
+```
+
+Personal entries apply across projects. The longest matching phrase wins,
+with personal definitions taking priority on ties. Only `--teach` saves new
+entries in `prompt-vocabulary.sqlite3` in the MemoryWhale data directory.
+
+**Edit free-form text.** With Ollama running locally, replace `NAME` with an
+installed multilingual text model that supports structured output.
+
+```sh
+mw prompt --model NAME --explain "¿Podrías avisarme cuando esté listo el borrador?"
+```
+
+This mode sends the text to Ollama at `127.0.0.1:11434`. It requires a server
+that supports local-only model selection. It does not download models or
+include your glossary, terminal history or repository lessons in the request.
+The model edits the entire text and proposes explanations in the same language.
+Language checks are approximate, especially for short or mixed-language text.
+Models can miss nuances, leave text unchanged or return no usable notes.
+Review the meaning and any technical details before sharing.
+
+**Add repository context.** Run `mw prompt --memory "review the parser"`
+inside a Git repository. After editing, the command appends up to three approved
+lessons from the current [playbook](playbook.md). It ranks them by words shared
+with the original request and keeps playbook order for ties. This option requires
+redaction for retrieved lessons. It never includes transcripts or command output.
+
+For multiline or sensitive text, use `mw prompt --explain - < request.txt`.
+Standard input accepts up to 64 KiB. Use `mw prompt -- '--literal'` for text
+starting with a dash. The command does not save the draft or touch the clipboard.
+Shell history can retain arguments, and local model servers may log requests.
 
 ### `mw ask`
 

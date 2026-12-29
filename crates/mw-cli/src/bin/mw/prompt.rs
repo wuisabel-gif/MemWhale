@@ -1,23 +1,95 @@
+#[path = "prompt/model.rs"]
+mod model;
+#[path = "prompt/personal.rs"]
+mod personal;
+#[path = "prompt/vocabulary.rs"]
+mod vocabulary;
+
 use memorywhale_cli::{database_path, playbook, repository, storage, strip_terminal_controls};
+use serde::Deserialize;
 use std::io::{self, IsTerminal, Read};
 
-const USAGE: &str = "usage: mw prompt [--memory] [--] <request... | ->";
+#[derive(Debug, Clone, Deserialize)]
+struct Term {
+    original: String,
+    term: String,
+    meaning: String,
+}
 
-pub(super) fn run(args: &[String]) -> Result<(), String> {
-    if matches!(args, [arg] if arg == "-h" || arg == "--help") {
-        println!(
-            "{USAGE}\n\
-            Polish a request locally. Use - for standard input or -- before literal text.\n\
-            --memory  Include up to three matching lessons from this repository's playbook.\n\
-            Review the output before sharing. Nothing is saved, copied or sent."
-        );
-        return Ok(());
+#[derive(Debug, Deserialize)]
+struct Rewrite {
+    prompt: String,
+    vocabulary: Vec<Term>,
+}
+
+const USAGE: &str = "usage: mw prompt [--explain] [--model NAME] [--memory] [--] <text... | ->
+       mw prompt --teach <phrase> <term> <meaning>
+       mw prompt --vocabulary | --forget <phrase>";
+
+pub(super) fn run(mut args: &[String]) -> Result<(), String> {
+    match args {
+        [flag] if flag == "-h" || flag == "--help" => {
+            println!(
+                "{USAGE}
+
+Polish wording in the original language. Use - for stdin or -- before literal text.
+  --explain     Show what changed and what the new terms mean on stderr.
+  --model NAME  Use an installed local Ollama model for free-form editing.
+  --memory      Append up to three matching repository lessons after editing.
+  --teach       Save or update an offline vocabulary entry.
+  --vocabulary  Review your saved entries.
+  --forget      Remove a saved entry.
+
+The offline editor uses your vocabulary and a starter glossary. Only --model
+sends the input to local Ollama. Review the draft before sharing it."
+            );
+            return Ok(());
+        }
+        [flag, original, term, meaning] if flag == "--teach" => {
+            return personal::teach(&Term {
+                original: original.clone(),
+                term: term.clone(),
+                meaning: meaning.clone(),
+            });
+        }
+        [flag, original] if flag == "--forget" => {
+            return if personal::forget(original)? {
+                Ok(())
+            } else {
+                Err("phrase not found in your prompt vocabulary".into())
+            };
+        }
+        [flag] if flag == "--vocabulary" => {
+            for entry in personal::load()? {
+                println!("{entry}");
+            }
+            return Ok(());
+        }
+        _ => {}
     }
 
-    let (memory, args) = match args {
-        [flag, rest @ ..] if flag == "--memory" => (true, rest),
-        _ => (false, args),
-    };
+    let mut memory = false;
+    let mut explain = false;
+    let mut model = None;
+    while let [flag, rest @ ..] = args {
+        match flag.as_str() {
+            "--memory" if !memory => memory = true,
+            "--explain" if !explain => explain = true,
+            "--model" if model.is_none() => {
+                let Some((name, tail)) = rest.split_first() else {
+                    return Err(USAGE.into());
+                };
+                if name.is_empty() || name.starts_with('-') {
+                    return Err(USAGE.into());
+                }
+                model = Some(name);
+                args = tail;
+                continue;
+            }
+            _ => break,
+        }
+        args = rest;
+    }
     let input = match args {
         [flag, rest @ ..] if flag == "--" => rest.join(" "),
         [] if io::stdin().is_terminal() => return Err(USAGE.into()),
@@ -31,7 +103,15 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
     if request.trim().is_empty() {
         return Err(USAGE.into());
     }
-    let mut draft = polish(request);
+    let Rewrite {
+        prompt: mut draft,
+        vocabulary,
+    } = if let Some(name) = model {
+        model::rewrite(name, request)?
+    } else {
+        offline(request, &personal::load()?)
+    };
+
     if memory {
         let lessons = matching_lessons(request)?;
         if lessons.is_empty() {
@@ -48,7 +128,18 @@ pub(super) fn run(args: &[String]) -> Result<(), String> {
         }
     }
     println!("{draft}");
+    if explain {
+        for entry in vocabulary {
+            eprintln!("{entry}");
+        }
+    }
     Ok(())
+}
+
+impl std::fmt::Display for Term {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} → {}  {}", self.original, self.term, self.meaning)
+    }
 }
 
 fn read_stdin() -> Result<String, String> {
@@ -81,10 +172,22 @@ fn matching_lessons(request: &str) -> Result<Vec<playbook::Lesson>, String> {
     Ok(playbook::matching_lessons(book, request, 3))
 }
 
-// Only rewrite the opening request. Keep the rest, including code, verbatim.
+fn offline(request: &str, personal: &[Term]) -> Rewrite {
+    let mut result = vocabulary::rewrite(request, personal);
+    let draft = polish(&result.prompt);
+    // An opening edit must not replace the term we just taught.
+    if result
+        .vocabulary
+        .first()
+        .is_none_or(|first| draft.to_lowercase().contains(&first.term.to_lowercase()))
+    {
+        result.prompt = draft;
+    }
+    result
+}
+
 fn polish(input: &str) -> String {
     const REQUESTS: &[(&str, &str)] = &[
-        ("figure out why", "investigate why"),
         ("find out why", "investigate why"),
         ("figure out what's wrong with", "diagnose the problem with"),
         ("find out what's wrong with", "diagnose the problem with"),
@@ -102,16 +205,11 @@ fn polish(input: &str) -> String {
         ("look into", "investigate"),
         ("don’t", "do not"),
         ("don't", "do not"),
-        ("dont", "do not"),
         ("make sure that", "ensure that"),
         ("make it so that", "ensure that"),
         (
             "make this sound more professional",
             "rewrite this in a professional tone",
-        ),
-        (
-            "make this code run faster",
-            "improve the performance of this code",
         ),
         ("make the page load faster", "reduce the page load time"),
         ("make the app load faster", "reduce the app's load time"),
@@ -121,7 +219,6 @@ fn polish(input: &str) -> String {
         ),
         ("make the app easier to use", "improve the app's usability"),
         ("make this load faster", "reduce the loading time"),
-        ("make it faster", "improve its performance"),
         ("make this work on phones", "adapt this for mobile devices"),
         ("check if", "check whether"),
         ("make sure", "ensure"),
@@ -134,14 +231,11 @@ fn polish(input: &str) -> String {
             "make this code faster",
             "improve the performance of this code",
         ),
-        ("make this faster", "improve its performance"),
-        ("speed up", "improve the performance of"),
-        ("clean up this code", "refactor this code"),
         ("write tests for", "add tests for"),
         ("help me debug", "help me diagnose"),
     ];
     const VERBS: &str = "add analyze build change check compare create debug describe document explain find fix help \
-        implement improve investigate make optimize refactor remove review rewrite show simplify summarize test update verify write";
+        implement improve increase investigate make optimize refactor remove respond review rewrite share show simplify summarize test update verify write";
 
     fn after<'a>(text: &'a str, phrase: &str) -> Option<&'a str> {
         let start = text.get(..phrase.len())?;
@@ -222,7 +316,31 @@ fn polish(input: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::polish;
+    use super::{offline, Term};
+
+    fn polish(input: &str) -> String {
+        offline(input, &[]).prompt
+    }
+
+    #[test]
+    fn keeps_a_personal_term_in_the_final_draft() {
+        let term = Term {
+            original: "take a peek at".into(),
+            term: "take a look at".into(),
+            meaning: "Look at something briefly.".into(),
+        };
+        let draft = offline("take a peek at this", &[term]);
+        assert_eq!(draft.prompt, "take a look at this");
+        assert_eq!(draft.vocabulary[0].term, "take a look at");
+    }
+
+    #[test]
+    fn distinguishes_playback_speed_from_software_performance() {
+        assert_eq!(
+            polish("Can you speed up the video to 1.5x?"),
+            "Could you increase the playback speed of the video to 1.5x?"
+        );
+    }
 
     #[test]
     fn makes_the_request_direct_without_claiming_a_cause() {
@@ -273,7 +391,10 @@ mod tests {
         for input in [
             "can you not delete anything?",
             "maybe speed up the build",
+            "Speed up the music without changing pitch.",
+            "Clean up this code without refactoring it.",
             "修复此错误",
+            "dont les derniers chiffres sont disponibles.",
             "fix.sh --test",
             "test -f config.toml",
             "make test",

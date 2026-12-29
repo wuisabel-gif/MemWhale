@@ -30,9 +30,13 @@ compare timeline recall recipe retention contradictions recap health preview onb
 
   case "${COMP_WORDS[1]}" in
     prompt)
+      local options="--explain --model --memory"
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "--memory --help" -- "$cur" || true) )
+        options="$options --teach --vocabulary --forget --help"
+      elif [ "$prev" = "--model" ] || [[ "$cur" != -* ]]; then
+        return
       fi
+      COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
       ;;
     playbook)
       case "$prev" in

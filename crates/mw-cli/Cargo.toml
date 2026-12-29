@@ -36,6 +36,8 @@ serde_yaml = "0.9"
 # (the method both exports use), decoded in pure Rust; no other codecs.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 toml_edit = "0.25"
+ureq = { version = "3", default-features = false, features = ["json"] }
+whatlang = "0.18"
 zstd = "0.14.5"
 
 # Parent-death detection (prctl on Linux, getppid/pipe-EOF elsewhere).

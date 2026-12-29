@@ -156,7 +156,14 @@ _mw() {
       _arguments '--json[emit machine-readable results]'
       ;;
     prompt)
-      _arguments '--memory[include matching repository lessons]' '--help[show usage]'
+      _arguments \
+        '--explain[explain vocabulary changes]' \
+        '--model[use an installed local Ollama model]:model:' \
+        '--memory[include matching repository lessons]' \
+        '(-)--teach[save a vocabulary entry]:phrase::term::meaning:' \
+        '(-)--vocabulary[review personal vocabulary]' \
+        '(-)--forget[remove a personal entry]:phrase:' \
+        '(-)--help[show usage]'
       ;;
     playbook)
       _arguments \

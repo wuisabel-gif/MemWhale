@@ -1106,3 +1106,92 @@ fn prompt_memory_only_adds_matching_approved_repository_lessons() {
     assert!(labels[2].contains("Compile dependencies first"));
     assert_eq!(version(), before);
 }
+
+#[test]
+fn prompt_teaches_in_the_input_language_and_keeps_stdout_clean() {
+    let store = Store::new("prompt-explain");
+    for (source, polished, term, meaning) in [
+        (
+            "¿Podemos revisar los pasos que siguen?",
+            "¿Podemos revisar los próximos pasos?",
+            "los pasos que siguen → los próximos pasos",
+            "Los próximos pasos son",
+        ),
+        (
+            "请把背景弄模糊，保留原色。",
+            "请让背景虚化，保留原色。",
+            "把背景弄模糊 → 让背景虚化",
+            "背景虚化是",
+        ),
+        (
+            "I need a rough drawing of the page layout.",
+            "I need a wireframe.",
+            "a rough drawing of the page layout → a wireframe",
+            "wireframe",
+        ),
+    ] {
+        for explain in [false, true] {
+            let mut cmd = store.cmd(env!("CARGO_BIN_EXE_mw"));
+            cmd.arg("prompt");
+            if explain {
+                cmd.arg("--explain");
+            }
+            let out = cmd.arg(source).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            assert_eq!(
+                String::from_utf8(out.stdout).unwrap(),
+                format!("{polished}\n")
+            );
+            let notes = String::from_utf8(out.stderr).unwrap();
+            if explain {
+                assert!(notes.contains(term) && notes.contains(meaning), "{notes}");
+            } else {
+                assert!(notes.is_empty(), "{notes}");
+            }
+        }
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_only_remembers_explicit_vocabulary() {
+    let store = Store::new("prompt-personal");
+    let list = || store.run(&["prompt", "--vocabulary"]);
+    assert_eq!(list(), "");
+    for wrong in [
+        vec!["--model", "--memory", "hello"],
+        vec!["--model", "example:cloud", "hello"],
+        vec!["--teach", "pronto", "en breve"],
+        vec!["--teach", "pronto", "en breve", "dos\nlíneas"],
+        vec!["--forget", "pronto"],
+    ] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .arg("prompt")
+            .args(wrong)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{out:?}");
+        assert!(out.stdout.is_empty());
+    }
+    assert!(!store.0.join("data").exists());
+
+    store.run(&["prompt", "--teach", "pronto", "en breve", "Dentro de poco."]);
+    assert_eq!(
+        store.run(&["prompt", "Te llamo pronto."]),
+        "Te llamo en breve.\n"
+    );
+    store.run(&["prompt", "--teach", "PRONTO", "en breve", "En poco tiempo."]);
+    assert_eq!(list(), "PRONTO → en breve  En poco tiempo.\n");
+    assert_eq!(
+        store.run(&["prompt", "Te llamo pronto. Deja `pronto` intacto."]),
+        "Te llamo en breve. Deja `pronto` intacto.\n"
+    );
+    assert!(!store.0.join("data/memorywhale.sqlite3").exists());
+    store.run(&["prompt", "--forget", "pronto"]);
+    assert_eq!(list(), "");
+    assert_eq!(
+        store.run(&["prompt", "Te llamo pronto."]),
+        "Te llamo pronto.\n"
+    );
+}
