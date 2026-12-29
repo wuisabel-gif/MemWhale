@@ -102,3 +102,32 @@ test('reject malformed pages before expanding rows or requesting the next page',
     assert.equal(calls, 1)
   }
 })
+
+test('a reply with the wrong page clears the rows, and a new search recovers', async () => {
+  const replies = [
+    reply([{ id: 'first' }], 0, true),
+    reply([{ id: 'first' }], 0, true),
+    reply([{ id: 'found' }])
+  ]
+  const calls = []
+  const panel = createSidebar(async request => {
+    calls.push(request.arguments)
+    return replies[calls.length - 1]
+  })
+  await panel.setProject('/demo')
+  panel.toggle('first')
+  assert.equal(panel.state.expanded, 'first')
+
+  await panel.next()
+  assert.equal(calls[1].page, 1)
+  assert.equal(panel.state.status, 'unavailable')
+  assert.deepEqual(panel.state.items, [])
+  assert.equal(panel.state.expanded, undefined)
+  await panel.next()
+  assert.equal(calls.length, 2)
+
+  await panel.search('again')
+  assert.deepEqual(calls[2], { project_path: '/demo', query: 'again', view: 'sidebar', page: 0 })
+  assert.equal(panel.state.status, 'ready')
+  assert.deepEqual(panel.state.items, [{ id: 'found' }])
+})
