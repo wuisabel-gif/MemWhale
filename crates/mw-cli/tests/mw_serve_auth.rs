@@ -4,7 +4,7 @@ use std::io::{Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::process::{Child, Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn free_port() -> u16 {
     TcpListener::bind("127.0.0.1:0")
@@ -26,17 +26,25 @@ fn request(address: &str, request: &str) -> String {
     response
 }
 
-fn wait_for_server(address: &str) {
-    for _ in 0..50 {
-        if TcpStream::connect(address).is_ok() {
-            return;
-        }
-        thread::sleep(Duration::from_millis(20));
-    }
-    panic!("dashboard did not start at {address}");
-}
-
 struct Server(Child);
+
+impl Server {
+    fn wait_until_ready(&mut self, address: &str) {
+        let deadline = Instant::now() + Duration::from_secs(15);
+        loop {
+            if let Some(status) = self.0.try_wait().expect("check dashboard status") {
+                panic!("dashboard exited during startup at {address} ({status})");
+            }
+            match TcpStream::connect(address) {
+                Ok(_) => return,
+                Err(err) if Instant::now() >= deadline => {
+                    panic!("dashboard did not start at {address}: {err}");
+                }
+                Err(_) => thread::sleep(Duration::from_millis(20)),
+            }
+        }
+    }
+}
 
 impl Drop for Server {
     fn drop(&mut self) {
@@ -67,8 +75,8 @@ fn dashboard_auth_cannot_be_bypassed_by_query_and_cookie_flow_works() {
         .stderr(Stdio::null())
         .spawn()
         .unwrap();
-    let _server = Server(child);
-    wait_for_server(&address);
+    let mut server = Server(child);
+    server.wait_until_ready(&address);
 
     let unauthenticated = request(&address, "GET / HTTP/1.1\r\nHost: localhost\r\n\r\n");
     assert!(unauthenticated.starts_with("HTTP/1.1 401 Unauthorized"));

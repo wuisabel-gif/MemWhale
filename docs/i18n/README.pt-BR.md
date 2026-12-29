@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 98e52698398637a64e1ff4e0f75a2c14573e687eb9fd8d2b2cb9b8c8204c2781 -->
+<!-- README-SOURCE-SHA256: 12698f4cbdb818f560cdae49d1b0faf89bc634a5b6b1065be598625c8da0d519 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="Logo do MemoryWhale" width="160" />
@@ -39,10 +39,12 @@ Funciona com 19 agentes de programação via MCP, sem conta e sem enviar nada.
 > mecanismo, não um estudo de campo. Veja
 > [como foi medido](../../benchmarks/README.md).
 
-**MemoryWhale 0.45.0: Find the Right Fix · 28 de dezembro de 2026.**
-A CLI, a interface web e o app desktop compartilham a versão de produto 0.45.0;
-o núcleo Rust reutilizável está na versão 0.15.0. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.45.0/docs/releases/0.45.0.md)
-para o guia de atualização. Assim como a versão 0.44.0, esta versão usa o esquema 18 do SQLite.
+**MemoryWhale 0.46.0: Words in Context · 29 de dezembro de 2026.**
+A CLI, a interface web e o app desktop compartilham a versão de produto 0.46.0;
+o núcleo Rust reutilizável está na versão 0.15.0. Consulte as [notas de versão](https://github.com/wuisabel-gif/MemWhale/blob/v0.46.0/docs/releases/0.46.0.md)
+para o guia de atualização. Assim como a versão 0.45.0, esta versão usa o esquema 18 do SQLite.
+
+Use `mw prompt --examples` para revisar um rascunho e aprender termos em contexto. Escolha as expressões que quer salvar com `--learn` e pratique sem conexão com `mw prompt --practice`.
 
 **Memória de conhecimento, opcional.** `mw knowledge import` traz o que você já disse ao Claude Code, Codex, ChatGPT e Claude, e propõe afirmações para você aprovar. Consulte [memória de conhecimento](../../docs/reference/knowledge.md).
 
