@@ -2283,6 +2283,21 @@ fn handoff_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn create_export_bundle(parent: &Path, name: &str) -> Result<PathBuf, String> {
+    let mut dir = parent.join(name);
+    let mut suffix = 1;
+    loop {
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                dir = parent.join(format!("{name}-{suffix}"));
+                suffix += 1;
+            }
+            Err(err) => return Err(format!("failed to create bundle dir: {err}")),
+        }
+    }
+}
+
 fn export_memory(args: &[String]) -> Result<(), String> {
     let (project, project_name) = match args {
         [] => (None, None),
@@ -2299,10 +2314,10 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .as_deref()
         .unwrap_or("all")
         .replace([':', '/', '\\', ' '], "-");
-    let bundle_dir = export_dir.join(format!("{base}-{stamp}"));
+    let bundle_dir = create_export_bundle(&export_dir, &format!("{base}-{stamp}"))?;
     let transcripts_dir = bundle_dir.join("transcripts");
-    fs::create_dir_all(&transcripts_dir)
-        .map_err(|err| format!("failed to create bundle dir: {err}"))?;
+    fs::create_dir(&transcripts_dir)
+        .map_err(|err| format!("failed to create transcripts dir: {err}"))?;
     let markdown_path = bundle_dir.join("memory.md");
     let json_path = bundle_dir.join("memory.json");
     let sqlite_path = bundle_dir.join("memorywhale.sqlite3");
@@ -7630,6 +7645,25 @@ mod tests {
         assert!(error.contains("timed out"));
         assert!(started.elapsed() < Duration::from_secs(2));
     }
+
+    #[test]
+    fn exports_in_the_same_second_keep_separate_bundles() {
+        let root = env::temp_dir().join(format!("mw-export-{}", getrandom::u64().unwrap()));
+        fs::create_dir(&root).unwrap();
+        let name = "project-app-20261229-010000";
+        let first = create_export_bundle(&root, name).unwrap();
+        assert_eq!(first, root.join(name));
+        fs::create_dir(first.join("transcripts")).unwrap();
+        let stale = first.join("transcripts/session-1.txt");
+        fs::write(&stale, "previous export").unwrap();
+
+        let second = create_export_bundle(&root, name).unwrap();
+        assert_ne!(first, second);
+        assert!(fs::read_dir(second).unwrap().next().is_none());
+        assert_eq!(fs::read_to_string(stale).unwrap(), "previous export");
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn import_redacts_split_secret_argv_and_survives_malformed_json() {
         let _env_guard = IMPORT_ENV_LOCK.lock().unwrap();
