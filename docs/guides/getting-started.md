@@ -100,3 +100,30 @@ Follow the [agent-memory guide](agent-memory.md) and select a verified client
 from the [integration matrix](../../integrations/README.md). To give the
 agents you already use a shared set of your preferences and decisions, see
 the [knowledge-memory guide](knowledge-memory.md).
+
+## 6. Review one project's week
+
+A weekly report can include work from several projects. To check just one
+project before you share it, scope the recap by its exact project name:
+
+```sh
+mw recap --week --project atlas --markdown
+```
+
+`--week` covers today and the six previous local dates. Matching is exact,
+so work tagged `atlas-old` stays out of the `atlas` report, and activity
+with no project metadata is excluded too. The report includes **folder
+paths** and activity counts, so read the paths before sharing it; command
+arguments, terminal output and chat content are not included. A report for
+one recorded command looks like this (made-up path, dates and counts):
+
+```markdown
+# Weekly recap · 2026-01-05 through 2026-01-11 · project atlas · local time
+
+## /home/you/work/atlas
+
+- Sessions started 0 · Agent turns 0 · Commands 1 · Failed 0
+```
+
+See the [daily review reference](../reference/cli.md#daily-review-and-agent-setup)
+for how activity is mapped to a project and the other recap formats.
