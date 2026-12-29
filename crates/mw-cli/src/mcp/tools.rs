@@ -2163,6 +2163,42 @@ mod tests {
     }
 
     #[test]
+    fn session_repository_uses_recorded_metadata_even_with_a_project_tag() {
+        use memorywhale_core::sqlite::Source;
+        let conn = initialized_db();
+        conn.execute_batch(
+            "INSERT INTO sessions (project, repository_name, repository_id)
+             VALUES ('demo', NULL, NULL), ('demo', NULL, 'repo-id'), ('demo', 'repo-name', 'repo-id')",
+        )
+        .unwrap();
+
+        for (id, expected) in [(1, "unknown"), (2, "repo-id"), (3, "repo-name")] {
+            let details = hit_details(&conn, Source::Session, id, HitRenderScope::default());
+            assert_eq!(details.repository, expected);
+        }
+    }
+
+    #[test]
+    fn emoji_presentation_sequences_fit_both_display_widths() {
+        let heart = "\u{2764}\u{fe0f}";
+        let hit = scored(
+            memorywhale_core::sqlite::Source::Note,
+            1,
+            &heart.repeat(100),
+        );
+        let rendered = render_hit(&initialized_db(), &hit, true, HitRenderScope::default());
+        let first = rendered.lines().next().unwrap();
+        assert!(first.width() <= 184, "{first}");
+        assert!(first.ends_with(&format!("{heart}…")));
+        assert!(rendered.contains("snippet_truncated=true"));
+
+        let sidebar: Value = serde_json::from_str(&render_sidebar(&[hit], 0)).unwrap();
+        let snippet = sidebar["items"][0]["snippet"].as_str().unwrap();
+        assert!(snippet.width() <= 160, "{snippet}");
+        assert!(snippet.ends_with(&format!("{heart}…")));
+    }
+
+    #[test]
     fn ranking_arg_rejects_unsupported_values() {
         use memorywhale_core::Ranking;
         assert_eq!(ranking_arg(&json!({})), Ok(Ranking::Default));
