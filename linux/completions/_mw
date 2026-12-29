@@ -19,6 +19,7 @@ _mw() {
     'remember:save a lesson or conclusion for later'
     'memory:retire, replace, or compact memory'
     'knowledge:manage opt-in reviewed knowledge memory'
+    'prompt:polish a request locally'
     'playbook:print the lessons saved for this repository'
     'rm:delete a saved session or command run'
     'prune:delete empty auto-recorded sessions'
@@ -153,6 +154,27 @@ _mw() {
       ;;
     onboard)
       _arguments '--json[emit machine-readable results]'
+      ;;
+    prompt)
+      # _arguments expects the subcommand to be the first word.
+      shift words
+      (( CURRENT-- ))
+      if (( CURRENT > 2 )) && [[ ${words[2]} = --lookup || ${words[2]} = --practice ]]; then
+        _arguments '--language[choose a starter language]:language:(en es fr de pt zh ja)'
+        return
+      fi
+      _arguments \
+        '--explain[explain vocabulary changes]' \
+        '--examples[show a sentence for each known term]' \
+        '--learn[choose terms to save after rewriting]' \
+        '(-)--lookup[find phrases, terms or definitions]' \
+        '(-)--practice[quiz yourself on up to five terms]' \
+        '--model[use an installed local Ollama model]:model:' \
+        '--memory[include matching repository lessons]' \
+        '(-)--teach[save a vocabulary entry]:phrase::term::meaning:' \
+        '(-)--vocabulary[review personal vocabulary]' \
+        '(-)--forget[remove a personal entry]:phrase:' \
+        '(-)--help[show usage]'
       ;;
     playbook)
       _arguments \

@@ -16,7 +16,7 @@ _mw_complete() {
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
 list show mark remember memory knowledge playbook rm prune audit share handoff discard replay demo \
-export import push pull checkpoint snapshot context agent ask search explain link unlink links \
+export import push pull checkpoint snapshot context prompt agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
 compare timeline recall recipe retention contradictions recap health preview onboard \
 --live --autosave --notes --shell --version --help" -- "$cur") )
@@ -29,6 +29,21 @@ compare timeline recall recipe retention contradictions recap health preview onb
   fi
 
   case "${COMP_WORDS[1]}" in
+    prompt)
+      local options="--explain --examples --learn --model --memory"
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        options="$options --lookup --practice --teach --vocabulary --forget --help"
+      elif [[ "${COMP_WORDS[2]}" = --lookup || "${COMP_WORDS[2]}" = --practice ]]; then
+        case "$prev" in
+          --lookup|--practice) options="--language" ;;
+          --language) options="en es fr de pt zh ja" ;;
+          *) return ;;
+        esac
+      elif [[ "$prev" = --model || "$cur" != -* ]]; then
+        return
+      fi
+      COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
+      ;;
     playbook)
       case "$prev" in
         --repo) COMPREPLY=( $(compgen -d -- "$cur") ) ;;

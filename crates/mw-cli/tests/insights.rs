@@ -985,3 +985,318 @@ fn recap_project_rejects_missing_empty_duplicate_values_and_escapes_markdown() {
     let md = store.run(&["recap", "--markdown", "--project", "demo*[1]"]);
     assert!(md.contains(r"project demo\*\[1\]"), "{md}");
 }
+
+#[test]
+fn prompt_polishes_text_and_piped_code_without_accessing_a_store() {
+    let store = Store::new("prompt");
+    assert_eq!(
+        store.run(&[
+            "prompt",
+            "hey, can u pls figure out why the tests keep failing"
+        ]),
+        "Investigate why the tests keep failing.\n"
+    );
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(["prompt", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let code = "src/main.rs without changing `--dry-run`\n```sh\nmake test\n```";
+    writeln!(child.stdin.take().unwrap(), "pls take a look at {code}").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        format!("Review {code}\n")
+    );
+    assert_eq!(store.run(&["prompt", "--", "--memory"]), "--memory\n");
+    for bad in ["  ", "--unknown"] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(["prompt", bad])
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&out.stderr).contains("usage: mw prompt"));
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_memory_only_adds_matching_approved_repository_lessons() {
+    let store = Store::new("prompt-scope");
+    let repo = store.0.join("repo");
+    std::fs::create_dir(&repo).unwrap();
+    assert!(Command::new("git")
+        .args(["init", "-q"])
+        .current_dir(&repo)
+        .status()
+        .unwrap()
+        .success());
+    let prompt = |args: &[&str]| {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .current_dir(&repo)
+            .env_remove("MEMORYWHALE_NO_REDACT")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{out:?}");
+        String::from_utf8(out.stdout).unwrap()
+    };
+    let plain = "Review the parser.\n";
+    assert_eq!(prompt(&["prompt", "--memory", "review the parser"]), plain);
+    assert!(!store.0.join("data").exists());
+    store.run(&["health"]);
+    let db = store.db();
+    for (label, path, approved) in [
+        ("Parser expects UTF-8 token=notarealtoken", &repo, 1),
+        ("Parser in another repo", &store.0, 1),
+        ("Parser pending approval", &repo, 0),
+        ("Rebuild the dashboard", &repo, 1),
+        ("Compile Rust with stable", &repo, 1),
+        ("Compile release builds", &repo, 1),
+        ("Compile dependencies first", &repo, 1),
+        ("Compile from the project root", &repo, 1),
+    ] {
+        db.execute(
+            "INSERT INTO bookmarks(label,cwd,approved,created_at) VALUES (?1,?2,?3,datetime('now'))",
+            rusqlite::params![label, path.to_string_lossy(), approved],
+        ).unwrap();
+    }
+    let version = || {
+        db.query_row("PRAGMA data_version", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let before = version();
+    assert_eq!(prompt(&["prompt", "review the parser"]), plain);
+    let draft = prompt(&["prompt", "--memory", "review the parser"]);
+    assert!(draft.starts_with(plain));
+    assert!(draft.contains("Parser expects UTF-8"), "{draft}");
+    assert!(!draft.contains("notarealtoken"));
+    let raw = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .current_dir(&repo)
+        .env("MEMORYWHALE_NO_REDACT", "1")
+        .args(["prompt", "--memory", "parser"])
+        .output()
+        .unwrap();
+    assert!(!raw.status.success());
+    assert!(raw.stdout.is_empty());
+    assert!(
+        !draft.contains("another repo")
+            && !draft.contains("pending")
+            && !draft.contains("dashboard")
+    );
+    assert_eq!(
+        prompt(&["prompt", "--memory", "check networking"]),
+        "Check networking.\n"
+    );
+    let ranked = prompt(&["prompt", "--memory", "compile Rust"]);
+    let labels = ranked
+        .lines()
+        .filter(|line| line.starts_with("- #"))
+        .collect::<Vec<_>>();
+    assert_eq!(labels.len(), 3, "{ranked}");
+    assert!(labels[0].contains("Compile Rust with stable"));
+    assert!(labels[1].contains("Compile from the project root"));
+    assert!(labels[2].contains("Compile dependencies first"));
+    assert_eq!(version(), before);
+}
+
+#[test]
+fn prompt_teaches_in_the_input_language_and_keeps_stdout_clean() {
+    let store = Store::new("prompt-explain");
+    for (source, polished, term, meaning) in [
+        (
+            "¿Podemos revisar los pasos que siguen?",
+            "¿Podemos revisar los próximos pasos?",
+            "los pasos que siguen → los próximos pasos",
+            "Los próximos pasos son",
+        ),
+        (
+            "请把背景弄模糊，保留原色。",
+            "请让背景虚化，保留原色。",
+            "把背景弄模糊 → 让背景虚化",
+            "背景虚化是",
+        ),
+        (
+            "I need a rough drawing of the page layout.",
+            "I need a wireframe.",
+            "a rough drawing of the page layout → a wireframe",
+            "wireframe",
+        ),
+    ] {
+        for explain in [false, true] {
+            let mut cmd = store.cmd(env!("CARGO_BIN_EXE_mw"));
+            cmd.arg("prompt");
+            if explain {
+                cmd.arg("--explain");
+            }
+            let out = cmd.arg(source).output().unwrap();
+            assert!(out.status.success(), "{out:?}");
+            assert_eq!(
+                String::from_utf8(out.stdout).unwrap(),
+                format!("{polished}\n")
+            );
+            let notes = String::from_utf8(out.stderr).unwrap();
+            if explain {
+                assert!(notes.contains(term) && notes.contains(meaning), "{notes}");
+            } else {
+                assert!(notes.is_empty(), "{notes}");
+            }
+        }
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_only_remembers_explicit_vocabulary() {
+    let store = Store::new("prompt-personal");
+    let list = || store.run(&["prompt", "--vocabulary"]);
+    assert_eq!(list(), "");
+    for wrong in [
+        vec!["--model", "--memory", "hello"],
+        vec!["--model", "example:cloud", "hello"],
+        vec!["--teach", "pronto", "en breve"],
+        vec!["--teach", "pronto", "en breve", "dos\nlíneas"],
+        vec!["--forget", "pronto"],
+    ] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .arg("prompt")
+            .args(wrong)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{out:?}");
+        assert!(out.stdout.is_empty());
+    }
+    assert!(!store.0.join("data").exists());
+
+    store.run(&["prompt", "--teach", "pronto", "en breve", "Dentro de poco."]);
+    assert_eq!(
+        store.run(&["prompt", "Te llamo pronto."]),
+        "Te llamo en breve.\n"
+    );
+    store.run(&["prompt", "--teach", "PRONTO", "en breve", "En poco tiempo."]);
+    assert_eq!(list(), "PRONTO → en breve  En poco tiempo.\n");
+    assert_eq!(
+        store.run(&["prompt", "Te llamo pronto. Deja `pronto` intacto."]),
+        "Te llamo en breve. Deja `pronto` intacto.\n"
+    );
+    assert!(!store.0.join("data/memorywhale.sqlite3").exists());
+    store.run(&["prompt", "--forget", "pronto"]);
+    assert_eq!(list(), "");
+    assert_eq!(
+        store.run(&["prompt", "Te llamo pronto."]),
+        "Te llamo pronto.\n"
+    );
+}
+
+fn prompt_input(store: &Store, args: &[&str], answers: &str) -> (String, String) {
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .arg("prompt")
+        .args(args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(answers.as_bytes())
+        .unwrap();
+    let output = child.wait_with_output().unwrap();
+    assert!(output.status.success(), "{output:?}");
+    (
+        String::from_utf8(output.stdout).unwrap(),
+        String::from_utf8(output.stderr).unwrap(),
+    )
+}
+
+#[test]
+fn prompt_examples_lookup_and_language_practice_are_read_only() {
+    let store = Store::new("prompt-read-only");
+    let (draft, notes) = prompt_input(
+        &store,
+        &["--examples", "¿Podemos revisar los pasos que siguen?"],
+        "",
+    );
+    assert_eq!(draft, "¿Podemos revisar los próximos pasos?\n");
+    assert!(notes.contains("acordemos los próximos pasos"));
+    assert_eq!(store.run(&["prompt", "--lookup", "PRO\u{301}XIMOS"]), notes);
+    let chinese = store.run(&["prompt", "--lookup", "--language", "zh"]);
+    assert!(chinese.contains("拍人像时"));
+    assert!(!chinese.contains("wireframe"));
+    let (quiz, _) = prompt_input(&store, &["--practice", "--language", "ja"], ":q\n");
+    assert!(quiz.contains("Question 1 of 5"));
+    assert!(quiz.contains("____"));
+    assert!(quiz.ends_with("No answers yet.\n"));
+    let (quiz, _) = prompt_input(&store, &["--practice", "wireframe"], "\nWireframe\n");
+    assert!(quiz.contains("We sketched ____"));
+    assert!(quiz.ends_with("First try 0/1\nRetry 1/1\n"));
+    for args in [
+        &["--lookup", "--language", "xx"][..],
+        &["--lookup", "  "],
+        &["--practice", "no-such-term"],
+        &["--learn", "-"],
+        &["--learn"],
+    ] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .arg("prompt")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        assert!(out.stdout.is_empty());
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_learn_only_saves_selected_terms_and_preserves_personal_choices() {
+    let store = Store::new("prompt-learn");
+    let question = "A rough drawing of the page layout and a view from above for Project Pine.";
+    for input in ["", "\n\n", "q\n"] {
+        prompt_input(&store, &["--learn", question], input);
+        assert!(!store.0.join("data").exists());
+    }
+    let (draft, notes) = prompt_input(&store, &["--learn", question], "y\nn\n");
+    assert_eq!(draft, "A wireframe and a top-down view for Project Pine.\n");
+    assert!(notes.contains("Saved."));
+    let saved = store.run(&["prompt", "--vocabulary"]);
+    assert_eq!(saved.lines().count(), 1);
+    assert!(saved.contains("→ a wireframe"));
+    assert!(!saved.contains("Pine"));
+    let (quiz, _) = prompt_input(&store, &["--practice"], "wireframe\n");
+    assert!(quiz.ends_with("First try 1/1\n"));
+    store.run(&[
+        "prompt",
+        "--teach",
+        "a rough drawing of the page layout",
+        "a layout sketch",
+        "A simple outline.",
+    ]);
+    let (_, notes) = prompt_input(
+        &store,
+        &["--learn", "A rough drawing of the page layout."],
+        "yes\n",
+    );
+    assert!(notes.contains("Already saved"));
+    let hits = store.run(&["prompt", "--lookup", "rough drawing"]);
+    assert!(hits.contains("a layout sketch"));
+    assert!(!hits.contains("wireframe"));
+    assert_eq!(store.run(&["prompt", "--lookup", "simple outline"]), hits);
+    store.run(&["prompt", "--teach", "--fix", "repair", "Correct an error."]);
+    assert!(store
+        .run(&["prompt", "--lookup", "--", "--fix"])
+        .contains("→ repair"));
+    assert!(!store.0.join("data/memorywhale.sqlite3").exists());
+}
