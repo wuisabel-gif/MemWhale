@@ -8,7 +8,7 @@ Register-ArgumentCompleter -Native -CommandName mw -ScriptBlock {
     $shells = 'pwsh', 'powershell', 'cmd'
     $commands = @'
 list show mark remember memory knowledge playbook rm prune audit share handoff discard replay demo
-export import push pull checkpoint snapshot context agent ask search explain link unlink links
+export import push pull checkpoint snapshot context prompt agent ask search explain link unlink links
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case
 compare timeline recall recipe retention contradictions recap health preview onboard
 --live --autosave --notes --shell --version --help
@@ -70,11 +70,21 @@ compare timeline recall recipe retention contradictions recap health preview onb
             'integrate' { 'claude', 'claude-code', 'hermes', 'rho', 'codex', 'cursor', 'gemini', 'pi', 'delphin' }
             'github' { 'context', 'import-pr', 'search', 'compare', 'delete' }
             'global'    { 'on', 'off', 'status' }
+            'prompt'    { '--explain', '--examples', '--learn', '--lookup', '--practice', '--model', '--memory', '--teach', '--vocabulary', '--forget', '--help' }
             'playbook'  { '--repo', '--limit', '--max-chars', '--explain', '--json', '--into' }
             'knowledge' { 'import', 'pending', 'approve', 'keep', 'reject', 'add', 'list', 'search', 'export', 'rm', 'doctor' }
             'feedback'  { 'add', 'list', 'show', 'undo' }
             'case'      { 'create', 'show', 'list', 'export' }
             '--shell'   { $shells }
+        }
+    } elseif ($before.Count -ge 3 -and $before[1].Extent.Text -eq 'prompt' -and
+              $before[2].Extent.Text -in '--lookup', '--practice') {
+        if ($before.Count -eq 3) {
+            $choices = '--language'
+        } elseif ($before.Count -eq 4 -and $before[3].Extent.Text -eq '--language') {
+            $choices = 'en', 'es', 'fr', 'de', 'pt', 'zh', 'ja'
+        } else {
+            return
         }
     } elseif ($before.Count -eq 3 -and $before[1].Extent.Text -eq 'hooks' -and
               $before[2].Extent.Text -in 'install', 'uninstall', 'remove', 'status') {

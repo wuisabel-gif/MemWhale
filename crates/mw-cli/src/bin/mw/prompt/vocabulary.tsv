@@ -1,0 +1,93 @@
+let me know what you think	share your feedback	Feedback is a response that helps someone assess or improve their work.	Please {} on the new checkout flow before Friday's design review.	en
+the people who have a stake in the project	the project stakeholders	Stakeholders are people who can affect a project or are affected by it.	We invited {} to review how the proposed delay would affect their teams.	en
+what we agreed to do next	our agreed next steps	Next steps are the actions people plan to take after a discussion.	I wrote down {} so everyone knows which tasks to start on Monday.	en
+a list of things to talk about at the meeting	a meeting agenda	An agenda lists the topics participants plan to discuss.	Could you send {} so I know which sales figures to bring?	en
+the last day to send it in	the submission deadline	A submission deadline is the latest date or time something may be submitted.	Two finalists missed {} because the application portal closed an hour early.	en
+the time it takes to finish a request	the turnaround time	Turnaround time runs from receiving a request to completing it.	Switching print shops cut {} for poster orders from five days to two.	en
+push back the deadline	extend the deadline	An extension gives people more time to complete the work.	Can we {} by a week so the translators can check the final draft?	en
+the main reason this happened	the root cause	A root cause is the underlying reason a problem occurred.	The team traced {} of the outage to an expired certificate.	en
+the good and bad sides	the advantages and disadvantages	Advantages are benefits. Disadvantages are drawbacks.	We compared {} of renting studio space before signing a lease.	en
+the money we have left in the budget	the remaining budget	The remaining budget is the amount still available to spend.	Will {} cover two more days of filming?	en
+a game where you take turns	a turn-based game	In a turn-based game, each participant acts in a separate turn.	We chose {} so each player could plan a move while the others waited.	en
+a view from above	a top-down view	A top-down view looks down on a scene from above.	Switch to {} to see all the paths through the maze at once.	en
+a camera that follows the player	a tracking camera	A tracking camera moves to keep a subject in view.	Use {} to keep the cyclist in frame through the bends.	en
+the place where the player starts	the player's spawn point	A spawn point is where a character appears in the game.	Move {} away from the cliff so newcomers land on level ground.	en
+items that enemies drop	loot drops	Loot drops are rewards left by defeated enemies.	Add health potions to the boss's {} so players can recover after the fight.	en
+stuff that enemies drop	loot drops	Loot drops are rewards left by defeated enemies.	Players can collect {} from defeated enemies before leaving the arena.	en
+a place where the game saves your progress	a save point	A save point is a location where you can record your progress and resume later.	Place {} outside the tower so players can retry the climb.	en
+how hard the game gets over time	the difficulty curve	A difficulty curve describes how the challenge changes as a player progresses.	We adjusted {} after half the testers got stuck on the second level.	en
+a small map in the corner of the screen	a minimap	A minimap is a small map displayed alongside the main view.	Put {} in the upper right corner so players can find the nearest bridge.	en
+background that's out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	A portrait with a {} keeps the viewer's attention on the speaker.	en
+background that’s out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	We shot the ring against a {} to soften the lights behind it.	en
+background that is out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	Try a {} so the signs behind the chef are harder to read.	en
+blurry background	defocused background	A defocused background softens details behind the subject to draw attention to it.	The bird's feathers stand out against the softly colored, {}.	en
+the space between lines of text	the line spacing	Line spacing is the vertical distance between lines of text.	Increase {} so the accents on one line clear the letters above.	en
+the space between the text and its border	the padding around the text	Padding separates the contents of a box from its border.	Double {} so the label has room inside the button.	en
+adjust the space between two letters	adjust the kerning	Kerning changes the spacing of a specific pair of letters.	Please {} between the A and V in the logo to close the gap.	en
+a layout that adapts to the screen size	a responsive layout	A responsive layout adjusts to the space available on the screen.	We need {} that moves the sidebar below the article on phones.	en
+a background you can see through	a transparent background	A transparent background lets the layer behind it show through.	Export the logo with {} so we can place it over any photo.	en
+motion that looks choppy	uneven motion	Uneven motion appears to advance in irregular jumps.	The missing frames cause {} as the train crosses the screen.	en
+a smooth change from one shot to another	a smooth transition between shots	A transition is how one shot gives way to the next.	Match the dancer's position in both clips for {}.	en
+a shot from really close up	a close-up	A close-up fills the frame with a subject or detail.	Cut to {} of the clock as the second hand reaches midnight.	en
+slowly make the music quieter	fade the music down	A fade gradually changes the volume over time.	When the host starts speaking, {} over four seconds.	en
+slowly make the music louder	fade the music up	A fade gradually changes the volume over time.	As the closing credits roll, {} until it reaches full volume.	en
+the difference between the loudest and quietest sounds	the dynamic range	Dynamic range is the span from the quietest sound to the loudest.	We reduced {} so listeners could hear the whispers without the thunder getting too loud.	en
+music that repeats without a gap	a seamless music loop	A seamless loop restarts without an audible break.	The title screen needs {} because players may leave it open for hours.	en
+a bug that comes and goes	an intermittent bug	An intermittent bug occurs on some attempts but not others.	We found {} that saves a blank draft about once every twenty attempts.	en
+a bug that happens every now and then	an intermittent bug	An intermittent bug occurs on some attempts but not others.	A tester reported {} that empties the cart before payment.	en
+the time it takes to respond	the response time	Response time measures how long a request takes to receive a reply.	We measured {} from the moment we sent each request until the server replied.	en
+how long the page takes to load	the page load time	Page load time measures how long a page takes to load.	Compressing the banner image cut {} from six seconds to two.	en
+the steps that make the bug happen	the reproduction steps	Reproduction steps let someone else trigger the same bug.	Please include {} in the report so I can trigger the crash on my laptop.	en
+the same code in multiple places	duplicated code	Duplicated code repeats the same logic in several places.	Moving the tax calculation into one function removed {} from three forms.	en
+a copy in case something goes wrong	a backup	A backup is a separate copy you can use to restore data.	Make {} before you replace the original recordings.	en
+the number of times people click a link	the link's click count	Click count is the total number of clicks, including repeated clicks by the same person.	After we moved the signup link into the header, {} rose from 40 to 75 per day.	en
+dime qué te parece	comparte tu opinión	Una opinión expresa tu valoración de una propuesta.	Prueba el nuevo menú y {} sobre la ubicación del buscador.	es
+los pasos que siguen	los próximos pasos	Los próximos pasos son las acciones previstas después de una conversación o decisión.	Antes de cerrar la reunión, acordemos {} y quién se encargará de cada tarea.	es
+el último día para entregarlo	la fecha límite de entrega	La fecha límite indica hasta cuándo se puede entregar un trabajo.	El equipo adelantó {} al jueves para poder revisar los archivos el viernes.	es
+un error que aparece y desaparece	un error intermitente	Un error intermitente se presenta solo en algunas ocasiones.	Detectamos {} que impide guardar el formulario.	es
+un fondo que se ve borroso	un fondo desenfocado	El desenfoque suaviza los detalles del fondo para destacar el sujeto.	Para el retrato elegimos {} que resaltara la expresión de la actriz.	es
+una vista desde arriba	una vista cenital	Una vista cenital muestra la escena desde arriba, en dirección vertical.	La receta empieza con {} de todos los ingredientes sobre la mesa.	es
+dis-moi ce que tu en penses	donne-moi ton avis	Un avis exprime une appréciation ou une recommandation.	Après avoir testé le prototype, {} sur la taille des boutons.	fr
+la date à ne pas dépasser	la date limite	Une date limite indique le dernier jour autorisé pour une action.	Nous avons repoussé {} au lundi pour accepter les dossiers du week-end.	fr
+un bug qui va et vient	un bug intermittent	Un bug intermittent se produit seulement dans certaines circonstances.	Après plusieurs essais, nous avons reproduit {} qui bloquait la connexion.	fr
+un fond qui est flou	un arrière-plan flou	L’arrière-plan est la partie de la scène située derrière le sujet.	Pour ce portrait, je préfère {} qui laisse le visage bien net.	fr
+um erro que aparece de vez em quando	um erro intermitente	Um erro intermitente ocorre apenas em algumas tentativas.	A equipe encontrou {} que impede o envio de anexos.	pt
+o tempo que leva para responder	o tempo de resposta	O tempo de resposta mede o intervalo entre o pedido e a resposta.	Depois da atualização, {} do servidor caiu de dois segundos para meio segundo.	pt
+ein Fehler, der manchmal auftritt	ein sporadischer Fehler	Ein sporadischer Fehler tritt nur gelegentlich auf.	Bei der Anmeldung tritt {} auf, den wir erst nach zwanzig Versuchen nachstellen konnten.	de
+把背景弄模糊	让背景虚化	背景虚化是让背景细节变得模糊，使主体更突出。	拍人像时，可以用大光圈{}，突出人物的表情。	zh
+从上往下看的视角	俯视视角	俯视是指从上方朝下观察场景。	切换到{}后，玩家就能看清迷宫里的岔路。	zh
+有时候才会出现的问题	偶发性问题	偶发性问题只在某些情况下出现，不一定每次都能重现。	登录失败是个{}，我们试了十几次才重现。	zh
+告诉我你的想法	分享你的看法	看法是对某件事的理解或评价。	看完这两版海报后，请{}，说说哪一版更吸引你。	zh
+最后能交的日期	提交截止日期	提交截止日期是允许提交材料的最后一天。	请在报名页面标明作品的{}，方便参赛者安排时间。	zh
+上から見下ろす視点	俯瞰視点	俯瞰視点とは、上から全体を見渡す視点です。	カメラを{}に切り替えると、迷路全体を見渡せます。	ja
+たまに起きる不具合	まれに発生する不具合	発生とは、問題などが起きることです。	今回の更新で、画像の保存中に{}を修正しました。	ja
+make this code run faster	improve the performance of this code	Performance describes how efficiently code runs. Here, the goal is a shorter run time.	We can {} by sorting the list once before the loop.	en
+improve the structure of this code without changing its behavior	refactor this code	To refactor code is to improve its structure without changing its behavior.	Let's {} into smaller functions and rerun the tests to check that the output stays the same.	en
+figure out why	investigate why	To investigate is to examine the evidence to find an explanation.	Please {} the nightly export skips orders placed after midnight.	en
+get back to me	respond to me	To respond is to reply to a question or request.	Could you {} by noon so I can confirm the booking?	en
+the person in charge of the project	the project lead	A project lead directs the work and coordinates the team.	Ask {} who will approve changes to the schedule.	en
+the things we need to deliver	the deliverables	Deliverables are the specific results a team agrees to provide.	The contract lists a print file and a web banner among {}.	en
+a rough drawing of the page layout	a wireframe	A wireframe shows the arrangement of a page before detailed visual design.	We sketched {} to decide where the search bar should go.	en
+the colors used in the design	the color palette	A color palette is the set of colors chosen for a design.	We added a darker blue to {} so the white labels were easier to read.	en
+a video that plays over and over	a looping video	A loop starts the video again when it reaches the end.	In the shop window, a screen plays {} of the potter shaping a bowl.	en
+the number of frames shown per second	the frame rate	Frame rate measures how many images appear each second.	We raised {} from 24 to 60 frames per second to capture the skater's jumps.	en
+the time between pressing a button and seeing a response	the input latency	Input latency is the delay between an action and the visible response.	Measure {} between pressing the jump button and seeing the character leave the ground.	en
+sound that bounces around the room	reverberation	Reverberation is the lingering sound of reflections from nearby surfaces.	Thick curtains reduced the {} in the recording booth.	en
+the words at the bottom of the video that show what people say	subtitles	Subtitles display the spoken words on screen.	Please add {} so viewers can follow the interview with the sound off.	en
+what the program is supposed to do	the expected behavior	Expected behavior describes what a program should do under given conditions.	The test describes {} when a customer enters an expired coupon.	en
+something that used to work but broke after a change	a regression	A regression is a problem introduced by a change to previously working software.	We caught {} when the latest update broke an export that worked in the previous release.	en
+el tiempo que tarda en responder	el tiempo de respuesta	El tiempo de respuesta mide la demora entre una solicitud y la respuesta.	Al guardar las consultas frecuentes en caché, redujimos {} del servidor a la mitad.	es
+un problème qui se produit de temps en temps	un problème intermittent	Un problème intermittent se manifeste seulement à certaines occasions.	Le journal des erreurs nous a permis de repérer {} lors de l’envoi des factures.	fr
+把音乐慢慢调低	让音乐渐弱	渐弱是指声音的音量逐渐减小。	旁白开始前，请在三秒内{}，以免盖过人声。	zh
+从点击到看到反应的时间	输入延迟	输入延迟是从操作到看到响应之间的时间。	换成有线手柄后，按下跳跃键时的{}明显缩短了。	zh
+speed up the video	increase the playback speed of the video	Playback speed controls how quickly a recording plays.	You can {} to watch the entire lecture in half an hour.	en
+die Zeit bis zur Antwort des Servers	die Antwortzeit des Servers	Die Antwortzeit des Servers gibt an, wie lange es dauert, bis der Server auf eine Anfrage reagiert.	Nach dem Update sank {} auf 80 Millisekunden.	de
+der Abstand zwischen den Textzeilen	der Zeilenabstand	Der Zeilenabstand bestimmt, wie weit die Textzeilen voneinander entfernt sind.	Im gedruckten Handbuch ist {} zu klein.	de
+eine Kopie der Daten für den Notfall	eine Sicherungskopie der Daten	Mit einer Sicherungskopie lassen sich verlorene oder beschädigte Daten wiederherstellen.	Vor der Umstellung erstellen wir {}.	de
+eine Liste der Themen für die Besprechung	eine Tagesordnung für die Besprechung	Eine Tagesordnung nennt die Themen, die bei einem Treffen besprochen werden sollen.	Bitte schick uns vorab {}.	de
+uma cópia dos arquivos para o caso de perda	uma cópia de segurança dos arquivos	Uma cópia de segurança permite recuperar arquivos perdidos ou danificados.	Antes de trocar o disco, fizemos {}.	pt
+o espaço entre as linhas do texto	o espaçamento entre linhas	O espaçamento entre linhas define a distância vertical entre as linhas de um texto.	Para facilitar a leitura, aumentamos {} no relatório.	pt
+a lista de assuntos da reunião	a pauta da reunião	A pauta da reunião indica quais assuntos serão discutidos pelos participantes.	Enviei {} à equipe para que todos pudessem se preparar.	pt
+文字と文字の間の広さ	字間	字間とは、隣り合う文字の間隔のことです。	見出しを読みやすくするために、{}を少し広げました。	ja
+会議で話し合う項目の一覧	会議の議題一覧	議題一覧とは、会議で取り上げるテーマをまとめたものです。	事前に資料を準備できるよう、{}を参加者に送りました。	ja
+データが消えたときのためのコピー	データのバックアップ	バックアップとは、元のデータを失ったときに復元できるように保存しておく複製です。	端末を初期化する前に、{}を取ってください。	ja

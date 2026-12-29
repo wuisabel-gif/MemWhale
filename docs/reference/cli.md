@@ -250,6 +250,7 @@ mw context [project:name] [--last-error] [--limit N]   # compact failures digest
 mw hint <error line>                  # one line: seen before? what fixed it (Delphin live hints)
 mw turns --session ID [--cwd DIR]     # record JSON-line conversation turns from stdin (Delphin)
 mw agent [session-id]                 # export a full session as text to paste into an agent
+mw prompt [--explain] "text"          # polish wording and explain new terms
 mw ask [question] [--chat gemini]     # package the last failure for your chat AI → clipboard
 mw pet [--watch]                      # show the whale whose mood reflects the memory store
 mw doctor [--json]                    # check the install, shell hooks, MCP server, and Claude/Rho integrations
@@ -465,6 +466,124 @@ a fix worked, `mw remember` saves that conclusion so `mw search`/`mw context`
 surface it later instead of re-deriving it. For live agent access, register the
 MCP server instead (see `mw-mcp` below — it also exposes a `remember` tool, so
 the agent can write lessons itself).
+
+### `mw prompt`
+
+Rewrite text in its original language. Add `--explain` to learn the terms used
+in the rewrite. The draft goes to stdout and the notes go to stderr, so you
+can redirect the draft to a file and still read the explanations.
+
+```sh
+mw prompt --explain "I need a rough drawing of the page layout."
+# I need a wireframe.
+
+mw prompt --explain "¿Podemos revisar los pasos que siguen?"
+# ¿Podemos revisar los próximos pasos?
+# los pasos que siguen → los próximos pasos  Los próximos pasos son las acciones previstas después de una conversación o decisión.
+
+mw prompt --explain "请把背景弄模糊，保留原色。"
+# 请让背景虚化，保留原色。
+# 把背景弄模糊 → 让背景虚化  背景虚化是让背景细节变得模糊，使主体更突出。
+```
+
+By default, `mw prompt` works offline. It looks for familiar phrases throughout
+the text and tidies common English request openings. The starter glossary has
+examples in English, Spanish, French, German, Portuguese, Chinese and Japanese.
+It covers writing at work, software, design, games, sound and video. Unknown
+phrases pass through. Put code in backticks or fenced blocks to keep it literal.
+
+**See a term in context.** Use `--examples` to include a sample sentence with
+each matching starter definition. The sentence and definition go to stderr.
+Use `--lookup` to search original phrases, professional terms and definitions
+without rewriting anything. Exact matches appear first. A personal entry
+takes precedence over a starter entry for the same original phrase.
+
+```sh
+mw prompt --examples "I need a rough drawing of the page layout."
+# I need a wireframe.
+# a rough drawing of the page layout → a wireframe  A wireframe shows the arrangement of a page before detailed visual design.
+#   We sketched a wireframe to decide where the search bar should go.
+
+mw prompt --lookup wireframe
+mw prompt --lookup "próximos pasos"
+mw prompt --lookup --language zh
+```
+
+**Save selected terms.** With `--learn`, pass the text as an argument.
+Standard input is reserved for confirmations. Review the wording and meaning
+of each suggestion. Type `y` to save it for practice and future offline
+rewrites across projects. Press Enter to skip it or type `q` to stop the
+questions. Existing entries keep their definitions. Review model suggestions
+carefully because the selected phrase may include private text.
+
+```sh
+mw prompt --learn "I need a rough drawing of the page layout."
+mw prompt --vocabulary
+mw prompt --practice
+```
+
+**Practice vocabulary.** With no query, `--practice` quizzes you on saved terms.
+A query selects matching personal and starter entries. Use `--language` with
+`--practice` or `--lookup` to select only the built-in entries for one language.
+Choose English (`en`), Spanish (`es`), French (`fr`), German (`de`), Portuguese
+(`pt`), Chinese (`zh`) or Japanese (`ja`). Prefix a query that starts with a
+dash with `--`, as in `mw prompt --lookup -- '--fix'`.
+
+```sh
+mw prompt --practice wireframe
+# We sketched ____ to decide where the search bar should go.
+# Type "a wireframe" or "wireframe" and press Enter.
+mw prompt --practice --language es
+```
+
+Each round has up to five distinct terms. Enter reveals the answer and
+`:q` ends the quiz. Missed or revealed terms get one retry. Scores separate
+first attempts from retries. Answers ignore case and extra spaces but retain
+accents. The quiz does not save answers or scores.
+
+**Teach a phrase.** Supply the wording you use, your preferred term and a short
+definition in the same language. Each field accepts up to 256 characters on one
+line. Teach the same phrase again to update it.
+
+```sh
+mw prompt --teach "the time between orders" "the order interval" "An order interval measures how long it is from one order to the next."
+mw prompt --explain "Measure the time between orders."
+mw prompt --vocabulary
+mw prompt --forget "the time between orders"
+```
+
+Personal entries apply across projects. The longest matching phrase wins,
+with personal definitions taking priority on ties. Only `--teach` and confirmed
+`--learn` selections write new entries to `prompt-vocabulary.sqlite3` in the
+MemoryWhale data directory.
+
+**Edit free-form text.** With Ollama running locally, replace `NAME` with an
+installed multilingual text model that supports structured output.
+
+```sh
+mw prompt --model NAME --explain "¿Podrías avisarme cuando esté listo el borrador?"
+```
+
+This mode sends the text to Ollama at `127.0.0.1:11434`. It requires a server
+that supports local-only model selection. It does not download models or
+include your glossary, terminal history or repository lessons in the request.
+The model edits the entire text and proposes explanations in the same language.
+Language checks are approximate, especially for short or mixed-language text.
+If the model repeats the input or changes only capitalization, spacing or
+punctuation, the offline editor gets a chance to teach known terms. Models
+can miss nuances or return no usable notes. Review the meaning and any
+technical details before sharing.
+
+**Add repository context.** Run `mw prompt --memory "review the parser"`
+inside a Git repository. After editing, the command appends up to three approved
+lessons from the current [playbook](playbook.md). It ranks them by words shared
+with the original request and keeps playbook order for ties. This option requires
+redaction for retrieved lessons. It never includes transcripts or command output.
+
+For multiline or sensitive text, use `mw prompt --explain - < request.txt`.
+Standard input accepts up to 64 KiB. Use `mw prompt -- '--literal'` for text
+starting with a dash. The command does not save the draft or touch the clipboard.
+Shell history can retain arguments, and local model servers may log requests.
 
 ### `mw ask`
 
