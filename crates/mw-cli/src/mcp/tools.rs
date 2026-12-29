@@ -1719,6 +1719,21 @@ mod tests {
     }
 
     #[test]
+    fn long_command_keeps_diagnostics_and_agent_below_the_header() {
+        let evidence =
+            "cargo test --workspace --all-features --locked --target x86_64-unknown-linux-gnu \
+                        linker error: cannot find -lcudart";
+        let mut hit = scored(memorywhale_core::sqlite::Source::Command, 1, evidence);
+        hit.memory.agent = Some("claude".into());
+        let output = render_hit(&initialized_db(), &hit, true, HitRenderScope::default());
+        assert!(output.lines().next().unwrap().width() <= 184);
+        assert!(output.contains("client=unknown"));
+        assert_eq!(output.matches("linker error").count(), 1);
+        assert!(output.contains(&format!("\n  evidence: {evidence}\n  agent: claude\n")));
+        assert!(output.contains("snippet_truncated=false"));
+    }
+
+    #[test]
     fn non_command_hit_has_unknown_client_and_na_outcome() {
         let conn = initialized_db();
         conn.execute(
