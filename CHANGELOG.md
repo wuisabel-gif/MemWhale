@@ -3,6 +3,18 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.46.0] — Words in Context — December 29, 2026
+
+Product `0.46.0` · `memorywhale-core` `0.15.0` · SQLite schema `18`.
+
+See [release notes](docs/releases/0.46.0.md).
+
+- Polish text locally with `mw prompt`. Get definitions and example sentences for 93 starter phrases in seven languages.
+- Search the glossary, choose which phrases to save and practice up to five terms at a time. Practice answers and scores stay out of storage.
+- Optionally use an installed Ollama model for free-form edits. Append matching approved project lessons after editing with `--memory`.
+- Report clipboard errors when copying Knowledge in the desktop app. Complete `mw recap --markdown` in Bash.
+- Document weekly project recaps and ranking hints. Test Rho recovery after a wrong page, filtering feedback by memory ID and grouping commands with unreadable dates.
+
 ## [0.45.0] — Find the Right Fix — December 28, 2026
 
 Product `0.45.0`; `memorywhale-core` `0.15.0`; SQLite schema `18`.

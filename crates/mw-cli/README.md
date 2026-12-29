@@ -1,11 +1,23 @@
 # memorywhale-cli
 
-**MemoryWhale 0.45.0: Find the Right Fix · December 28, 2026.**
+**MemoryWhale 0.46.0: Words in Context · December 29, 2026.**
 
 Local-first terminal memory. Records commands, arguments, output, errors, and
 whole sessions into local SQLite, so what already failed stays searchable —
 across crashes, SSH drops, and explicit transfers between machines. No
 background upload or synchronization.
+
+Try `mw prompt --examples` to polish a draft and see new terms in context. Choose which phrases to save with `--learn`, then review them offline with `mw prompt --practice`.
+
+```sh
+mw prompt --examples "I need a rough drawing of the page layout."
+mw prompt --lookup wireframe
+mw prompt --practice --language es
+```
+
+The offline editor includes 93 phrases in seven languages. Use `--model NAME`
+to send the input to an installed local Ollama model. The optional `--memory`
+flag appends up to three approved repository lessons after editing.
 
 Installs these binaries: `mw`, `mw-run`, `mw-remember`, `mw-serve`, `mw-view`,
 `mw-recover`, `mw-screenshot`, and `mw-mcp` (a Model Context Protocol server so
