@@ -555,7 +555,7 @@ fn print_help() {
          mw push <ssh-host> [project:NAME] [--dry-run]  send this machine's memory to a teammate (scp + remote mw import)\n\
          mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
          mw checkpoint <action>   create, list, inspect, verify, compare, restore or delete local database copies\n\
-         mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
+         mw snapshot <file> [project:NAME]  write a clean copy of this machine's store, safe to take while it is in use\n\
          mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
          mw search --on <ssh-host> <text>  run the search on another machine over SSH and show its results; nothing is copied\n\
          mw contradictions <a> <b>  flag two memories that share terms but differ on a negation cue (heuristic; stored as pending)\n\
@@ -3335,7 +3335,7 @@ fn snapshot_cmd(args: &[String]) -> Result<(), String> {
         return transfer::snapshot(path, transfer::project(selector)?);
     }
     let [path] = args else {
-        return Err("usage: mw snapshot <file>".to_string());
+        return Err("usage: mw snapshot <file> [project:NAME]".to_string());
     };
     snapshot_to(path)?;
     println!("mw: wrote a snapshot of this store to {path}");
@@ -3439,10 +3439,14 @@ fn search_on_host(host: &str, args: &[String]) -> Result<(), String> {
 /// over, and run `mw import` on the far side. Uses ssh/scp you already have —
 /// no server, nothing uploaded to a third party.
 fn push_memory(args: &[String]) -> Result<(), String> {
-    let host = args
-        .first()
-        .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
-    require_ssh_host(host, "mw push", "mw push <ssh-host>")?;
+    let host = args.first().ok_or_else(|| {
+        "usage: mw push <ssh-host> [project:NAME] [--dry-run]  (e.g. mw push jetson)".to_string()
+    })?;
+    require_ssh_host(
+        host,
+        "mw push",
+        "mw push <ssh-host> [project:NAME] [--dry-run]",
+    )?;
 
     let (args, preview) = match args.split_last() {
         Some((flag, rest)) if flag == "--dry-run" => (rest, true),
@@ -3532,8 +3536,12 @@ fn push_memory(args: &[String]) -> Result<(), String> {
 fn pull_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
-        .ok_or_else(|| "usage: mw pull <ssh-host> [remote-db-path]".to_string())?;
-    require_ssh_host(host, "mw pull", "mw pull <ssh-host> [remote-db-path]")?;
+        .ok_or_else(|| "usage: mw pull <ssh-host> [project:NAME|remote-db-path]".to_string())?;
+    require_ssh_host(
+        host,
+        "mw pull",
+        "mw pull <ssh-host> [project:NAME|remote-db-path]",
+    )?;
 
     let stamp = getrandom::u64().map_err(|e| e.to_string())?;
     let local = std::env::temp_dir().join(format!("mw-pull-{stamp}.sqlite3"));
