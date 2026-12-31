@@ -1026,6 +1026,77 @@ fn prompt_polishes_text_and_piped_code_without_accessing_a_store() {
 }
 
 #[test]
+fn prompt_reports_the_size_limit_when_input_is_truncated_mid_character() {
+    let store = Store::new("prompt-size-limit");
+    let mut input = vec![b'x'; 64 * 1024];
+    input.extend_from_slice("猫".as_bytes());
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(["prompt", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(&input).unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        stderr.contains("prompt exceeds the 64 KiB standard input limit"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("UTF-8"), "{stderr}");
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_accepts_input_that_fits_exactly() {
+    let store = Store::new("prompt-exact-limit");
+    let mut multibyte = vec![b'x'; 64 * 1024 - "猫".len()];
+    multibyte.extend_from_slice("猫".as_bytes());
+    for input in [vec![b'x'; 64 * 1024], multibyte] {
+        let mut child = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .args(["prompt", "-"])
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .unwrap();
+        child.stdin.take().unwrap().write_all(&input).unwrap();
+        let out = child.wait_with_output().unwrap();
+        assert!(out.status.success(), "{out:?}");
+        let mut expected = input;
+        expected.push(b'\n');
+        assert_eq!(out.stdout, expected);
+    }
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
+fn prompt_rejects_malformed_utf8_within_the_limit() {
+    let store = Store::new("prompt-invalid-utf8");
+    let mut child = store
+        .cmd(env!("CARGO_BIN_EXE_mw"))
+        .args(["prompt", "-"])
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child.stdin.take().unwrap().write_all(b"ok\xE7").unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let stderr = String::from_utf8(out.stderr).unwrap();
+    assert!(stderr.contains("valid UTF-8"), "{stderr}");
+    assert!(!stderr.contains("64 KiB"), "{stderr}");
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
 fn prompt_memory_only_adds_matching_approved_repository_lessons() {
     let store = Store::new("prompt-scope");
     let repo = store.0.join("repo");
