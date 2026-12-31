@@ -1,5 +1,5 @@
 import { Check, Copy, Download, EyeOff, Trash2, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { call, openUrl } from "../api";
 import { Empty, PageHead } from "../components/bits";
 import type { Knowledge as Statement, KnowledgeImport, PageProps } from "../types";
@@ -28,19 +28,26 @@ export function Knowledge({ refreshKey }: PageProps) {
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
+  const latestLoad = useRef(0);
 
-  const load = () =>
-    Promise.all([
+  const load = () => {
+    const request = ++latestLoad.current;
+    return Promise.all([
       call<Statement[]>("knowledge_list", { status: "proposed" }),
       call<Statement[]>("knowledge_list", { status: "approved" })
     ]).then(
       ([p, a]) => {
+        if (request !== latestLoad.current) return;
         setPending(p);
         setApproved(a);
         setLoadError("");
       },
-      (e) => setLoadError(String(e))
+      (e) => {
+        if (request !== latestLoad.current) return;
+        setLoadError(String(e));
+      }
     );
+  };
   useEffect(() => void load(), [refreshKey]);
 
   async function act(command: string, args?: Record<string, unknown>) {
