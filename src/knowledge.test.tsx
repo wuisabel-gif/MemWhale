@@ -61,6 +61,46 @@ describe("Knowledge page", () => {
     expect(screen.getByText("Waiting for you (1)")).toBeTruthy();
   });
 
+  it("clears the load error once both lists load on a refresh", async () => {
+    const list = invoke.getMockImplementation()!;
+    let failProposed = true;
+    invoke.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "knowledge_list" && args.status === "proposed" && failProposed) {
+        failProposed = false;
+        throw new Error("proposed list failed");
+      }
+      return list(command, args);
+    });
+
+    render(<App />);
+    goTo("Knowledge");
+    expect(await screen.findByText(/proposed list failed/)).toBeTruthy();
+
+    fireEvent.focus(window);
+    expect(await screen.findByText("I prefer small pull requests")).toBeTruthy();
+    expect(screen.getByText("Never use em dashes")).toBeTruthy();
+    expect(screen.queryByText(/proposed list failed/)).toBeNull();
+  });
+
+  it("keeps a failed copy error visible when a refresh succeeds", async () => {
+    const list = invoke.getMockImplementation()!;
+    invoke.mockImplementation(async (command: string, args: Record<string, unknown> = {}) => {
+      if (command === "knowledge_pack") throw new Error("copy failed");
+      return list(command, args);
+    });
+
+    render(<App />);
+    goTo("Knowledge");
+    fireEvent.click(await screen.findByRole("button", { name: /Copy as context/ }));
+    expect(await screen.findByText(/copy failed/)).toBeTruthy();
+
+    const reads = invoke.mock.calls.filter(([name]) => name === "knowledge_list").length;
+    fireEvent.focus(window);
+    await waitFor(() => expect(invoke.mock.calls.filter(([name]) => name === "knowledge_list").length).toBeGreaterThan(reads));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(screen.getByText(/copy failed/)).toBeTruthy();
+  });
+
   // One label per platform in PLATFORMS (crates/mw-cli/src/knowledge.rs). An
   // unknown platform shows its raw identifier, which is what this guards against.
   it.each([

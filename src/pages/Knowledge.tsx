@@ -26,6 +26,7 @@ export function Knowledge({ refreshKey }: PageProps) {
   const [busy, setBusy] = useState(false);
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
 
   const load = () =>
     Promise.all([
@@ -35,8 +36,9 @@ export function Knowledge({ refreshKey }: PageProps) {
       ([p, a]) => {
         setPending(p);
         setApproved(a);
+        setLoadError("");
       },
-      (e) => setError(String(e))
+      (e) => setLoadError(String(e))
     );
   useEffect(() => void load(), [refreshKey]);
 
@@ -99,6 +101,7 @@ export function Knowledge({ refreshKey }: PageProps) {
           Save it to Downloads, then import again.
         </p>
       </section>
+      {loadError && <p className="error-banner">{loadError}</p>}
       {error && <p className="error-banner">{error}</p>}
 
       <h2 className="day-label">Waiting for you ({pending?.length ?? 0})</h2>
