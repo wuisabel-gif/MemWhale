@@ -139,3 +139,16 @@ fn import_needs_a_bundle_path() {
         "usage: mw import <bundle-dir|memorywhale.sqlite3>",
     );
 }
+
+#[test]
+fn missing_transfer_arguments_show_project_selectors() {
+    mw_fails(&["snapshot"], "usage: mw snapshot <file> [project:NAME]");
+    mw_fails(
+        &["push"],
+        "usage: mw push <ssh-host> [project:NAME] [--dry-run]",
+    );
+    mw_fails(
+        &["pull"],
+        "usage: mw pull <ssh-host> [project:NAME|remote-db-path]",
+    );
+}

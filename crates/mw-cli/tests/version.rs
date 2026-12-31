@@ -54,6 +54,7 @@ fn assert_help_flag(flag: &str, sandbox_name: &str) {
     let stdout = std::str::from_utf8(&output.stdout).expect("help output is UTF-8");
     for group in [
         "record a whole shell session",
+        "mw snapshot <file> [project:NAME]",
         "mw search",
         "mw memory",
         "mw doctor",

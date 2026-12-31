@@ -13,9 +13,8 @@
 //!
 //! The five signals:
 //!
-//! - **similarity** — how well the text matches the query. Semantic cosine over
-//!   embeddings when available, else FTS5 BM25 keyword relevance, else a
-//!   term-overlap fallback.
+//! - **similarity** — how well the text matches the query. Combines cosine and
+//!   FTS5 BM25 when both are available, with term overlap as a fallback.
 //! - **recency** — exponential decay from `last_used`, halving every
 //!   `query.half_life_days`. Full weight only when the query asks about time
 //!   ("most recent", "latest", "last week"); otherwise it is scaled down to a
@@ -62,7 +61,18 @@ pub fn score_with_lexical(
     query_embedding: Option<&[f32]>,
     lexical_sim: Option<f32>,
 ) -> ScoredMemory {
-    let signals = vec![
+    score_with_context(memory, query, w, query_embedding, lexical_sim, false)
+}
+
+pub(crate) fn score_with_context(
+    memory: &Memory,
+    query: &Query,
+    w: &Weights,
+    query_embedding: Option<&[f32]>,
+    lexical_sim: Option<f32>,
+    contextual: bool,
+) -> ScoredMemory {
+    let mut signals = vec![
         similarity_signal(memory, query, w.similarity, query_embedding, lexical_sim),
         recency_signal(memory, query, w.recency),
         importance_signal(memory, w.importance),
@@ -70,6 +80,15 @@ pub fn score_with_lexical(
         task_signal(memory, query, w.task),
     ];
 
+    if contextual {
+        signals.push(Signal {
+            name: "context".into(),
+            weight: w.task,
+            score: 1.0,
+            applicable: true,
+            detail: "matched local project, session or command outcome".into(),
+        });
+    }
     let numerator: f32 = signals.iter().map(Signal::contribution).sum();
     let denominator: f32 = signals
         .iter()
@@ -97,7 +116,7 @@ pub fn score_with_lexical(
 
 // ── signals ──────────────────────────────────────────────────────────────
 
-/// Similarity, in priority order:
+/// Similarity sources (combined when both are available):
 ///   1. Semantic (cosine over embeddings) when both query and memory are embedded.
 ///   2. Keyword relevance (SQLite FTS5 BM25) when the engine supplies `lexical_sim`.
 ///   3. Lexical term overlap (Jaccard) as a last-resort fallback for callers
@@ -112,6 +131,26 @@ fn similarity_signal(
     // Semantic path.
     if let (Some(qe), Some(me)) = (query_embedding, memory.embedding.as_deref()) {
         let score = crate::embed::cosine(qe, me);
+        if let Some(keyword) = lexical_sim.filter(|v| *v > 0.0) {
+            // Keep the stronger signal and use agreement to fill up to half
+            // the remaining headroom. Weak vectors cannot bury exact matches.
+            let lexical = keyword.clamp(0.0, 1.0);
+            let high = score.max(lexical);
+            let fused = high + (1.0 - high) * score.min(lexical) * 0.5;
+            return Signal {
+                name: "similarity".into(),
+                weight,
+                score: fused,
+                applicable: true,
+                detail: format!(
+                    "{}% hybrid ({}% semantic, {}% keyword, {})",
+                    pct(fused),
+                    pct(score),
+                    pct(lexical),
+                    bm25_source(query, memory)
+                ),
+            };
+        }
         return Signal {
             name: "similarity".into(),
             weight,

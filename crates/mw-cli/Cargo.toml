@@ -1,6 +1,6 @@
 [package]
 name = "memorywhale-cli"
-version = "0.44.0"
+version = "0.46.0"
 description = "MemoryWhale CLI — local-first terminal memory. Record commands, sessions, and output into local SQLite; browse them in a built-in web dashboard. Nothing is uploaded."
 authors = ["Isabel Wu <wuisabel@usc.edu>"]
 license = "MIT"
@@ -22,7 +22,7 @@ getrandom = "0.4"
 # MCP server, with a builtin fallback when that server is unreachable.
 # `version` (alongside `path`) is required so `cargo publish` can resolve the
 # dependency from crates.io — publish memorywhale-core first, then this crate.
-memorywhale-core = { path = "../memorywhale-core", version = "0.14.2", features = ["mempalace"] }
+memorywhale-core = { path = "../memorywhale-core", version = "0.15.0", features = ["mempalace"] }
 regex = "1"
 # Pure-Rust interactive terminal UI (`mw tui`) — no system libraries, so it
 # keeps the bare-machine / Jetson build story intact. Bundles crossterm.
@@ -36,6 +36,11 @@ serde_yaml = "0.9"
 # (the method both exports use), decoded in pure Rust; no other codecs.
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 toml_edit = "0.25"
+unicode-normalization = "0.1"
+unicode-segmentation = "1"
+unicode-width = "0.2"
+ureq = { version = "3", default-features = false, features = ["json"] }
+whatlang = "0.18"
 zstd = "0.14.5"
 
 # Parent-death detection (prctl on Linux, getppid/pipe-EOF elsewhere).

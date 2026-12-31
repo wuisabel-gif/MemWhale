@@ -1,3 +1,5 @@
+import { readSidebarResponse } from './sidebar-response.mjs'
+
 // Local picker for a direct MCP client. No chat call or persistence.
 export function createHandoff(callTool) {
   let generation = 0
@@ -28,8 +30,7 @@ export function createHandoff(callTool) {
       let result
       try {
         const response = await callTool({ name: 'search_memory', arguments: args })
-        if (response.isError) throw new Error()
-        result = JSON.parse(response.content[0].text)
+        result = readSidebarResponse(response)
       } catch {
         if (request !== generation) return
         throw new Error('Memory search unavailable')

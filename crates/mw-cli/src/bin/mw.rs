@@ -30,6 +30,8 @@ use std::time::Duration;
 
 #[path = "mw/insights.rs"]
 mod insights;
+#[path = "mw/prompt.rs"]
+mod prompt;
 #[path = "mw/transfer.rs"]
 mod transfer;
 
@@ -83,6 +85,7 @@ fn run() -> Result<(), String> {
         Some("recall") => return recall_cmd(&raw_args[1..]),
         Some("turns") => return turns_cmd(&raw_args[1..]),
         Some("agent") => return agent_cmd(&raw_args[1..]),
+        Some("prompt") => return prompt::run(&raw_args[1..]),
         Some("ask") => return ask_cmd(&raw_args[1..]),
         Some("search") => return search_memory(&raw_args[1..]),
         Some("feedback") => return feedback_cmd(&raw_args[1..]),
@@ -511,6 +514,8 @@ fn print_help() {
          mw recap [--json|--markdown] [--yesterday|--week] [--project NAME]  summarize terminal and agent activity (default today)\n\
          mw health [--json]       review aging, duplicate and conflicting memories\n\
          mw onboard [--json]      detect agent clients and suggest setup commands\n\
+         mw prompt [--examples] [--learn] <text... | ->  polish text and save terms for practice\n\
+         mw prompt --lookup <query> | --practice [query]  look up or practice vocabulary locally\n\
          mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\
          mw show <id>             print the full faithful transcript of a session\n\
@@ -549,8 +554,8 @@ fn print_help() {
          mw import --shell-history [FILE] [--limit N]  add your shell history (commands and times only) so a new store has something to search\n\
          mw push <ssh-host> [project:NAME] [--dry-run]  send this machine's memory to a teammate (scp + remote mw import)\n\
          mw pull <ssh-host> [path|project:NAME] copy another machine's memory here and merge it (remote snapshot + scp + import)\n\
-         mw checkpoint <action>   create, list, inspect or restore named local database copies\n\
-         mw snapshot <file>       write a clean copy of this machine's store, safe to take while it is in use\n\
+         mw checkpoint <action>   create, list, inspect, verify, compare, restore or delete local database copies\n\
+         mw snapshot <file> [project:NAME]  write a clean copy of this machine's store, safe to take while it is in use\n\
          mw search <text> [--mode evidence|lessons|recipes|failures] [--explain] [tag:X] [source:command|session|note|document|conversation] [agent:claude|rho|cursor|codewhale|codex|gemini|pi|kiro|terminal] [after:YYYY-MM-DD] [before:YYYY-MM-DD] [limit:N] [--project X] [--machine Y] [--since 7d]  rank memories by relevance (--explain shows why)\n\
          mw search --on <ssh-host> <text>  run the search on another machine over SSH and show its results; nothing is copied\n\
          mw contradictions <a> <b>  flag two memories that share terms but differ on a negation cue (heuristic; stored as pending)\n\
@@ -2252,7 +2257,7 @@ fn seed_demo() -> Result<(), String> {
         ],
     )
     .map_err(|err| format!("failed to insert demo bookmark: {err}"))?;
-    println!("mw: demo memory inserted. Run `mw-serve` and search for project:demo.");
+    println!("mw: demo memory inserted. Run `mw search cargo` to find the sample command.");
     Ok(())
 }
 
@@ -2283,8 +2288,29 @@ fn handoff_cmd(args: &[String]) -> Result<(), String> {
     Ok(())
 }
 
+fn create_export_bundle(parent: &Path, name: &str) -> Result<PathBuf, String> {
+    let mut dir = parent.join(name);
+    let mut suffix = 1;
+    loop {
+        match fs::create_dir(&dir) {
+            Ok(()) => return Ok(dir),
+            Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+                dir = parent.join(format!("{name}-{suffix}"));
+                suffix += 1;
+            }
+            Err(err) => return Err(format!("failed to create bundle dir: {err}")),
+        }
+    }
+}
+
 fn export_memory(args: &[String]) -> Result<(), String> {
-    let project = args.first().cloned();
+    let (project, project_name) = match args {
+        [] => (None, None),
+        [selector] => (Some(selector.clone()), Some(transfer::project(selector)?)),
+        _ => return Err("usage: mw export [project:NAME]".to_string()),
+    };
+    // Ensure the store exists and is migrated before snapshotting.
+    drop(open_session_db()?);
     let export_dir = memorywhale_dir()?.join("exports");
     fs::create_dir_all(&export_dir)
         .map_err(|err| format!("failed to create exports dir: {err}"))?;
@@ -2293,15 +2319,25 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .as_deref()
         .unwrap_or("all")
         .replace([':', '/', '\\', ' '], "-");
-    let bundle_dir = export_dir.join(format!("{base}-{stamp}"));
+    let bundle_dir = create_export_bundle(&export_dir, &format!("{base}-{stamp}"))?;
     let transcripts_dir = bundle_dir.join("transcripts");
-    fs::create_dir_all(&transcripts_dir)
-        .map_err(|err| format!("failed to create bundle dir: {err}"))?;
+    fs::create_dir(&transcripts_dir)
+        .map_err(|err| format!("failed to create transcripts dir: {err}"))?;
     let markdown_path = bundle_dir.join("memory.md");
     let json_path = bundle_dir.join("memory.json");
     let sqlite_path = bundle_dir.join("memorywhale.sqlite3");
-    let conn = open_session_db()?;
-    let like = project.as_ref().map(|p| format!("%{p}%"));
+    let sqlite_str = sqlite_path
+        .to_str()
+        .ok_or_else(|| "export path is not valid UTF-8".to_string())?;
+    if let Some(name) = project_name {
+        transfer::snapshot(sqlite_str, name)?;
+    } else {
+        snapshot_to(sqlite_str)?;
+        memorywhale_cli::restrict_path_permissions(&sqlite_path, false)?;
+    }
+    // Render Markdown, JSON, and transcripts directly from the exported snapshot so
+    // every artifact matches the exact same project boundary and WAL-consistent state.
+    let conn = memorywhale_cli::storage::open_read_only(&sqlite_path)?;
 
     let mut md = String::from("# MemoryWhale Debug Bundle\n\n");
     let mut commands = Vec::new();
@@ -2310,12 +2346,11 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .prepare(
             "SELECT id, command, argv_json, cwd, exit_code, stdout, stderr, notes, created_at, agent
              FROM command_runs
-             WHERE ?1 IS NULL OR notes LIKE ?1
              ORDER BY id",
         )
         .map_err(|err| format!("failed to prepare command export: {err}"))?;
     let rows = stmt
-        .query_map(params![like.as_deref()], |r| {
+        .query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -2362,12 +2397,11 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .prepare(
             "SELECT id, transcript_path, transcript, notes, started_at, ended_at, byte_count, status
              FROM sessions
-             WHERE ?1 IS NULL OR notes LIKE ?1
              ORDER BY id",
         )
         .map_err(|err| format!("failed to prepare session export: {err}"))?;
     let rows = stmt
-        .query_map(params![like.as_deref()], |r| {
+        .query_map([], |r| {
             Ok((
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
@@ -2417,11 +2451,6 @@ fn export_memory(args: &[String]) -> Result<(), String> {
         .map_err(|err| format!("failed to encode JSON export: {err}"))?,
     )
     .map_err(|err| format!("failed to write JSON export: {err}"))?;
-    let db_path = database_path()?;
-    if db_path.exists() {
-        fs::copy(&db_path, &sqlite_path)
-            .map_err(|err| format!("failed to copy SQLite backup: {err}"))?;
-    }
     println!("mw: exported debug bundle {}", bundle_dir.display());
     Ok(())
 }
@@ -3306,7 +3335,7 @@ fn snapshot_cmd(args: &[String]) -> Result<(), String> {
         return transfer::snapshot(path, transfer::project(selector)?);
     }
     let [path] = args else {
-        return Err("usage: mw snapshot <file>".to_string());
+        return Err("usage: mw snapshot <file> [project:NAME]".to_string());
     };
     snapshot_to(path)?;
     println!("mw: wrote a snapshot of this store to {path}");
@@ -3410,10 +3439,14 @@ fn search_on_host(host: &str, args: &[String]) -> Result<(), String> {
 /// over, and run `mw import` on the far side. Uses ssh/scp you already have —
 /// no server, nothing uploaded to a third party.
 fn push_memory(args: &[String]) -> Result<(), String> {
-    let host = args
-        .first()
-        .ok_or_else(|| "usage: mw push <ssh-host>  (e.g. mw push jetson)".to_string())?;
-    require_ssh_host(host, "mw push", "mw push <ssh-host>")?;
+    let host = args.first().ok_or_else(|| {
+        "usage: mw push <ssh-host> [project:NAME] [--dry-run]  (e.g. mw push jetson)".to_string()
+    })?;
+    require_ssh_host(
+        host,
+        "mw push",
+        "mw push <ssh-host> [project:NAME] [--dry-run]",
+    )?;
 
     let (args, preview) = match args.split_last() {
         Some((flag, rest)) if flag == "--dry-run" => (rest, true),
@@ -3503,8 +3536,12 @@ fn push_memory(args: &[String]) -> Result<(), String> {
 fn pull_memory(args: &[String]) -> Result<(), String> {
     let host = args
         .first()
-        .ok_or_else(|| "usage: mw pull <ssh-host> [remote-db-path]".to_string())?;
-    require_ssh_host(host, "mw pull", "mw pull <ssh-host> [remote-db-path]")?;
+        .ok_or_else(|| "usage: mw pull <ssh-host> [project:NAME|remote-db-path]".to_string())?;
+    require_ssh_host(
+        host,
+        "mw pull",
+        "mw pull <ssh-host> [project:NAME|remote-db-path]",
+    )?;
 
     let stamp = getrandom::u64().map_err(|e| e.to_string())?;
     let local = std::env::temp_dir().join(format!("mw-pull-{stamp}.sqlite3"));
@@ -5187,7 +5224,7 @@ fn search_memory(args: &[String]) -> Result<(), String> {
     };
     // Inline tag:/source:/before:/after: filters narrow the set before ranking.
     let mems = memorywhale_cli::filter_memories(mems, &filters);
-    let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
+    let engine = memorywhale_core::engine::BuiltinEngine::new(mems).with_store_context(&conn);
     let mut q = memorywhale_core::Query::new(&query, now);
     if let Some(ranking) = ranking {
         q = q.with_ranking(ranking);
@@ -6120,7 +6157,7 @@ fn explain_cmd(args: &[String]) -> Result<(), String> {
         scope.cutoff(now),
     )
     .map_err(|e| format!("failed to apply memory scope: {e}"))?;
-    let engine = memorywhale_core::engine::BuiltinEngine::new(mems);
+    let engine = memorywhale_core::engine::BuiltinEngine::new(mems).with_store_context(&conn);
     let mut q = memorywhale_core::Query::new(&query_text, now);
     let tags = scope.task_tags();
     if !tags.is_empty() {
@@ -7621,6 +7658,25 @@ mod tests {
         assert!(error.contains("timed out"));
         assert!(started.elapsed() < Duration::from_secs(2));
     }
+
+    #[test]
+    fn exports_in_the_same_second_keep_separate_bundles() {
+        let root = env::temp_dir().join(format!("mw-export-{}", getrandom::u64().unwrap()));
+        fs::create_dir(&root).unwrap();
+        let name = "project-app-20261229-010000";
+        let first = create_export_bundle(&root, name).unwrap();
+        assert_eq!(first, root.join(name));
+        fs::create_dir(first.join("transcripts")).unwrap();
+        let stale = first.join("transcripts/session-1.txt");
+        fs::write(&stale, "previous export").unwrap();
+
+        let second = create_export_bundle(&root, name).unwrap();
+        assert_ne!(first, second);
+        assert!(fs::read_dir(second).unwrap().next().is_none());
+        assert_eq!(fs::read_to_string(stale).unwrap(), "previous export");
+        fs::remove_dir_all(root).unwrap();
+    }
+
     #[test]
     fn import_redacts_split_secret_argv_and_survives_malformed_json() {
         let _env_guard = IMPORT_ENV_LOCK.lock().unwrap();

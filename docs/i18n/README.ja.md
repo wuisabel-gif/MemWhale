@@ -1,4 +1,4 @@
-<!-- README-SOURCE-SHA256: 5f1fcd0765411be6a6703fc6b05fe3e45ca13af519c4ee7a07ac71fabfe394a5 -->
+<!-- README-SOURCE-SHA256: 12698f4cbdb818f560cdae49d1b0faf89bc634a5b6b1065be598625c8da0d519 -->
 
 <p align="center">
   <img src="../../assets/memorywhale-logo-sm.png" alt="MemoryWhale ロゴ" width="160" />
@@ -34,9 +34,11 @@ MCP 経由で 19 種類のコーディングエージェントと連携でき、
 > プロジェクト固有のバグを対象にした統制された評価では、エージェントはメモリなしで **25%**、メモリありで **96%** の課題を解決しました。
 > これはメカニズムを示すための合成タスクであり、実環境での調査ではありません。詳しくは[測定方法](../../benchmarks/README.md)をご覧ください。
 
-**MemoryWhale 0.44.0: Safe to Undo · 2026 年 12 月 25 日**
-CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.44.0 で、再利用可能な Rust コアのバージョンは 0.14.2 です。
-アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.44.0/docs/releases/0.44.0.md)をご覧ください。ローカルのデータベースを開くと、スキーマのバージョンが 10 から 18 に更新されます。
+**MemoryWhale 0.46.0: Words in Context · 2026 年 12 月 29 日**
+CLI、Web UI、デスクトップアプリの製品バージョンはいずれも 0.46.0 で、再利用可能な Rust コアのバージョンは 0.15.0 です。
+アップグレード手順は[リリースノート](https://github.com/wuisabel-gif/MemWhale/blob/v0.46.0/docs/releases/0.46.0.md)をご覧ください。SQLite のスキーマは 0.45.0 と同じバージョン 18 です。
+
+`mw prompt --examples` で下書きを整え、例文で新しい用語の使い方を学べます。`--learn` で保存したい表現を選び、`mw prompt --practice` でオフラインで復習できます。
 
 **ナレッジメモリ（オプトイン）。** `mw knowledge import` は、Claude Code、Codex、ChatGPT、Claude にこれまで伝えた内容を取り込み、ナレッジの候補となる文を提示します。どの文を承認するかはユーザーが選べます。詳しくは[ナレッジメモリ](../../docs/reference/knowledge.md)をご覧ください。
 

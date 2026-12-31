@@ -13,7 +13,7 @@ use crate::{
 use memorywhale_core::sqlite::{encode_id, Source};
 use rusqlite::Connection;
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 
 /// Lessons in a playbook unless the caller asks for another number.
@@ -200,6 +200,34 @@ pub fn assemble(
         }
     }
     Ok(playbook)
+}
+
+fn terms(text: &str) -> BTreeSet<String> {
+    const COMMON: &str = "and are can check could fix for from have help how into look make please review should take that the then this what when where which why with would you your";
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|s| s.len() >= 3)
+        .map(str::to_lowercase)
+        .filter(|s| !COMMON.split_ascii_whitespace().any(|word| word == s))
+        .collect()
+}
+
+/// Select only matching lessons from the already scoped and masked playbook.
+/// Rank by distinct shared words, preserving playbook order when scores tie.
+pub fn matching_lessons(book: Playbook, request: &str, limit: usize) -> Vec<Lesson> {
+    let words = terms(request);
+    let mut ranked = Vec::new();
+    for lesson in book.lessons {
+        let score = terms(&lesson.text).intersection(&words).count();
+        if score > 0 {
+            ranked.push((score, lesson));
+        }
+    }
+    ranked.sort_by_key(|(score, _)| std::cmp::Reverse(*score));
+    ranked
+        .into_iter()
+        .take(limit)
+        .map(|(_, lesson)| lesson)
+        .collect()
 }
 
 /// Deliveries per lesson id: how many, and the date of the newest. Empty for

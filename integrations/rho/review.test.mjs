@@ -58,7 +58,12 @@ test('cancellation or expiry while rechecking prevents delivery', async () => {
 })
 
 test('private failures and malformed previews are not forwarded', async () => {
-  for (const result of [null, { page: 0, items: [...rows, rows[0]] }, { page: 0, items: [{}] }]) {
+  for (const result of [
+    null,
+    { page: 0, items: [...rows, rows[0]] },
+    { page: 0, items: [{}] },
+    { page: 0, items: [{ id: '  ', snippet: 'private' }] }
+  ]) {
     await assert.rejects(reviewMemory(current, assert.fail, { read: () => result }), /^Error: Preview unavailable$/)
   }
   const rejected = await reviewMemory(current, () => false, { read })
@@ -73,6 +78,22 @@ test('private failures and malformed previews are not forwarded', async () => {
   const review = await reviewMemory(current, () => { throw new Error('private payload') }, { read })
   await assert.rejects(review.confirm(), /^Error: Delivery unconfirmed$/)
   assert.equal(await review.confirm(), false)
+})
+
+test('reordering while rechecking discards the review without sending', async () => {
+  let calls = 0
+  let delivered = 0
+  const review = await reviewMemory(current, () => { delivered++ }, {
+    read: async () => ({ page: 0, items: ++calls === 1 ? rows : [...rows].reverse() })
+  })
+  assert.equal(await review.confirm(), false)
+  assert.equal(delivered, 0)
+  assert.equal(review.text, '')
+  assert.deepEqual(review.items, [])
+  assert.equal(await review.confirm(), false)
+  assert.equal(calls, 2)
+  assert.equal(delivered, 0)
+  assert.deepEqual(rows.map(row => row.id), ['note:1', 'note:2'])
 })
 
 test('real mw preview excludes hidden notes and refuses edited or retired selections', {

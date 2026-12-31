@@ -19,6 +19,62 @@ verified client-specific hook and is called out separately in the matrix.
 Agent-authored lessons can influence later retrieval. Review provenance and
 confirmation state before treating a conclusion as established evidence.
 
+## Worked example: undo a mistaken helpful mark
+
+Feedback uses two different IDs. `mw search` prints a memory ID, and
+`mw feedback add` prints a separate feedback ID for the row it recorded.
+If you marked a result helpful by mistake, use the feedback ID to undo it.
+
+Run this example as one block in Bash. The parentheses keep the temporary
+store inside a subshell. The example uses a fresh store so the sample
+command has memory ID `1000000001` and the first feedback row has ID `1`.
+
+```bash
+(
+  set -e
+  demo_dir="$(mktemp -d)"
+  trap 'rm -rf -- "$demo_dir"' EXIT
+  export MEMORYWHALE_DATA_DIR="$demo_dir"
+  mw demo
+  mw search cargo
+  mw feedback add 1000000001 helpful
+  mw feedback show 1
+  mw search cargo --use-feedback --explain
+  mw feedback undo 1
+  mw feedback show 1
+  mw search cargo --use-feedback --explain
+)
+```
+
+Look for these lines in the output. The search result is shortened and
+the timestamps and score can vary.
+
+```text
+# matches for "cargo"  (ranked)
+
+ 25%  [command · terminal] #1000000001 cargo ["cargo","check"] project:demo ...
+feedback #1 recorded (display-only)
+#1 memory=1000000001 helpful <timestamp> actor= undone=
+feedback: net +1 (helpful − wrong/outdated) → ranking +0.050
+feedback #1 undone
+#1 memory=1000000001 helpful <timestamp> actor= undone=<timestamp>
+feedback: none recorded → no ranking adjustment
+```
+
+In your own store, pass the memory ID from the matching search result to
+`mw feedback add`. Use the feedback ID it prints for `mw feedback show`
+and `mw feedback undo`.
+
+Plain `mw search` ignores recorded feedback. With `--use-feedback`, only
+active feedback can reorder results already retrieved within the search
+scope. The displayed relevance score and the memory itself stay unchanged.
+Undo sets `undone_at` on the feedback row, which remains visible in
+`mw feedback show` and `mw feedback list`. A second undo fails because
+no active feedback row with that ID remains.
+
+See [Optional feedback-adjusted ranking](../reference/cli.md#optional-feedback-adjusted-ranking)
+and [Retrieval feedback](../reference/retrieval-feedback.md) for the full rules.
+
 
 ## Roadmap: an autonomous failure-to-fix loop
 

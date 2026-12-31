@@ -64,3 +64,70 @@ test('transport and MCP errors are distinct from empty results', async () => {
   await panel.search('again')
   assert.equal(panel.state.status, 'unavailable')
 })
+
+test('reject malformed MCP content before showing sidebar rows', async () => {
+  const { text } = reply([{ id: 'a' }]).content[0]
+  for (const content of [
+    [{ type: 'image', text }],
+    [{ text }],
+    [{ type: 'text', text: [text] }],
+    { 0: { type: 'text', text } }
+  ]) {
+    const panel = createSidebar(() => ({ content }))
+    await panel.setProject('/demo')
+    assert.equal(panel.state.status, 'unavailable')
+    assert.deepEqual(panel.state.items, [])
+  }
+})
+
+test('reject malformed pages before expanding rows or requesting the next page', async () => {
+  for (const response of [
+    reply([{ id: 'valid' }, null]),
+    reply([{ id: 1 }]),
+    reply([{ id: '  ' }]),
+    reply([{ id: 'a' }], 0, 'false'),
+    reply(Array.from({ length: 11 }, (_, i) => ({ id: String(i) })))
+  ]) {
+    let calls = 0
+    const panel = createSidebar(() => {
+      calls++
+      return response
+    })
+    await panel.setProject('/demo')
+    assert.equal(panel.state.status, 'unavailable')
+    assert.deepEqual(panel.state.items, [])
+    panel.toggle('valid')
+    await panel.next()
+    assert.equal(panel.state.expanded, undefined)
+    assert.equal(calls, 1)
+  }
+})
+
+test('a reply with the wrong page clears the rows, and a new search recovers', async () => {
+  const replies = [
+    reply([{ id: 'first' }], 0, true),
+    reply([{ id: 'first' }], 0, true),
+    reply([{ id: 'found' }])
+  ]
+  const calls = []
+  const panel = createSidebar(async request => {
+    calls.push(request.arguments)
+    return replies[calls.length - 1]
+  })
+  await panel.setProject('/demo')
+  panel.toggle('first')
+  assert.equal(panel.state.expanded, 'first')
+
+  await panel.next()
+  assert.equal(calls[1].page, 1)
+  assert.equal(panel.state.status, 'unavailable')
+  assert.deepEqual(panel.state.items, [])
+  assert.equal(panel.state.expanded, undefined)
+  await panel.next()
+  assert.equal(calls.length, 2)
+
+  await panel.search('again')
+  assert.deepEqual(calls[2], { project_path: '/demo', query: 'again', view: 'sidebar', page: 0 })
+  assert.equal(panel.state.status, 'ready')
+  assert.deepEqual(panel.state.items, [{ id: 'found' }])
+})

@@ -16,11 +16,20 @@ _mw_complete() {
   if [ "$COMP_CWORD" -eq 1 ]; then
     COMPREPLY=( $(compgen -W "\
 list show mark remember memory knowledge playbook rm prune audit share handoff discard replay demo \
-export import push pull checkpoint snapshot context agent ask search explain link unlink links \
+export import push pull checkpoint snapshot context prompt agent ask search explain link unlink links \
 pet tui sync-mempalace git-fix github doctor global status hooks integrate feedback case \
 compare timeline recall recipe retention contradictions recap health preview onboard \
 --live --autosave --notes --shell --version --help" -- "$cur") )
     return
+  fi
+
+  if [ "${COMP_WORDS[1]}" = "prompt" ]; then
+    local i
+    for ((i = 2; i < COMP_CWORD; i++)); do
+      if [ "${COMP_WORDS[i]}" = "--" ]; then
+        return
+      fi
+    done
   fi
 
   if [ "$prev" = "--shell" ]; then
@@ -29,6 +38,21 @@ compare timeline recall recipe retention contradictions recap health preview onb
   fi
 
   case "${COMP_WORDS[1]}" in
+    prompt)
+      local options="--explain --examples --learn --model --memory"
+      if [ "$COMP_CWORD" -eq 2 ]; then
+        options="$options --lookup --practice --teach --vocabulary --forget --help"
+      elif [[ "${COMP_WORDS[2]}" = --lookup || "${COMP_WORDS[2]}" = --practice ]]; then
+        case "$prev" in
+          --lookup|--practice) options="--language" ;;
+          --language) options="en es fr de pt zh ja" ;;
+          *) return ;;
+        esac
+      elif [[ "$prev" = --model || "$cur" != -* ]]; then
+        return
+      fi
+      COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
+      ;;
     playbook)
       case "$prev" in
         --repo) COMPREPLY=( $(compgen -d -- "$cur") ) ;;
@@ -51,7 +75,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
           options="--yesterday --week"
         fi
         if [ "$format_used" -eq 0 ]; then
-          options="${options:+$options }--json"
+          options="${options:+$options }--json --markdown"
         fi
         if [ -n "$options" ]; then
           COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
@@ -153,7 +177,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
       ;;
     checkpoint)
       if [ "$COMP_CWORD" -eq 2 ]; then
-        COMPREPLY=( $(compgen -W "create list inspect compare restore delete" -- "$cur") )
+        COMPREPLY=( $(compgen -W "create list inspect verify compare restore delete" -- "$cur") )
       fi
       ;;
     github)

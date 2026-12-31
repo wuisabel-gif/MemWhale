@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { goTo, overview } from "./test/helpers";
 import { invoke } from "./test/tauri";
@@ -27,6 +27,8 @@ beforeEach(() => {
       case "recall_history":
       case "list_runs":
         return [];
+      case "knowledge_pack":
+        return "private context";
       case "knowledge_list":
         return store.filter((s) => s.status === args.status);
       case "knowledge_import":
@@ -43,6 +45,37 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe("Knowledge page", () => {
+  it("clears stale copy feedback and allows retry after clipboard failure", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", Object.create(navigator, { clipboard: { value: { writeText } } }));
+    try {
+      render(<App />);
+      goTo("Knowledge");
+      const copy = await screen.findByRole("button", { name: "Copy as context for an assistant" });
+      fireEvent.click(copy);
+      await screen.findByRole("button", { name: "Copied" });
+
+      let deny!: (reason: Error) => void;
+      writeText.mockImplementationOnce(() => new Promise<void>((_, reject) => { deny = reject; }));
+      fireEvent.click(copy);
+      await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+      expect(copy.hasAttribute("disabled")).toBe(true);
+      fireEvent.click(copy);
+      deny(new Error("private context"));
+      await screen.findByText(/Could not copy to the clipboard/);
+      expect(writeText).toHaveBeenCalledTimes(2);
+      expect(screen.queryByText(/private context/)).toBeNull();
+      expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+
+      fireEvent.click(screen.getByRole("button", { name: "Copy as context for an assistant" }));
+      await screen.findByRole("button", { name: "Copied" });
+      expect(screen.queryByText(/Could not copy to the clipboard/)).toBeNull();
+      expect(writeText).toHaveBeenLastCalledWith("private context");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("imports with one button and moves a statement on approval", async () => {
     render(<App />);
     goTo("Knowledge");

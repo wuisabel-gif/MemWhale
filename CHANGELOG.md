@@ -3,6 +3,31 @@
 All notable changes to MemoryWhale are documented here. This project follows
 [Semantic Versioning](https://semver.org/).
 
+## [0.46.0] — Words in Context — December 29, 2026
+
+Product `0.46.0` · `memorywhale-core` `0.15.0` · SQLite schema `18`.
+
+See [release notes](docs/releases/0.46.0.md).
+
+- Polish text locally with `mw prompt`. Get definitions and example sentences for 93 starter phrases in seven languages.
+- Search the glossary, choose which phrases to save and practice up to five terms at a time. Practice answers and scores stay out of storage.
+- Optionally use an installed Ollama model for free-form edits. Append matching approved project lessons after editing with `--memory`.
+- Report clipboard errors when copying Knowledge in the desktop app. Complete `mw recap --markdown` in Bash.
+- Document weekly project recaps and ranking hints. Test Rho recovery after a wrong page, filtering feedback by memory ID and grouping commands with unreadable dates.
+
+## [0.45.0] — Find the Right Fix — December 28, 2026
+
+Product `0.45.0`; `memorywhale-core` `0.15.0`; SQLite schema `18`.
+
+See [release notes](docs/releases/0.45.0.md).
+
+- Rank matching memories with local project, session and command outcome hints. Explicit hints stay out of keyword matching and query embeddings.
+- Combine keyword and semantic evidence in desktop search. Reject malformed local vectors and limit each Ollama embedding request to ten seconds.
+- Check every saved copy with `mw checkpoint verify` and read one checkpoint’s metadata with `mw checkpoint inspect NAME --json`.
+- Validate Rho sidebar pages, preview IDs and save receipts. Test pagination limits and repeated IDs across pages.
+- Add a [retrieval comparison](benchmarks/HYBRID.md) and a [local model handoff experiment](benchmarks/agent_eval/transfer/README.md).
+- Update the desktop lockfile to zbus 5.19.1. The SQLite schema stays at 18.
+
 ## [0.44.0] — Safe to Undo — December 25, 2026
 
 Product `0.44.0`; `memorywhale-core` `0.14.2`; SQLite schema `18`.

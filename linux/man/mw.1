@@ -1,4 +1,4 @@
-.TH MW 1 "2026-12-25" "MemoryWhale 0.44.0" "User Commands"
+.TH MW 1 "2026-12-29" "MemoryWhale 0.46.0" "User Commands"
 .SH NAME
 mw \- record whole terminal sessions into local MemoryWhale storage
 .SH SYNOPSIS
@@ -133,6 +133,14 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .B mw agent
 .RI [ session-id ]
 .br
+.B mw prompt
+.RB [ \-\-explain ]
+.RB [ \-\-examples ]
+.RB [ \-\-learn ]
+.RB [ \-\-model " name" ]
+.RB [ \-\-memory ]
+.I text
+.br
 .B mw ask
 .RI [ question ]
 .RB [ --chat
@@ -142,8 +150,10 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ --preview ]
 .br
 .B mw recap
-.RB [ --json ]
+.RB [ --json | --markdown ]
 .RB [ --yesterday | --week ]
+.RB [ --project
+.IR NAME ]
 .br
 .B mw health
 .RB [ --json ]
@@ -234,6 +244,20 @@ Agent is separate from source type: a Claude shell capture is still a command.
 .B terminal
 matches NULL provenance (terminal/manual or legacy records), not a stored
 agent string or proof of human authorship.
+.sp
+Ranking hints favor matching records without removing the rest.
+A hint names a project, a session, or an
+exit code, as in
+.BR project:NAME ,
+.BR session:ID ,
+or
+.BR exit:CODE .
+For example, this search can rank deploys that exited with code 28 higher.
+.br
+.B mw search \(dqdeploy\ exit:28\(dq
+.br
+Other matching deploys can still appear.
+A hint on its own cannot make a record match the query.
 .TP
 .BI "mw explain " "id [query]"
 Show the per-signal score breakdown for one namespaced memory ID from search.
@@ -645,7 +669,14 @@ hyphens or underscores. External files and settings are excluded.
 List names in sorted order, optionally as a JSON array.
 .TP
 .BI "mw checkpoint inspect " name
-Verify integrity and schema and show the file size.
+[\-\-json]
+Verify integrity and schema and show the file size. JSON output contains
+name, schema, bytes and integrity on success. Failures leave stdout empty.
+.TP
+.B mw checkpoint verify
+Check each listed checkpoint in name order for schema compatibility and SQLite
+integrity. Continue after failures and exit nonzero if any fail or none exist.
+Use inspect on a failed name for details.
 .TP
 .BI "mw checkpoint compare " name
 Preview row changes for commands, sessions and bookmarks by ID.
@@ -671,6 +702,45 @@ Export a full session transcript (plus recent failures) as Markdown on stdout,
 to hand to an AI agent later. Defaults to the most recent session. Redirect or
 pipe it, e.g.\& \fBmw agent > session.md\fR or \fBmw agent | pbcopy\fR.
 .TP
+.BI "mw prompt " "[\-\-explain] [\-\-examples] [\-\-learn] [\-\-model name] [\-\-memory] text"
+Polish text in its original language. Use a single dash for standard input.
+The offline editor replaces known phrases and keeps unfamiliar text.
+.B \-\-explain
+prints vocabulary changes and definitions on standard error.
+.B \-\-examples
+also shows a sentence for each matching starter term.
+.B \-\-learn
+asks which entries to save for practice and future offline rewrites.
+Supply text as an argument and type y to save a suggestion, Enter to skip
+it, or q to stop the questions. Existing entries stay unchanged.
+.B \-\-model
+sends the input text to an installed local Ollama model on 127.0.0.1:11434
+for free-form editing. If the wording stays the same, the offline editor
+tries the glossary. Review the result before sharing.
+.B \-\-memory
+appends up to three matching approved lessons from the current repository
+after editing. The model receives no repository lessons or personal vocabulary.
+.TP
+.BI "mw prompt \-\-lookup " "query | \-\-language code"
+Search personal and starter phrases, terms and definitions.
+Show examples where available.
+.TP
+.BI "mw prompt \-\-practice " "[query | \-\-language code]"
+Practice up to five saved terms or search both vocabularies with a query.
+Press Enter to reveal an answer or type :q to stop.
+Missed terms get one retry. Answers and scores are not stored.
+For either command,
+.B \-\-language
+selects starter entries only. Supported codes are en, es, fr, de, pt, zh and ja.
+.TP
+.BI "mw prompt \-\-teach " "phrase term meaning"
+Save or update a personal phrase for offline editing across projects.
+Use
+.B mw prompt \-\-vocabulary
+to review saved entries and
+.BI "mw prompt \-\-forget " phrase
+to remove one.
+.TP
 .BI "mw ask " "[question] " "[--chat target] [--session] [--no-open] [--preview]"
 Package the most recent failure \(em exact error, similar past failures,
 saved lessons \(em into one debugging prompt, copy it to the clipboard, and
@@ -691,7 +761,7 @@ prints the prompt without copying it or opening a browser.
 skips launching the browser. Prints the payload instead if no clipboard tool
 (pbcopy/xclip/wl-copy) is available.
 .TP
-.B mw recap [--json] [--yesterday | --week]
+.BI "mw recap [--json | --markdown] [--yesterday | --week] [--project " NAME ]
 Group local terminal and agent activity by working directory for the current
 local calendar day by default.
 .B --yesterday
@@ -706,12 +776,23 @@ total). Counts sessions started, recorded agent turns, commands and nonzero
 exits (broken down by agent and common task categories), while omitting
 command arguments, conversation text and terminal output. Add
 .B --json
-(alone or with one date flag, in either order) to print a JSON object with
-counts only. Example:
+to print a JSON object with counts only, or
+.B --markdown
+to print a Markdown report; the two are mutually exclusive. The report
+includes folder paths; review the paths before sharing.
+.B --project
+limits any format or period to one exact project name (an optional
+.B project:
+prefix is accepted):
+.B demo
+does not match
+.BR demo-old .
+With this option, activity without a clear project is left out. Examples:
 .RS
 .PP
 .EX
 mw recap --week
+mw recap --week --markdown --project demo > recap.md
 .EE
 .RE
 .TP

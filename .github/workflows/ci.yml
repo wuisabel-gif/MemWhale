@@ -24,7 +24,9 @@ jobs:
       - name: Test non-desktop crates without touching HOME
         run: bash scripts/test-isolated-home.sh -p memorywhale-core -p memorywhale-cli
       - name: Test the core semantic path (desktop builds enable it)
-        run: cargo test -p memorywhale-core --features embeddings --lib
+        run: cargo test -p memorywhale-core --features embeddings --lib --test contextual
+      - name: Check fixed hybrid retrieval cases
+        run: cargo run -p memorywhale-core --features embeddings --example hybrid_benchmark
       - name: Check documentation references
         run: bash scripts/check-doc-references.sh
       - name: Check the environment variable reference
@@ -110,6 +112,19 @@ jobs:
           MW_REMEMBER_BIN: ${{ github.workspace }}/target/release/mw-remember
           MW_MCP_BIN: ${{ github.workspace }}/target/release/mw-mcp
         run: bash scripts/agent-handoff-demo.sh
+      - name: Check approval and retirement across simulated MCP clients
+        run: |
+          python3 -B -m unittest discover -s benchmarks/agent_eval/transfer
+          python3 benchmarks/agent_eval/transfer/transfer.py --mw target/release/mw --mcp target/release/mw-mcp > "$RUNNER_TEMP/transfer.jsonl"
+          python3 - "$RUNNER_TEMP/transfer.jsonl" <<'PYTHON'
+          import json, sys
+          with open(sys.argv[1]) as stream:
+              summary = json.loads(stream.readlines()[-1])
+          print(summary)
+          for metric in ("retrieved", "retired_visible", "curated_retrieved"):
+              if summary[metric] != summary["tasks"]:
+                  sys.exit(f"Incomplete transfer fixture: {metric}")
+          PYTHON
 
   frontend:
     name: Frontend build, tests, and audit
