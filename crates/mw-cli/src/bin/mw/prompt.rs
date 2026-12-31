@@ -252,16 +252,17 @@ impl std::fmt::Display for Term {
 }
 
 fn read_stdin() -> Result<String, String> {
-    let mut input = String::new();
     const LIMIT: u64 = 64 * 1024;
+    let mut input = Vec::new();
     io::stdin()
         .take(LIMIT + 1)
-        .read_to_string(&mut input)
+        .read_to_end(&mut input)
         .map_err(|e| format!("reading prompt: {e}"))?;
     if input.len() as u64 > LIMIT {
         return Err("prompt exceeds the 64 KiB standard input limit".into());
     }
-    Ok(input)
+    String::from_utf8(input)
+        .map_err(|_| "reading prompt: stream did not contain valid UTF-8".into())
 }
 
 fn matching_lessons(request: &str) -> Result<Vec<playbook::Lesson>, String> {
