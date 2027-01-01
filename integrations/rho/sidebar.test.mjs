@@ -131,3 +131,28 @@ test('a reply with the wrong page clears the rows, and a new search recovers', a
   assert.equal(panel.state.status, 'ready')
   assert.deepEqual(panel.state.items, [{ id: 'found' }])
 })
+
+test('the last supported page cannot request page 10 even when the server reports more', async () => {
+  const pages = []
+  const panel = createSidebar(async ({ arguments: { page } }) => {
+    pages.push(page)
+    if (page > 9) throw new Error('Unsupported sidebar page')
+    return reply([{ id: String(page) }], page, true)
+  })
+  await panel.setProject('/demo')
+  for (let page = 1; page <= 9; page++) {
+    await panel.next()
+    assert.equal(panel.state.page, page)
+  }
+  assert.equal(panel.state.hasMore, false)
+  const last = panel.state
+  await panel.next()
+  assert.equal(panel.state, last)
+  assert.deepEqual(panel.state.items, [{ id: '9' }])
+  assert.deepEqual(pages, Array.from({ length: 10 }, (_, i) => i))
+  await panel.previous()
+  assert.equal(panel.state.page, 8)
+  assert.equal(panel.state.hasMore, true)
+  assert.deepEqual(panel.state.items, [{ id: '8' }])
+  assert.equal(pages.at(-1), 8)
+})

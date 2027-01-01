@@ -1,5 +1,8 @@
 import { readSidebarResponse } from './sidebar-response.mjs'
 
+// The MCP sidebar_page contract accepts pages 0 through 9.
+const MAX_SIDEBAR_PAGE = 9
+
 // Mock panel state. Inject a direct MCP tools/call client, never a chat client.
 export function createSidebar(callTool) {
   let generation = 0
@@ -21,7 +24,7 @@ export function createSidebar(callTool) {
           result.items.some(item => typeof item?.id !== 'string' || !item.id.trim())) {
         throw new Error('Unexpected page')
       }
-      state = { ...state, items: result.items, hasMore: result.has_more, status: result.items.length ? 'ready' : 'empty' }
+      state = { ...state, items: result.items, hasMore: page < MAX_SIDEBAR_PAGE && result.has_more, status: result.items.length ? 'ready' : 'empty' }
     } catch {
       if (request === generation) state = { ...state, status: 'unavailable' }
     }
