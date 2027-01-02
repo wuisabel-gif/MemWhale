@@ -251,6 +251,7 @@ mw hint <error line>                  # one line: seen before? what fixed it (De
 mw turns --session ID [--cwd DIR]     # record JSON-line conversation turns from stdin (Delphin)
 mw agent [session-id]                 # export a full session as text to paste into an agent
 mw prompt [--explain] "text"          # polish wording and explain new terms
+mw prompt --explain-to FILE "topic"   # save a PNG, MP4 or PowerPoint explanation
 mw ask [question] [--chat gemini]     # package the last failure for your chat AI → clipboard
 mw pet [--watch]                      # show the whale whose mood reflects the memory store
 mw doctor [--json]                    # check the install, shell hooks, MCP server, and Claude/Rho integrations
@@ -509,7 +510,54 @@ mw prompt --lookup "próximos pasos"
 mw prompt --lookup --language zh
 ```
 
-**Save selected terms.** With `--learn`, pass the text as an argument.
+#### Choose how to see an explanation
+
+Use `--explain-to` with a new filename. The extension selects the format.
+Try the same term in each format to see how a wireframe shows the placement
+of a search bar.
+
+| Command | What you get |
+| --- | --- |
+| `mw prompt --explain-to layout.png wireframe` | A picture that highlights the search bar next to the definition |
+| `mw prompt --explain-to layout.mp4 wireframe` | A silent video that reveals the term, definition and example in turn |
+| `mw prompt --explain-to layout.pptx wireframe` | Editable PowerPoint text with the example on the second slide |
+
+For offline use, choose a term or original phrase with `--lookup`. The
+definition stays in the language of the entry. Starter terms include examples.
+Wireframes and line spacing also have diagrams. A personal definition without
+a starter example gets a single slide. For other questions, pass the name of
+an installed local Ollama model. Check its answer before sharing.
+
+```sh
+mw prompt --explain-to ejemplo.png "los próximos pasos"
+mw prompt --model NAME --explain-to rain.pptx "Why does it rain?"
+mw prompt --explain-to lesson.mp4 - < term.txt
+```
+
+The command prints the new path and leaves existing files alone. It never adds
+repository lessons. Only `--model` sends your question to local Ollama.
+The output can include a personal definition if you select one.
+
+**Set up exports.** The text commands work without Python. For pictures,
+install Pillow in a Python 3 virtual environment. Add python-pptx for slides.
+For video, install FFmpeg with the libx264 encoder on your PATH.
+
+```sh
+python3 -m venv ~/.mw-exports
+source ~/.mw-exports/bin/activate
+python3 -m pip install Pillow python-pptx
+```
+
+Activate the environment in each shell where you export. On Windows, run
+`py -m venv "$HOME/.mw-exports"` and `& "$HOME/.mw-exports/Scripts/Activate.ps1"`
+in PowerShell, then use `python -m pip install Pillow python-pptx`.
+On Linux, install DejaVu Sans for Latin text and Noto Sans CJK for Chinese or
+Japanese. Exports accept single-line titles up to 80 characters and definitions
+and examples up to 240 characters each.
+
+#### Save and practice vocabulary
+
+With `--learn`, pass the text as an argument.
 Standard input is reserved for confirmations. Review the wording and meaning
 of each suggestion. Type `y` to save it for practice and future offline
 rewrites across projects. Press Enter to skip it or type `q` to stop the
@@ -557,7 +605,9 @@ with personal definitions taking priority on ties. Only `--teach` and confirmed
 `--learn` selections write new entries to `prompt-vocabulary.sqlite3` in the
 MemoryWhale data directory.
 
-**Edit free-form text.** With Ollama running locally, replace `NAME` with an
+#### Edit free-form text
+
+With Ollama running locally, replace `NAME` with an
 installed multilingual text model that supports structured output.
 
 ```sh

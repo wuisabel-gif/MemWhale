@@ -141,6 +141,11 @@ mw \- record whole terminal sessions into local MemoryWhale storage
 .RB [ \-\-memory ]
 .I text
 .br
+.B mw prompt \-\-explain\-to
+.I file
+.RB [ \-\-model " name" ]
+.I topic
+.br
 .B mw ask
 .RI [ question ]
 .RB [ --chat
@@ -720,6 +725,13 @@ tries the glossary. Review the result before sharing.
 .B \-\-memory
 appends up to three matching approved lessons from the current repository
 after editing. The model receives no repository lessons or personal vocabulary.
+.TP
+.BI "mw prompt \-\-explain\-to " "file [\-\-model name] topic"
+Explain a saved or starter term in a PNG picture, silent MP4 video or editable
+PowerPoint deck (.pptx). The file extension selects the format.
+Use an installed local model to explain a free-form question.
+Requires Python 3 and Pillow, plus python-pptx for slides or FFmpeg with
+libx264 for video. Prints the new path and refuses to overwrite existing files.
 .TP
 .BI "mw prompt \-\-lookup " "query | \-\-language code"
 Search personal and starter phrases, terms and definitions.

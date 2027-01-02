@@ -39,7 +39,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
 
   case "${COMP_WORDS[1]}" in
     prompt)
-      local options="--explain --examples --learn --model --memory"
+      local options="--explain --explain-to --examples --learn --model --memory"
       if [ "$COMP_CWORD" -eq 2 ]; then
         options="$options --lookup --practice --teach --vocabulary --forget --help"
       elif [[ "${COMP_WORDS[2]}" = --lookup || "${COMP_WORDS[2]}" = --practice ]]; then
@@ -48,7 +48,7 @@ compare timeline recall recipe retention contradictions recap health preview onb
           --language) options="en es fr de pt zh ja" ;;
           *) return ;;
         esac
-      elif [[ "$prev" = --model || "$cur" != -* ]]; then
+      elif [[ "$prev" = --model || "$prev" = --explain-to || "$cur" != -* ]]; then
         return
       fi
       COMPREPLY=( $(compgen -W "$options" -- "$cur" || true) )
