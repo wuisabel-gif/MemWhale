@@ -1,3 +1,5 @@
+#[path = "prompt/export.rs"]
+mod export;
 #[path = "prompt/model.rs"]
 mod model;
 #[path = "prompt/personal.rs"]
@@ -25,6 +27,7 @@ struct Rewrite {
 }
 
 const USAGE: &str = "usage: mw prompt [--explain] [--examples] [--learn] [--model NAME] [--memory] [--] <text... | ->
+       mw prompt --explain-to FILE [--model NAME] <topic... | ->
        mw prompt --lookup <query | --language CODE>
        mw prompt --practice [query | --language CODE]
        mw prompt --teach <phrase> <term> <meaning>
@@ -38,12 +41,18 @@ pub(super) fn run(mut args: &[String]) -> Result<(), String> {
 
 Polish wording in the original language. Use - for stdin or -- before literal text.
   --explain     Show what changed and what the new terms mean on stderr.
+  --explain-to FILE
+                Save a picture (.png), silent video (.mp4) or editable PowerPoint
+                (.pptx). Name a term or use --model NAME for a question.
+                Try mw prompt --explain-to lesson.png wireframe
+                Requires Python 3 with Pillow, plus python-pptx for PowerPoint
+                or FFmpeg with libx264 for video.
   --examples    Include example sentences for known terms with the explanations.
   --learn       Confirm which terms to save. Pass the text as an argument.
   --lookup      Find phrases, terms and definitions in your offline vocabulary.
   --practice    Quiz yourself on saved terms or choose a topic or language.
   --language    Select starter examples by language (en, es, fr, de, pt, zh, ja).
-  --model NAME  Use an installed local Ollama model for free-form editing.
+  --model NAME  Use an installed local Ollama model for free-form editing or explanations.
   --memory      Append up to three matching repository lessons after editing.
   --teach       Save or update an offline vocabulary entry.
   --vocabulary  Review your saved entries.
@@ -85,26 +94,38 @@ sends the input to local Ollama. Review the draft before sharing it."
     let mut examples = false;
     let mut learn = false;
     let mut model = None;
+    let mut output = None;
     while let [flag, rest @ ..] = args {
         match flag.as_str() {
             "--memory" if !memory => memory = true,
             "--explain" if !explain => explain = true,
             "--examples" if !examples => examples = true,
             "--learn" if !learn => learn = true,
-            "--model" if model.is_none() => {
-                let Some((name, tail)) = rest.split_first() else {
+            "--explain-to" | "--model" => {
+                let Some((value, tail)) = rest.split_first() else {
                     return Err(USAGE.into());
                 };
-                if name.is_empty() || name.starts_with('-') {
+                let slot = if flag == "--model" {
+                    &mut model
+                } else {
+                    &mut output
+                };
+                if slot.is_some() || value.is_empty() || value.starts_with('-') {
                     return Err(USAGE.into());
                 }
-                model = Some(name);
+                *slot = Some(value.as_str());
                 args = tail;
                 continue;
             }
             _ => break,
         }
         args = rest;
+    }
+    if output.is_some() && (memory || explain || examples || learn) {
+        return Err(
+            "--explain-to cannot be combined with --memory, --explain, --examples or --learn"
+                .into(),
+        );
     }
     if learn && (args.is_empty() || matches!(args, [dash] if dash == "-")) {
         return Err("--learn uses stdin for confirmations. Pass the text as an argument.".into());
@@ -121,6 +142,9 @@ sends the input to local Ollama. Review the draft before sharing it."
     let request = input.trim_end_matches('\n');
     if request.trim().is_empty() {
         return Err(USAGE.into());
+    }
+    if let Some(file) = output {
+        return export::save(file, request, model);
     }
     let generated = model
         .map(|name| model::rewrite(name, request))

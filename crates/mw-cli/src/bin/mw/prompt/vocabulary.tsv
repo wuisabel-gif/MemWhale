@@ -21,7 +21,7 @@ background that's out of focus	defocused background	A defocused background softe
 background that’s out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	We shot the ring against a {} to soften the lights behind it.	en
 background that is out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	Try a {} so the signs behind the chef are harder to read.	en
 blurry background	defocused background	A defocused background softens details behind the subject to draw attention to it.	The bird's feathers stand out against the softly colored, {}.	en
-the space between lines of text	the line spacing	Line spacing is the vertical distance between lines of text.	Increase {} so the accents on one line clear the letters above.	en
+the space between lines of text	the line spacing	Line spacing is the vertical distance between lines of text.	Increase {} so the accents on one line clear the letters above.	en	spacing
 the space between the text and its border	the padding around the text	Padding separates the contents of a box from its border.	Double {} so the label has room inside the button.	en
 adjust the space between two letters	adjust the kerning	Kerning changes the spacing of a specific pair of letters.	Please {} between the A and V in the logo to close the gap.	en
 a layout that adapts to the screen size	a responsive layout	A responsive layout adjusts to the space available on the screen.	We need {} that moves the sidebar below the article on phones.	en
@@ -67,7 +67,7 @@ figure out why	investigate why	To investigate is to examine the evidence to find
 get back to me	respond to me	To respond is to reply to a question or request.	Could you {} by noon so I can confirm the booking?	en
 the person in charge of the project	the project lead	A project lead directs the work and coordinates the team.	Ask {} who will approve changes to the schedule.	en
 the things we need to deliver	the deliverables	Deliverables are the specific results a team agrees to provide.	The contract lists a print file and a web banner among {}.	en
-a rough drawing of the page layout	a wireframe	A wireframe shows the arrangement of a page before detailed visual design.	We sketched {} to decide where the search bar should go.	en
+a rough drawing of the page layout	a wireframe	A wireframe shows the arrangement of a page before detailed visual design.	We sketched {} to decide where the search bar should go.	en	wireframe
 the colors used in the design	the color palette	A color palette is the set of colors chosen for a design.	We added a darker blue to {} so the white labels were easier to read.	en
 a video that plays over and over	a looping video	A loop starts the video again when it reaches the end.	In the shop window, a screen plays {} of the potter shaping a bowl.	en
 the number of frames shown per second	the frame rate	Frame rate measures how many images appear each second.	We raised {} from 24 to 60 frames per second to capture the skater's jumps.	en
@@ -82,11 +82,11 @@ un problème qui se produit de temps en temps	un problème intermittent	Un probl
 从点击到看到反应的时间	输入延迟	输入延迟是从操作到看到响应之间的时间。	换成有线手柄后，按下跳跃键时的{}明显缩短了。	zh
 speed up the video	increase the playback speed of the video	Playback speed controls how quickly a recording plays.	You can {} to watch the entire lecture in half an hour.	en
 die Zeit bis zur Antwort des Servers	die Antwortzeit des Servers	Die Antwortzeit des Servers gibt an, wie lange es dauert, bis der Server auf eine Anfrage reagiert.	Nach dem Update sank {} auf 80 Millisekunden.	de
-der Abstand zwischen den Textzeilen	der Zeilenabstand	Der Zeilenabstand bestimmt, wie weit die Textzeilen voneinander entfernt sind.	Im gedruckten Handbuch ist {} zu klein.	de
+der Abstand zwischen den Textzeilen	der Zeilenabstand	Der Zeilenabstand bestimmt, wie weit die Textzeilen voneinander entfernt sind.	Im gedruckten Handbuch ist {} zu klein.	de	spacing
 eine Kopie der Daten für den Notfall	eine Sicherungskopie der Daten	Mit einer Sicherungskopie lassen sich verlorene oder beschädigte Daten wiederherstellen.	Vor der Umstellung erstellen wir {}.	de
 eine Liste der Themen für die Besprechung	eine Tagesordnung für die Besprechung	Eine Tagesordnung nennt die Themen, die bei einem Treffen besprochen werden sollen.	Bitte schick uns vorab {}.	de
 uma cópia dos arquivos para o caso de perda	uma cópia de segurança dos arquivos	Uma cópia de segurança permite recuperar arquivos perdidos ou danificados.	Antes de trocar o disco, fizemos {}.	pt
-o espaço entre as linhas do texto	o espaçamento entre linhas	O espaçamento entre linhas define a distância vertical entre as linhas de um texto.	Para facilitar a leitura, aumentamos {} no relatório.	pt
+o espaço entre as linhas do texto	o espaçamento entre linhas	O espaçamento entre linhas define a distância vertical entre as linhas de um texto.	Para facilitar a leitura, aumentamos {} no relatório.	pt	spacing
 a lista de assuntos da reunião	a pauta da reunião	A pauta da reunião indica quais assuntos serão discutidos pelos participantes.	Enviei {} à equipe para que todos pudessem se preparar.	pt
 文字と文字の間の広さ	字間	字間とは、隣り合う文字の間隔のことです。	見出しを読みやすくするために、{}を少し広げました。	ja
 会議で話し合う項目の一覧	会議の議題一覧	議題一覧とは、会議で取り上げるテーマをまとめたものです。	事前に資料を準備できるよう、{}を参加者に送りました。	ja

@@ -8,6 +8,7 @@ pub(super) struct Starter {
     pub(super) entry: Term,
     pub(super) template: &'static str,
     language: &'static str,
+    pub(super) diagram: Option<&'static str>,
 }
 
 impl Starter {
@@ -29,6 +30,7 @@ static STARTER: LazyLock<Vec<Starter>> = LazyLock::new(|| {
                 },
                 template: fields.next().unwrap(),
                 language: fields.next().unwrap(),
+                diagram: fields.next(),
             }
         })
         .collect()

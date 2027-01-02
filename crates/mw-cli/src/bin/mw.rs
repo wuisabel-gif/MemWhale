@@ -515,6 +515,7 @@ fn print_help() {
          mw health [--json]       review aging, duplicate and conflicting memories\n\
          mw onboard [--json]      detect agent clients and suggest setup commands\n\
          mw prompt [--examples] [--learn] <text... | ->  polish text and save terms for practice\n\
+         mw prompt --explain-to FILE <topic>  save a PNG, MP4 or PowerPoint explanation\n\
          mw prompt --lookup <query> | --practice [query]  look up or practice vocabulary locally\n\
          mw preview [tool [JSON]]  inspect an MCP read response locally (default get_context)\n\
          mw timeline --project X [--after DATE] [--before DATE] [--type TYPE] [--limit N]  read-only project event timeline\n\
