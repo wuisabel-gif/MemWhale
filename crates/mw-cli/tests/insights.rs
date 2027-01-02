@@ -1332,6 +1332,49 @@ fn prompt_examples_lookup_and_language_practice_are_read_only() {
 }
 
 #[test]
+fn prompt_export_rejects_unsafe_or_unknown_requests_before_rendering() {
+    let store = Store::new("prompt-export");
+    let original = store.0.join("keep.png");
+    std::fs::write(&original, b"keep this").unwrap();
+    for (args, message) in [
+        (
+            &["--explain-to", "keep.png", "wireframe"][..],
+            "already exists",
+        ),
+        (&["--explain-to", "new.pdf", "wireframe"], ".pptx"),
+        (
+            &["--explain-to", "new.png", "--memory", "wireframe"],
+            "--memory",
+        ),
+        (
+            &["--learn", "--explain-to", "new.png", "wireframe"],
+            "--learn",
+        ),
+        (&["--explain-to", "new.png", "absent term"], "--model"),
+        (
+            &["--explain-to", "new.png", "--model", "remote:cloud", "why?"],
+            "local Ollama",
+        ),
+    ] {
+        let out = store
+            .cmd(env!("CARGO_BIN_EXE_mw"))
+            .current_dir(&store.0)
+            .arg("prompt")
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success(), "{args:?}");
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(message),
+            "{out:?}"
+        );
+        assert!(out.stdout.is_empty());
+        assert_eq!(std::fs::read(&original).unwrap(), b"keep this");
+        assert_eq!(std::fs::read_dir(&store.0).unwrap().count(), 1);
+    }
+}
+
+#[test]
 fn prompt_learn_only_saves_selected_terms_and_preserves_personal_choices() {
     let store = Store::new("prompt-learn");
     let question = "A rough drawing of the page layout and a view from above for Project Pine.";

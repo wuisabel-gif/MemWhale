@@ -164,6 +164,7 @@ _mw() {
         return
       fi
       _arguments \
+        '--explain-to[save a PNG, MP4 or PowerPoint explanation]:file:_files' \
         '--explain[explain vocabulary changes]' \
         '--examples[show a sentence for each known term]' \
         '--learn[choose terms to save after rewriting]' \

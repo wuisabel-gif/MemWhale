@@ -12,8 +12,12 @@ Try `mw prompt --examples` to polish a draft and see new terms in context. Choos
 ```sh
 mw prompt --examples "I need a rough drawing of the page layout."
 mw prompt --lookup wireframe
+mw prompt --explain-to layout.png wireframe
 mw prompt --practice --language es
 ```
+
+Use `--explain-to` to choose a picture (`.png`), silent video (`.mp4`) or
+editable PowerPoint deck (`.pptx`). See the [optional Python and FFmpeg setup](https://github.com/wuisabel-gif/MemWhale/blob/main/docs/reference/cli.md#choose-how-to-see-an-explanation).
 
 The offline editor includes 93 phrases in seven languages. Use `--model NAME`
 to send the input to an installed local Ollama model. The optional `--memory`

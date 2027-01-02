@@ -37,7 +37,9 @@ assert_prompt "" "--explain" "--" "--shell" "p"
 
 # Before `--`, normal flag and language completions keep working.
 assert_prompt "--memory" "--me"
-assert_prompt "--examples,--explain" "--ex"
-assert_prompt "--explain" "--exp"
+assert_prompt "--examples,--explain,--explain-to" "--ex"
+assert_prompt "--explain,--explain-to" "--exp"
+assert_prompt "--explain-to" "--explain-"
+assert_prompt "" "--explain-to" "--ex"
 assert_prompt "ja" "--practice" "--language" "j"
 assert_prompt "de,en,es,fr,ja,pt,zh" "--lookup" "--language" ""
