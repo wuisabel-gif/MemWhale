@@ -2580,7 +2580,7 @@ fn hook_block(shell: &str, hook_path: &str) -> String {
 fn strip_hook_block(rc: &str) -> String {
     let mut out = String::with_capacity(rc.len());
     let mut skipping = false;
-    for line in rc.lines() {
+    for line in rc.split_inclusive('\n') {
         if line.trim() == HOOK_BEGIN {
             skipping = true;
             continue;
@@ -2592,7 +2592,6 @@ fn strip_hook_block(rc: &str) -> String {
             continue;
         }
         out.push_str(line);
-        out.push('\n');
     }
     out
 }
@@ -2682,22 +2681,22 @@ enum RcEncoding {
 
 const UTF16LE_BOM: [u8; 2] = [0xFF, 0xFE];
 
-/// The text of a startup file from its bytes, or `None` when it is neither
-/// UTF-8 nor UTF-16 LE with a byte order mark.
 fn decode_rc(bytes: &[u8]) -> Option<(String, RcEncoding)> {
-    if let Some(body) = bytes.strip_prefix(&UTF16LE_BOM) {
+    let (text, encoding) = if let Some(body) = bytes.strip_prefix(&UTF16LE_BOM) {
         let (pairs, rest) = body.as_chunks::<2>();
         if !rest.is_empty() {
             return None;
         }
         let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
-        return String::from_utf16(&units)
-            .ok()
-            .map(|text| (text, RcEncoding::Utf16Le));
-    }
-    std::str::from_utf8(bytes)
-        .ok()
-        .map(|text| (text.to_owned(), RcEncoding::Utf8))
+        (String::from_utf16(&units).ok()?, RcEncoding::Utf16Le)
+    } else {
+        (
+            std::str::from_utf8(bytes).ok()?.to_owned(),
+            RcEncoding::Utf8,
+        )
+    };
+    // UTF-32 LE shares the UTF-16 LE prefix, and BOM-less UTF-16 can look like UTF-8.
+    (!text.contains('\0')).then_some((text, encoding))
 }
 
 fn encode_rc(text: &str, encoding: RcEncoding) -> Vec<u8> {
@@ -2717,7 +2716,7 @@ fn read_rc(rc_path: &Path) -> Result<(String, RcEncoding), String> {
     match fs::read(rc_path) {
         Ok(bytes) => decode_rc(&bytes).ok_or_else(|| {
             format!(
-                "{} is not UTF-8 or UTF-16 text, so mw left it unchanged; save it as UTF-8 and run this again",
+                "{} contains NULs or uses an unsupported encoding, so mw left it unchanged. Save it as UTF-8 or UTF-16 LE with a BOM and try again.",
                 rc_path.display()
             )
         }),
@@ -2751,8 +2750,7 @@ fn wire_hook_block(rc_path: &Path, shell: &str, hook_str: &str) -> Result<(), St
 }
 
 /// Remove the managed block from `rc_path` and nothing else. Returns whether
-/// there was one; a missing file stays missing. A file that isn't text can't
-/// hold the block, as `wire_hook_block` never writes into one.
+/// there was one. Missing or unreadable files are left alone.
 fn unwire_hook_block(rc_path: &Path) -> Result<bool, String> {
     let Ok((existing, encoding)) = read_rc(rc_path) else {
         return Ok(false);
