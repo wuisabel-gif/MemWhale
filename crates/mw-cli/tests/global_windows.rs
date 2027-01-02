@@ -28,12 +28,16 @@ fn install_fake_pwsh(home: &Path) {
 }
 
 fn mw_global(home: &Path, sub: &str) -> Output {
+    mw_global_with_data(home, sub, &home.join("data"))
+}
+
+fn mw_global_with_data(home: &Path, sub: &str, data: &Path) -> Output {
     let out = Command::new(env!("CARGO_BIN_EXE_mw"))
         .args(["global", sub])
-        .current_dir(home.join("work"))
+        .current_dir(home)
         .env("HOME", home)
         .env("PATH", home.join("path"))
-        .env("MEMORYWHALE_DATA_DIR", home.join("data"))
+        .env("MEMORYWHALE_DATA_DIR", data)
         .env_remove("SHELL")
         .output()
         .unwrap();
@@ -61,24 +65,24 @@ fn hook_script(home: &Path) -> PathBuf {
     home.join("data").join("memorywhale.ps1")
 }
 
-fn expected_block(home: &Path) -> String {
+fn expected_block() -> String {
     format!(
         "{BEGIN}\n\
          # Managed by `mw hooks` — edit above/below, not inside.\n\
          if (Test-Path \"{h}\") {{ . \"{h}\" }}\n\
          # <<< memorywhale shell hooks <<<\n",
-        h = hook_script(home).display()
+        h = r"data\memorywhale.ps1"
     )
 }
 
 #[test]
 fn on_wires_windows_powershell_only_without_pwsh() {
     let home = sandbox("on-no-pwsh");
-    let out = stdout(&mw_global(&home, "on"));
+    let out = stdout(&mw_global_with_data(&home, "on", Path::new("data")));
 
     let profile = fs::read_to_string(windows_powershell_profile(&home)).unwrap();
     assert!(
-        profile.contains(&expected_block(&home)),
+        profile.contains(&expected_block()),
         "Windows PowerShell profile missing the managed block:\n{profile}"
     );
     assert!(hook_script(&home).exists(), "hook script not written");
@@ -96,7 +100,7 @@ fn on_wires_windows_powershell_only_without_pwsh() {
 fn on_also_wires_powershell7_when_pwsh_is_on_path() {
     let home = sandbox("on-pwsh");
     install_fake_pwsh(&home);
-    mw_global(&home, "on");
+    mw_global_with_data(&home, "on", Path::new("data"));
 
     for profile in [
         windows_powershell_profile(&home),
@@ -104,7 +108,7 @@ fn on_also_wires_powershell7_when_pwsh_is_on_path() {
     ] {
         let text = fs::read_to_string(&profile).unwrap();
         assert!(
-            text.contains(&expected_block(&home)),
+            text.contains(&expected_block()),
             "{} missing the managed block:\n{text}",
             profile.display()
         );
@@ -287,33 +291,22 @@ fn global_and_hooks_share_the_block() {
 /// hook path in the profile must still name the real file there.
 #[test]
 fn windows_powershell_loads_the_hook_from_a_non_ascii_folder() {
-    let home = sandbox("non-ascii");
+    let home = sandbox("O'Brien");
     let data = home.join("donn\u{e9}es Jos\u{e9}");
-    let out = Command::new(env!("CARGO_BIN_EXE_mw"))
-        .args(["global", "on"])
-        .current_dir(home.join("work"))
-        .env("HOME", &home)
-        .env("PATH", home.join("path"))
-        .env("MEMORYWHALE_DATA_DIR", &data)
-        .env_remove("SHELL")
-        .output()
-        .unwrap();
-    assert!(out.status.success(), "mw global on failed: {out:?}");
+    mw_global_with_data(&home, "on", &data);
     assert!(data.join("memorywhale.ps1").is_file());
 
-    let profile = windows_powershell_profile(&home);
-    let check = format!(
-        ". '{}'; if ($global:__MW_HOOK_LOADED) {{ 'hook loaded' }} else {{ 'hook not loaded' }}",
-        profile.display()
-    );
     let ps = Command::new("powershell")
-        .args(["-NoProfile", "-NonInteractive", "-Command", &check])
+        .args([
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            "$ErrorActionPreference = 'Stop'; . $env:MW_TEST_PROFILE; if ($global:__MW_HOOK_LOADED) { 'hook loaded' }",
+        ])
+        .env("MW_TEST_PROFILE", windows_powershell_profile(&home))
         .env("MW_HOOK_OFF", "1")
         .output()
         .unwrap();
-    let said = String::from_utf8_lossy(&ps.stdout);
-    assert!(
-        said.contains("hook loaded") && !said.contains("not"),
-        "{said}\n{ps:?}"
-    );
+    assert!(ps.status.success(), "{ps:?}");
+    assert_eq!(stdout(&ps).trim(), "hook loaded", "{ps:?}");
 }
