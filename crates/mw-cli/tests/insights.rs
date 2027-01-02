@@ -1332,6 +1332,29 @@ fn prompt_examples_lookup_and_language_practice_are_read_only() {
 }
 
 #[test]
+fn prompt_rewrite_keeps_a_timecode_filename_and_quoted_title() {
+    let store = Store::new("prompt-video-note");
+    let (draft, notes) = prompt_input(
+        &store,
+        &[
+            "--examples",
+            "Use a shot from really close up at 00:01:02.500 in scene-03.mov. \
+             Keep the title \"a shot from really close up\".",
+        ],
+        "",
+    );
+    assert_eq!(
+        draft,
+        "Use a close-up at 00:01:02.500 in scene-03.mov. \
+         Keep the title \"a shot from really close up\".\n"
+    );
+    let replacement = "a shot from really close up → a close-up";
+    assert_eq!(notes.matches(replacement).count(), 1, "{notes}");
+    assert!(notes.contains("Cut to a close-up of the clock"), "{notes}");
+    assert!(!store.0.join("data").exists());
+}
+
+#[test]
 fn prompt_learn_only_saves_selected_terms_and_preserves_personal_choices() {
     let store = Store::new("prompt-learn");
     let question = "A rough drawing of the page layout and a view from above for Project Pine.";
