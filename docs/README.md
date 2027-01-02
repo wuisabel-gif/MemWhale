@@ -14,6 +14,7 @@ The repository documentation is organized by the question a reader is asking.
 
 - [Getting started](guides/getting-started.md)
 - [Capture terminal work](guides/terminal-capture.md)
+- [Teach the prompt editor a video term](guides/video-vocabulary.md)
 - [See it in the desktop app](guides/desktop.md)
 - [Debug with previous evidence](guides/debugging.md)
 - [Connect a coding agent](guides/agent-memory.md)
