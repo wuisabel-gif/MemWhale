@@ -179,11 +179,12 @@ fn mw_hooks_pwsh(home: &Path, sub: &str) -> std::process::Output {
 fn mw_hooks_shell(home: &Path, sub: &str, shell: &str) -> std::process::Output {
     Command::new(env!("CARGO_BIN_EXE_mw"))
         .args(["hooks", sub, shell])
+        .current_dir(home)
         .env("HOME", home)
         // $SHELL is bash here — proves the explicit `pwsh` arg is what selects
         // PowerShell, independent of $SHELL detection.
         .env("SHELL", "/bin/bash")
-        .env("MEMORYWHALE_DATA_DIR", home.join("data"))
+        .env("MEMORYWHALE_DATA_DIR", "data")
         .output()
         .unwrap()
 }
@@ -201,7 +202,7 @@ fn powershell_hook_block_install_is_idempotent() {
         home.join(".config").join("powershell")
     }
     .join("Microsoft.PowerShell_profile.ps1");
-    let hook = home.join("data").join("memorywhale.ps1");
+    let hook = Path::new("data").join("memorywhale.ps1");
     let expected_block = format!(
         "# >>> memorywhale shell hooks >>>\n\
          # Managed by `mw hooks` — edit above/below, not inside.\n\
@@ -217,7 +218,7 @@ fn powershell_hook_block_install_is_idempotent() {
         "profile missing exact managed block.\n--- got ---\n{after_install}\n--- want ---\n{expected_block}"
     );
     // The dot-sourced hook script itself was generated.
-    assert!(hook.exists(), "hook script not written");
+    assert!(home.join(&hook).exists(), "hook script not written");
 
     // Idempotent: installing twice must not duplicate the block.
     assert!(mw_hooks_pwsh(&home, "install").status.success());
@@ -237,7 +238,10 @@ fn powershell_hook_block_install_is_idempotent() {
         !after_uninstall.contains("memorywhale shell hooks"),
         "block not removed: {after_uninstall}"
     );
-    assert!(!hook.exists(), "hook script left behind after uninstall");
+    assert!(
+        !home.join(&hook).exists(),
+        "hook script left behind after uninstall"
+    );
 }
 
 /// The PowerShell 7 profile in a sandbox HOME.
