@@ -34,6 +34,8 @@ a shot from really close up	a close-up	A close-up fills the frame with a subject
 slowly make the music quieter	fade the music down	A fade gradually changes the volume over time.	When the host starts speaking, {} over four seconds.	en
 slowly make the music louder	fade the music up	A fade gradually changes the volume over time.	As the closing credits roll, {} until it reaches full volume.	en
 the difference between the loudest and quietest sounds	the dynamic range	Dynamic range is the span from the quietest sound to the loudest.	We reduced {} so listeners could hear the whispers without the thunder getting too loud.	en
+the background sound of the room when nobody is speaking	the room tone	Room tone is the quiet sound a space makes when nobody is speaking.	Record thirty seconds of {} before the guests leave so the editor can fill gaps between answers.	en
+a smooth fade from one audio clip into another	a crossfade	In a crossfade, the first clip gets quieter while the next clip gets louder, so the two overlap.	Put {} between the interview and the closing music so neither one starts or stops abruptly.	en
 music that repeats without a gap	a seamless music loop	A seamless loop restarts without an audible break.	The title screen needs {} because players may leave it open for hours.	en
 a bug that comes and goes	an intermittent bug	An intermittent bug occurs on some attempts but not others.	We found {} that saves a blank draft about once every twenty attempts.	en
 a bug that happens every now and then	an intermittent bug	An intermittent bug occurs on some attempts but not others.	A tester reported {} that empties the cart before payment.	en
