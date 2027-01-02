@@ -1,8 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { StrictMode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockCall } from "./mock";
 import App from "./App";
+import { RunDrawer } from "./components/RunDrawer";
 import { RecallPage } from "./pages/Recall";
 import { goTo, noRuns, overview, respond } from "./test/helpers";
 import { invoke } from "./test/tauri";
@@ -334,16 +336,19 @@ describe("Search page", () => {
 });
 
 describe("Run details drawer", () => {
-  it("loads the command's output and what ran next, then closes on Escape", async () => {
+  it("loads the command's output and what ran next, then restores keyboard focus on Escape", async () => {
     const user = userEvent.setup();
     respond({ overview, recall_history: [], list_runs: noRuns, search: [commandHit], run_detail: runDetail });
 
     render(<App />);
     goTo("Search");
     await user.type(searchField(), "linker");
-    fireEvent.click(await screen.findByRole("button", { name: /Open the command/ }));
+    const opener = await screen.findByRole("button", { name: /Open the command/ });
+    opener.focus();
+    await user.keyboard("{Enter}");
 
     const dialog = await screen.findByRole("dialog", { name: "Command run" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
     expect(invoke).toHaveBeenCalledWith("run_detail", { id: 412 });
     expect(within(dialog).getByText("Command #412")).toBeTruthy();
     expect(within(dialog).getByText("cargo build --release")).toBeTruthy();
@@ -355,8 +360,82 @@ describe("Run details drawer", () => {
     expect(within(dialog).getByText("What ran next here")).toBeTruthy();
     expect(within(dialog).getByText("git status --short")).toBeTruthy();
 
-    fireEvent.keyDown(window, { key: "Escape" });
+    await user.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("restores the original opener via Close after opening a related run in StrictMode", async () => {
+    const user = userEvent.setup();
+    invoke.mockImplementation(async (command: string, args?: { id?: number }) => {
+      if (command === "overview") return overview;
+      if (command === "recall_history" || command === "list_runs") return [];
+      if (command === "search") return [commandHit];
+      if (command === "run_detail" && args?.id === failedRun.id) return runDetail;
+      if (command === "run_detail" && args?.id === nextRun.id) {
+        return { run: nextRun, stdout: "Done", stderr: "", next: [] };
+      }
+      throw new Error(`unexpected Tauri command: ${command}`);
+    });
+
+    render(<StrictMode><App /></StrictMode>);
+    goTo("Search");
+    await user.type(searchField(), "linker");
+    const opener = await screen.findByRole("button", { name: /Open the command/ });
+    opener.focus();
+    await user.keyboard("{Enter}");
+
+    const dialog = screen.getByRole("dialog", { name: "Command run" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
+    const related = await within(dialog).findByRole("button", { name: /git status --short/ });
+    related.focus();
+    await user.keyboard("{Enter}");
+    expect(await within(dialog).findByText("Command #413")).toBeTruthy();
+    expect(await within(dialog).findByText("Done")).toBeTruthy();
+    expect(invoke).toHaveBeenCalledWith("run_detail", { id: 413 });
+
+    await user.click(within(dialog).getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("does not steal focus on rerender and listens to the latest close callback", async () => {
+    const user = userEvent.setup();
+    respond({ run_detail: runDetail });
+    render(<button type="button">Open run</button>);
+    const opener = screen.getByRole("button", { name: "Open run" });
+    opener.focus();
+    const onOpen = vi.fn();
+    const onClose = vi.fn();
+    const nextClose = vi.fn();
+    const { rerender, unmount } = render(<RunDrawer id={412} onOpen={onOpen} onClose={onClose} />);
+    const dialog = screen.getByRole("dialog", { name: "Command run" });
+    const related = await within(dialog).findByRole("button", { name: /git status --short/ });
+    related.focus();
+    rerender(<RunDrawer id={412} onOpen={onOpen} onClose={nextClose} />);
+    expect(document.activeElement).toBe(related);
+    await user.keyboard("{Escape}");
+    expect(onClose).not.toHaveBeenCalled();
+    expect(nextClose).toHaveBeenCalledTimes(1);
+    unmount();
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("does not try to restore a removed opener", async () => {
+    respond({ run_detail: runDetail });
+    const { unmount: removeOpener } = render(<button type="button">Open run</button>);
+    const opener = screen.getByRole("button", { name: "Open run" });
+    opener.focus();
+    const { unmount } = render(<RunDrawer id={412} onOpen={vi.fn()} onClose={vi.fn()} />);
+    const dialog = screen.getByRole("dialog", { name: "Command run" });
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Close" }));
+    await within(dialog).findByText("cargo build --release");
+    removeOpener();
+    const restore = vi.spyOn(opener, "focus");
+    expect(opener.isConnected).toBe(false);
+    unmount();
+    expect(restore).not.toHaveBeenCalled();
+    restore.mockRestore();
   });
 });
 
