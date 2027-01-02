@@ -16,6 +16,8 @@ items that enemies drop	loot drops	Loot drops are rewards left by defeated enemi
 stuff that enemies drop	loot drops	Loot drops are rewards left by defeated enemies.	Players can collect {} from defeated enemies before leaving the arena.	en
 a place where the game saves your progress	a save point	A save point is a location where you can record your progress and resume later.	Place {} outside the tower so players can retry the climb.	en
 how hard the game gets over time	the difficulty curve	A difficulty curve describes how the challenge changes as a player progresses.	We adjusted {} after half the testers got stuck on the second level.	en
+the wait before an ability can be used again	the ability cooldown	An ability cooldown is the time that must pass before a player can use the same ability again.	Increase {} on the shield so players can't block every attack in a row.	en
+the time a player waits to reappear after dying	the respawn delay	A respawn delay is the time between a player's defeat and their return to the game.	Shorten {} in the boss fight so a defeated player can rejoin their team sooner.	en
 a small map in the corner of the screen	a minimap	A minimap is a small map displayed alongside the main view.	Put {} in the upper right corner so players can find the nearest bridge.	en
 background that's out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	A portrait with a {} keeps the viewer's attention on the speaker.	en
 background that’s out of focus	defocused background	A defocused background softens details behind the subject to draw attention to it.	We shot the ring against a {} to soften the lights behind it.	en
