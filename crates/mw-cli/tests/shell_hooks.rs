@@ -275,15 +275,12 @@ fn powershell_hook_keeps_a_utf16_profile() {
     let home = sandbox("pwsh-utf16");
     let profile = pwsh_profile(&home);
     fs::create_dir_all(profile.parent().unwrap()).unwrap();
-    let own = "Set-Alias ll Get-ChildItem\r\nImport-Module posh-git\r\n";
+    let own = "# café 🐋\r\nSet-Alias ll Get-ChildItem\r\nImport-Module posh-git\r\n";
     fs::write(&profile, utf16le(own)).unwrap();
 
     assert!(mw_hooks_pwsh(&home, "install").status.success());
     let installed = from_utf16le(&fs::read(&profile).unwrap());
-    assert!(
-        installed.starts_with("Set-Alias ll Get-ChildItem") && installed.contains("posh-git"),
-        "profile lost its lines: {installed}"
-    );
+    assert!(installed.starts_with(own), "profile changed: {installed}");
     assert!(
         installed.contains("# >>> memorywhale shell hooks >>>"),
         "{installed}"
@@ -293,29 +290,45 @@ fn powershell_hook_keeps_a_utf16_profile() {
     assert!(status.contains("powershell hook: installed"), "{status}");
 
     assert!(mw_hooks_pwsh(&home, "uninstall").status.success());
-    let removed = from_utf16le(&fs::read(&profile).unwrap());
-    assert!(!removed.contains("memorywhale shell hooks"), "{removed}");
-    assert!(removed.contains("Import-Module posh-git"), "{removed}");
+    assert_eq!(fs::read(&profile).unwrap(), utf16le(own));
 }
 
-/// A profile that is neither UTF-8 nor UTF-16 (here Windows-1252, as older
-/// Notepad saved it) is left byte for byte as it was, and install says why.
 #[test]
-fn hook_install_leaves_a_profile_it_cannot_read_unchanged() {
-    let home = sandbox("pwsh-ansi");
+fn uninstall_leaves_an_unwired_utf16_profile_unchanged() {
+    let home = sandbox("pwsh-unwired");
     let profile = pwsh_profile(&home);
     fs::create_dir_all(profile.parent().unwrap()).unwrap();
-    let own = b"# caf\xe9\r\nSet-Alias ll Get-ChildItem\r\n";
-    fs::write(&profile, own).unwrap();
-
-    let out = mw_hooks_pwsh(&home, "install");
-    assert!(!out.status.success(), "{out:?}");
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(stderr.contains("left it unchanged"), "{stderr}");
-    assert_eq!(fs::read(&profile).unwrap(), own);
+    let own = utf16le("Set-Alias ll Get-ChildItem\r\nImport-Module posh-git");
+    fs::write(&profile, &own).unwrap();
 
     assert!(mw_hooks_pwsh(&home, "uninstall").status.success());
     assert_eq!(fs::read(&profile).unwrap(), own);
+}
+
+#[test]
+fn hook_install_leaves_a_profile_it_cannot_read_unchanged() {
+    let home = sandbox("pwsh-unsupported");
+    let profile = pwsh_profile(&home);
+    fs::create_dir_all(profile.parent().unwrap()).unwrap();
+    let profiles: &[(&str, &[u8])] = &[
+        (
+            "Windows-1252",
+            b"# caf\xe9\r\nSet-Alias ll Get-ChildItem\r\n",
+        ),
+        ("UTF-32 LE", b"\xff\xfe\0\0#\0\0\0x\0\0\0"),
+        ("UTF-16 LE without BOM", b"#\0x\0"),
+    ];
+    for &(encoding, own) in profiles {
+        fs::write(&profile, own).unwrap();
+        let out = mw_hooks_pwsh(&home, "install");
+        assert!(!out.status.success(), "{encoding}: {out:?}");
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(stderr.contains("left it unchanged"), "{encoding}: {stderr}");
+        assert_eq!(fs::read(&profile).unwrap(), own);
+
+        assert!(mw_hooks_pwsh(&home, "uninstall").status.success());
+        assert_eq!(fs::read(&profile).unwrap(), own);
+    }
 }
 
 /// `powershell` is Windows PowerShell 5.1, which reads its own profile folder.
