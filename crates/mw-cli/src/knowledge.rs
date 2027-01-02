@@ -595,12 +595,23 @@ const PACK_END: &str = "<!-- memorywhale:knowledge:end -->";
 
 /// `document` with `pack` in place of the block a previous pack left, or
 /// appended when there is none. Only the text between the generated markers
-/// is ever replaced; what the person wrote around it is kept as it is.
-///
-/// A start marker with no end marker after it is an error: appending a new
-/// block would leave two start markers, and the next export would replace
-/// everything between them, the person's own text included.
-pub fn pack_into(document: &str, pack: &str) -> Result<String, String> {
+/// is ever replaced. Returns the original document when it cannot be edited
+/// safely. Use [`try_pack_into`] to report the reason before writing a file.
+pub fn pack_into(document: &str, pack: &str) -> String {
+    try_pack_into(document, pack).unwrap_or_else(|_| document.to_owned())
+}
+
+/// Like [`pack_into`], but rejects NUL bytes and malformed knowledge markers.
+pub fn try_pack_into(document: &str, pack: &str) -> Result<String, String> {
+    if document.contains('\0') {
+        return Err("it contains NUL bytes. Save it as UTF-8 without NULs and try again.".into());
+    }
+    if document.matches(PACK_START).count() > 1
+        || document.matches(PACK_END).count() > 1
+        || (document.contains(PACK_END) && !document.contains(PACK_START))
+    {
+        return Err("ambiguous knowledge markers, expected one matching pair".into());
+    }
     if crate::generated_block::unclosed(document, PACK_START, PACK_END) {
         return Err(format!(
             "it has a knowledge start marker with no end marker after it; \
@@ -3218,14 +3229,14 @@ mod tests {
     fn a_pack_replaces_only_its_own_block_in_a_file() {
         let first = "<!-- memorywhale:knowledge:start (generated) -->\n- one\n<!-- memorywhale:knowledge:end -->\n";
         let second = "<!-- memorywhale:knowledge:start (generated) -->\n- two\n<!-- memorywhale:knowledge:end -->\n";
-        assert_eq!(pack_into("", first).unwrap(), first);
+        assert_eq!(pack_into("", first), first);
         let mine = "# My rules\n\nUse tabs.\n";
-        let written = pack_into(mine, first).unwrap();
+        let written = pack_into(mine, first);
         assert_eq!(written, format!("# My rules\n\nUse tabs.\n\n{first}"));
         // Written again with new content, and with my own text after it.
         let edited = format!("{written}\nMore of my rules.\n");
         assert_eq!(
-            pack_into(&edited, second).unwrap(),
+            pack_into(&edited, second),
             format!("# My rules\n\nUse tabs.\n\n{second}\nMore of my rules.\n")
         );
     }
@@ -3236,7 +3247,8 @@ mod tests {
         // The end marker was deleted by hand, and my notes follow the start.
         let broken =
             "# My rules\n\n<!-- memorywhale:knowledge:start (generated) -->\n- old\n\nMy notes.\n";
-        let why = pack_into(broken, pack).unwrap_err();
+        assert_eq!(pack_into(broken, pack), broken);
+        let why = try_pack_into(broken, pack).unwrap_err();
         assert!(why.contains("no end marker"), "{why}");
     }
 
