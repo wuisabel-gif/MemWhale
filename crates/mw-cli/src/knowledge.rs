@@ -596,8 +596,20 @@ const PACK_END: &str = "<!-- memorywhale:knowledge:end -->";
 /// `document` with `pack` in place of the block a previous pack left, or
 /// appended when there is none. Only the text between the generated markers
 /// is ever replaced; what the person wrote around it is kept as it is.
-pub fn pack_into(document: &str, pack: &str) -> String {
-    crate::generated_block::write_into(document, pack, PACK_START, PACK_END)
+///
+/// A start marker with no end marker after it is an error: appending a new
+/// block would leave two start markers, and the next export would replace
+/// everything between them, the person's own text included.
+pub fn pack_into(document: &str, pack: &str) -> Result<String, String> {
+    if crate::generated_block::unclosed(document, PACK_START, PACK_END) {
+        return Err(format!(
+            "it has a knowledge start marker with no end marker after it; \
+             remove that line, or put back the line `{PACK_END}`"
+        ));
+    }
+    Ok(crate::generated_block::write_into(
+        document, pack, PACK_START, PACK_END,
+    ))
 }
 
 /// The statements in `text` worth proposing, each with its kind. Rules only:
@@ -3206,16 +3218,26 @@ mod tests {
     fn a_pack_replaces_only_its_own_block_in_a_file() {
         let first = "<!-- memorywhale:knowledge:start (generated) -->\n- one\n<!-- memorywhale:knowledge:end -->\n";
         let second = "<!-- memorywhale:knowledge:start (generated) -->\n- two\n<!-- memorywhale:knowledge:end -->\n";
-        assert_eq!(pack_into("", first), first);
+        assert_eq!(pack_into("", first).unwrap(), first);
         let mine = "# My rules\n\nUse tabs.\n";
-        let written = pack_into(mine, first);
+        let written = pack_into(mine, first).unwrap();
         assert_eq!(written, format!("# My rules\n\nUse tabs.\n\n{first}"));
         // Written again with new content, and with my own text after it.
         let edited = format!("{written}\nMore of my rules.\n");
         assert_eq!(
-            pack_into(&edited, second),
+            pack_into(&edited, second).unwrap(),
             format!("# My rules\n\nUse tabs.\n\n{second}\nMore of my rules.\n")
         );
+    }
+
+    #[test]
+    fn a_pack_is_not_written_after_a_start_marker_with_no_end() {
+        let pack = "<!-- memorywhale:knowledge:start (generated) -->\n- one\n<!-- memorywhale:knowledge:end -->\n";
+        // The end marker was deleted by hand, and my notes follow the start.
+        let broken =
+            "# My rules\n\n<!-- memorywhale:knowledge:start (generated) -->\n- old\n\nMy notes.\n";
+        let why = pack_into(broken, pack).unwrap_err();
+        assert!(why.contains("no end marker"), "{why}");
     }
 
     #[test]
