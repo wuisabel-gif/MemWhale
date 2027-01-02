@@ -301,9 +301,9 @@ fn windows_powershell_loads_the_hook_from_a_non_ascii_folder() {
             "-NoProfile",
             "-NonInteractive",
             "-Command",
-            "$ErrorActionPreference = 'Stop'; . $env:MW_TEST_PROFILE; if ($global:__MW_HOOK_LOADED) { 'hook loaded' }",
+            "$ErrorActionPreference = 'Stop'; . $env:PROFILE_UNDER_TEST; if ($global:__MW_HOOK_LOADED) { 'hook loaded' }",
         ])
-        .env("MW_TEST_PROFILE", windows_powershell_profile(&home))
+        .env("PROFILE_UNDER_TEST", windows_powershell_profile(&home))
         .env("MW_HOOK_OFF", "1")
         .output()
         .unwrap();
