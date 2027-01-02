@@ -240,6 +240,84 @@ fn powershell_hook_block_install_is_idempotent() {
     assert!(!hook.exists(), "hook script left behind after uninstall");
 }
 
+/// The PowerShell 7 profile in a sandbox HOME.
+fn pwsh_profile(home: &Path) -> PathBuf {
+    if cfg!(windows) {
+        home.join("Documents").join("PowerShell")
+    } else {
+        home.join(".config").join("powershell")
+    }
+    .join("Microsoft.PowerShell_profile.ps1")
+}
+
+fn utf16le(text: &str) -> Vec<u8> {
+    [0xFF, 0xFE]
+        .into_iter()
+        .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+        .collect()
+}
+
+fn from_utf16le(bytes: &[u8]) -> String {
+    let body = bytes
+        .strip_prefix(&[0xFF, 0xFE])
+        .expect("profile lost its UTF-16 byte order mark");
+    let (pairs, rest) = body.as_chunks::<2>();
+    assert!(rest.is_empty(), "odd number of UTF-16 bytes");
+    let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+    String::from_utf16(&units).unwrap()
+}
+
+/// Windows PowerShell 5.1 writes `>`, `>>` and `Out-File` in UTF-16 LE, so a
+/// profile made with `"..." >> $PROFILE` is in it. Installing the hook must
+/// keep what the profile already held, in the same encoding.
+#[test]
+fn powershell_hook_keeps_a_utf16_profile() {
+    let home = sandbox("pwsh-utf16");
+    let profile = pwsh_profile(&home);
+    fs::create_dir_all(profile.parent().unwrap()).unwrap();
+    let own = "Set-Alias ll Get-ChildItem\r\nImport-Module posh-git\r\n";
+    fs::write(&profile, utf16le(own)).unwrap();
+
+    assert!(mw_hooks_pwsh(&home, "install").status.success());
+    let installed = from_utf16le(&fs::read(&profile).unwrap());
+    assert!(
+        installed.starts_with("Set-Alias ll Get-ChildItem") && installed.contains("posh-git"),
+        "profile lost its lines: {installed}"
+    );
+    assert!(
+        installed.contains("# >>> memorywhale shell hooks >>>"),
+        "{installed}"
+    );
+    let status = mw_hooks_pwsh(&home, "status");
+    let status = String::from_utf8_lossy(&status.stdout);
+    assert!(status.contains("powershell hook: installed"), "{status}");
+
+    assert!(mw_hooks_pwsh(&home, "uninstall").status.success());
+    let removed = from_utf16le(&fs::read(&profile).unwrap());
+    assert!(!removed.contains("memorywhale shell hooks"), "{removed}");
+    assert!(removed.contains("Import-Module posh-git"), "{removed}");
+}
+
+/// A profile that is neither UTF-8 nor UTF-16 (here Windows-1252, as older
+/// Notepad saved it) is left byte for byte as it was, and install says why.
+#[test]
+fn hook_install_leaves_a_profile_it_cannot_read_unchanged() {
+    let home = sandbox("pwsh-ansi");
+    let profile = pwsh_profile(&home);
+    fs::create_dir_all(profile.parent().unwrap()).unwrap();
+    let own = b"# caf\xe9\r\nSet-Alias ll Get-ChildItem\r\n";
+    fs::write(&profile, own).unwrap();
+
+    let out = mw_hooks_pwsh(&home, "install");
+    assert!(!out.status.success(), "{out:?}");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("left it unchanged"), "{stderr}");
+    assert_eq!(fs::read(&profile).unwrap(), own);
+
+    assert!(mw_hooks_pwsh(&home, "uninstall").status.success());
+    assert_eq!(fs::read(&profile).unwrap(), own);
+}
+
 /// `powershell` is Windows PowerShell 5.1, which reads its own profile folder.
 #[cfg(windows)]
 #[test]

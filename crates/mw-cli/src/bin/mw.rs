@@ -2620,8 +2620,7 @@ fn hooks_cmd(args: &[String]) -> Result<(), String> {
 
 fn hooks_status(shell_arg: Option<&str>) -> Result<(), String> {
     let (shell, rc_path, hook_path, _) = hook_target(shell_arg)?;
-    let rc = fs::read_to_string(&rc_path).unwrap_or_default();
-    let wired = rc.lines().any(|line| line.trim() == HOOK_BEGIN);
+    let wired = rc_has_hook_block(&rc_path);
     let installed = wired && hook_path.is_file();
     println!(
         "{shell} hook: {}",
@@ -2672,31 +2671,97 @@ fn has_hook_block(rc: &str) -> bool {
     rc.lines().any(|line| line.trim() == HOOK_BEGIN)
 }
 
+/// How a startup file `mw` edits is stored, so writing it back keeps it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum RcEncoding {
+    Utf8,
+    /// UTF-16 LE with a byte order mark: what Windows PowerShell 5.1 writes
+    /// with `>`, `>>` and `Out-File`, so many PowerShell profiles are in it.
+    Utf16Le,
+}
+
+const UTF16LE_BOM: [u8; 2] = [0xFF, 0xFE];
+
+/// The text of a startup file from its bytes, or `None` when it is neither
+/// UTF-8 nor UTF-16 LE with a byte order mark.
+fn decode_rc(bytes: &[u8]) -> Option<(String, RcEncoding)> {
+    if let Some(body) = bytes.strip_prefix(&UTF16LE_BOM) {
+        let (pairs, rest) = body.as_chunks::<2>();
+        if !rest.is_empty() {
+            return None;
+        }
+        let units: Vec<u16> = pairs.iter().map(|pair| u16::from_le_bytes(*pair)).collect();
+        return String::from_utf16(&units)
+            .ok()
+            .map(|text| (text, RcEncoding::Utf16Le));
+    }
+    std::str::from_utf8(bytes)
+        .ok()
+        .map(|text| (text.to_owned(), RcEncoding::Utf8))
+}
+
+fn encode_rc(text: &str, encoding: RcEncoding) -> Vec<u8> {
+    match encoding {
+        RcEncoding::Utf8 => text.as_bytes().to_vec(),
+        RcEncoding::Utf16Le => UTF16LE_BOM
+            .into_iter()
+            .chain(text.encode_utf16().flat_map(u16::to_le_bytes))
+            .collect(),
+    }
+}
+
+/// Read a startup file `mw` is about to edit. A missing file is empty. A file
+/// that can't be read as text is an error, so it is never replaced by the
+/// managed block alone.
+fn read_rc(rc_path: &Path) -> Result<(String, RcEncoding), String> {
+    match fs::read(rc_path) {
+        Ok(bytes) => decode_rc(&bytes).ok_or_else(|| {
+            format!(
+                "{} is not UTF-8 or UTF-16 text, so mw left it unchanged; save it as UTF-8 and run this again",
+                rc_path.display()
+            )
+        }),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Ok((String::new(), RcEncoding::Utf8))
+        }
+        Err(e) => Err(format!("failed to read {}: {e}", rc_path.display())),
+    }
+}
+
+/// Whether the startup file at `rc_path` carries the managed hook block.
+fn rc_has_hook_block(rc_path: &Path) -> bool {
+    read_rc(rc_path).is_ok_and(|(text, _)| has_hook_block(&text))
+}
+
 /// Leave exactly one managed block in `rc_path`, replacing any earlier one.
 fn wire_hook_block(rc_path: &Path, shell: &str, hook_str: &str) -> Result<(), String> {
+    let (existing, encoding) = read_rc(rc_path)?;
     if let Some(parent) = rc_path.parent() {
         fs::create_dir_all(parent)
             .map_err(|e| format!("failed to create {}: {e}", parent.display()))?;
     }
-    let existing = fs::read_to_string(rc_path).unwrap_or_default();
     // Idempotent: strip any previous block first, then append exactly one.
     let mut updated = strip_hook_block(&existing);
     if !updated.is_empty() && !updated.ends_with('\n') {
         updated.push('\n');
     }
     updated.push_str(&hook_block(shell, hook_str));
-    fs::write(rc_path, updated).map_err(|e| format!("failed to update {}: {e}", rc_path.display()))
+    fs::write(rc_path, encode_rc(&updated, encoding))
+        .map_err(|e| format!("failed to update {}: {e}", rc_path.display()))
 }
 
 /// Remove the managed block from `rc_path` and nothing else. Returns whether
-/// there was one; a missing file stays missing.
+/// there was one; a missing file stays missing. A file that isn't text can't
+/// hold the block, as `wire_hook_block` never writes into one.
 fn unwire_hook_block(rc_path: &Path) -> Result<bool, String> {
-    let existing = fs::read_to_string(rc_path).unwrap_or_default();
+    let Ok((existing, encoding)) = read_rc(rc_path) else {
+        return Ok(false);
+    };
     let updated = strip_hook_block(&existing);
     if updated == existing {
         return Ok(false);
     }
-    fs::write(rc_path, updated)
+    fs::write(rc_path, encode_rc(&updated, encoding))
         .map_err(|e| format!("failed to update {}: {e}", rc_path.display()))?;
     Ok(true)
 }
@@ -2905,7 +2970,7 @@ fn pwsh_on_path() -> bool {
 }
 
 fn profile_wired(profile: &Path) -> bool {
-    fs::read_to_string(profile).is_ok_and(|text| has_hook_block(&text))
+    rc_has_hook_block(profile)
 }
 
 fn global_powershell_on(targets: &[PowerShellTarget]) -> Result<(), String> {
