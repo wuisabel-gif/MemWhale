@@ -427,3 +427,62 @@ fn import_preview_does_not_replace_unreadable_history() {
     assert_eq!(std::fs::read(&db).unwrap(), b"damaged store");
     let _ = std::fs::remove_dir_all(home);
 }
+
+#[test]
+fn an_export_leaves_unsupported_file_encodings_alone() {
+    let home = std::env::temp_dir().join(format!("mw-export-encoding-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    // What Windows PowerShell 5.1 writes for `'# Mine' > AGENTS.md`, and a
+    // file saved as ANSI (Windows-1252) by an older editor.
+    let utf16: Vec<u8> = [0xFF, 0xFE]
+        .into_iter()
+        .chain(
+            "# Mine\r\n\r\nKeep this line.\r\n"
+                .encode_utf16()
+                .flat_map(u16::to_le_bytes),
+        )
+        .collect();
+    let ansi = b"# Caf\xe9 rules\r\n\r\nKeep this line.\r\n";
+    for (name, bytes) in [
+        ("utf16.md", utf16.as_slice()),
+        ("utf16-no-bom.md", &utf16[2..]),
+        ("ansi.md", ansi),
+    ] {
+        let rules = home.join(name);
+        std::fs::write(&rules, bytes).unwrap();
+        let (ok, out) = mw(
+            &home,
+            &["knowledge", "export", "--into", rules.to_str().unwrap()],
+        );
+        assert!(!ok && out.contains("left alone"), "{name}: {out}");
+        assert_eq!(std::fs::read(&rules).unwrap(), bytes, "{name}");
+    }
+    let _ = std::fs::remove_dir_all(home);
+}
+
+#[test]
+fn an_export_leaves_files_with_broken_markers_alone() {
+    let home = std::env::temp_dir().join(format!("mw-export-markers-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&home);
+    std::fs::create_dir_all(&home).unwrap();
+    let rules = home.join("AGENTS.md");
+    let start = "<!-- memorywhale:knowledge:start (generated) -->";
+    let end = "<!-- memorywhale:knowledge:end -->";
+    let mine = format!("# Mine\n\n{start}\n- old\n\nMy notes.\n");
+    for (document, reason) in [
+        (mine.clone(), "no end marker"),
+        (format!("{mine}{start}\n- new\n{end}\n"), "ambiguous"),
+        (format!("{mine}{end}\nMore notes.\n{end}\n"), "ambiguous"),
+        (format!("# Mine\n{end}\n"), "ambiguous"),
+    ] {
+        std::fs::write(&rules, &document).unwrap();
+        let (ok, out) = mw(
+            &home,
+            &["knowledge", "export", "--into", rules.to_str().unwrap()],
+        );
+        assert!(!ok && out.contains(reason), "{document:?}: {out}");
+        assert_eq!(std::fs::read(&rules).unwrap(), document.as_bytes());
+    }
+    let _ = std::fs::remove_dir_all(home);
+}

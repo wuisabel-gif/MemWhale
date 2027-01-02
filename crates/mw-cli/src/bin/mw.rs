@@ -4090,9 +4090,16 @@ fn knowledge_cmd(args: &[String]) -> Result<(), String> {
                 // Only the generated block changes; the rest of the file is
                 // the person's own and is written back untouched.
                 Some(file) => {
-                    let existing = fs::read_to_string(file).unwrap_or_default();
-                    fs::write(file, knowledge::pack_into(&existing, &pack))
-                        .map_err(|e| format!("failed to write {file}: {e}"))?;
+                    let existing = match fs::read_to_string(file) {
+                        Ok(text) => text,
+                        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+                        Err(e) => {
+                            return Err(format!("cannot read {file}, so it was left alone: {e}"))
+                        }
+                    };
+                    let written = knowledge::try_pack_into(&existing, &pack)
+                        .map_err(|why| format!("{file} was left alone: {why}"))?;
+                    fs::write(file, written).map_err(|e| format!("failed to write {file}: {e}"))?;
                     println!("mw: wrote the knowledge block in {file}; the rest of the file is unchanged.");
                 }
                 None => print!("{pack}"),
