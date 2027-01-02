@@ -2566,11 +2566,45 @@ fn hook_target(
     }
 }
 
+/// `text` as a double-quoted PowerShell string written in ASCII only.
+///
+/// Windows PowerShell 5.1 reads a profile without a byte order mark in the
+/// system's ANSI code page, so a path with `é` or `ü` written as UTF-8 (the
+/// data folder under `C:\Users\José`, say) turns into another path there, and
+/// the hook silently never loads. `$([char]0xE9)` means the same character in
+/// any encoding and in both PowerShell versions. `` ` ``, `$` and `"` are
+/// escaped so they stay literal in the string.
+fn powershell_string(text: &str) -> String {
+    use std::fmt::Write as _;
+    let mut out = String::with_capacity(text.len() + 2);
+    out.push('"');
+    for ch in text.chars() {
+        match ch {
+            '`' | '$' | '"' => {
+                out.push('`');
+                out.push(ch);
+            }
+            ' '..='~' => out.push(ch),
+            _ if u32::from(ch) <= 0xFFFF => {
+                let _ = write!(out, "$([char]0x{:04X})", u32::from(ch));
+            }
+            _ => {
+                let _ = write!(out, "$([char]::ConvertFromUtf32(0x{:X}))", u32::from(ch));
+            }
+        }
+    }
+    out.push('"');
+    out
+}
+
 fn hook_block(shell: &str, hook_path: &str) -> String {
     let source_line = match shell {
         "fish" => format!("test -f \"{hook_path}\"; and source \"{hook_path}\""),
         // PowerShell: dot-source the generated hook when it exists.
-        "powershell" => format!("if (Test-Path \"{hook_path}\") {{ . \"{hook_path}\" }}"),
+        "powershell" => {
+            let path = powershell_string(hook_path);
+            format!("if (Test-Path {path}) {{ . {path} }}")
+        }
         _ => format!("[ -f \"{hook_path}\" ] && . \"{hook_path}\""),
     };
     format!("{HOOK_BEGIN}\n# Managed by `mw hooks` — edit above/below, not inside.\n{source_line}\n{HOOK_END}\n")
@@ -7510,6 +7544,22 @@ mod tests {
     use super::*;
     use std::io::Cursor;
     use std::time::{SystemTime, UNIX_EPOCH};
+
+    #[test]
+    fn powershell_string_is_ascii_and_keeps_every_character() {
+        assert_eq!(
+            powershell_string(r"C:\Users\ann\AppData\Local\MemoryWhale\memorywhale.ps1"),
+            r#""C:\Users\ann\AppData\Local\MemoryWhale\memorywhale.ps1""#
+        );
+        assert_eq!(
+            powershell_string(r"C:\Users\José\Müller 李\x.ps1"),
+            r#""C:\Users\Jos$([char]0x00E9)\M$([char]0x00FC)ller $([char]0x674E)\x.ps1""#
+        );
+        assert_eq!(
+            powershell_string("a$b`c\u{1F40B}"),
+            r#""a`$b``c$([char]::ConvertFromUtf32(0x1F40B))""#
+        );
+    }
 
     static IMPORT_ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 

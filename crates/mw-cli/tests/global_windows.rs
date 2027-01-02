@@ -281,3 +281,39 @@ fn global_and_hooks_share_the_block() {
         .unwrap()
         .contains(BEGIN));
 }
+
+/// Windows PowerShell 5.1 reads a profile without a byte order mark in the
+/// ANSI code page. With the data folder under a user name such as `José`, the
+/// hook path in the profile must still name the real file there.
+#[test]
+fn windows_powershell_loads_the_hook_from_a_non_ascii_folder() {
+    let home = sandbox("non-ascii");
+    let data = home.join("donn\u{e9}es Jos\u{e9}");
+    let out = Command::new(env!("CARGO_BIN_EXE_mw"))
+        .args(["global", "on"])
+        .current_dir(home.join("work"))
+        .env("HOME", &home)
+        .env("PATH", home.join("path"))
+        .env("MEMORYWHALE_DATA_DIR", &data)
+        .env_remove("SHELL")
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "mw global on failed: {out:?}");
+    assert!(data.join("memorywhale.ps1").is_file());
+
+    let profile = windows_powershell_profile(&home);
+    let check = format!(
+        ". '{}'; if ($global:__MW_HOOK_LOADED) {{ 'hook loaded' }} else {{ 'hook not loaded' }}",
+        profile.display()
+    );
+    let ps = Command::new("powershell")
+        .args(["-NoProfile", "-NonInteractive", "-Command", &check])
+        .env("MW_HOOK_OFF", "1")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&ps.stdout);
+    assert!(
+        said.contains("hook loaded") && !said.contains("not"),
+        "{said}\n{ps:?}"
+    );
+}
