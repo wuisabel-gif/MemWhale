@@ -16,8 +16,16 @@ export function RunDrawer({ id, onOpen, onClose }: { id: number; onOpen: (id: nu
     call<RunDetail>("run_detail", { id }).then(setDetail, (e) => setError(String(e)));
   }, [id]);
 
+  // Keep the original opener for the drawer's lifetime, even when its run changes.
   useEffect(() => {
+    const opener = document.activeElement;
     close.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, []);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

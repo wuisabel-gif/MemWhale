@@ -88,6 +88,10 @@ is shown. Search ranks memories on this machine; if a local
 [Ollama](https://ollama.com) is running with `nomic-embed-text`, it also uses
 those embeddings and caches them in the store.
 
+Open a command's details from Search or the command list with Enter. The drawer
+focuses its Close button. Press Escape or activate Close to return focus to the
+original command button if it is still available, even after opening a related run.
+
 The Lessons page shows each lesson with who saved it and what the store has
 observed about it since: `no evidence`, `thin: helpful 1`, or
 `trusted: helpful 2, worked 3`. The words and the counts are the ones
